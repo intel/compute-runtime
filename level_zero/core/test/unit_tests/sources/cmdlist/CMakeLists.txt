@@ -31,6 +31,7 @@ target_sources(${TARGET_NAME} PRIVATE
                ${CMAKE_CURRENT_SOURCE_DIR}/test_cmdlist_immediate_deferred_init.cpp
                ${CMAKE_CURRENT_SOURCE_DIR}/test_cmdlist_api.cpp
                ${CMAKE_CURRENT_SOURCE_DIR}/test_cmdlist_memory_extension.cpp
+               ${CMAKE_CURRENT_SOURCE_DIR}/test_cmdlist_programmatic_wait.cpp
                ${CMAKE_CURRENT_SOURCE_DIR}/test_cmdlist_throttle.cpp
                ${CMAKE_CURRENT_SOURCE_DIR}/test_in_order_cmdlist_1.cpp
                ${CMAKE_CURRENT_SOURCE_DIR}/test_in_order_cmdlist_2.cpp

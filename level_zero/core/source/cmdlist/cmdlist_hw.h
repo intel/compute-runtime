@@ -307,6 +307,8 @@ struct CommandListCoreFamily : public CommandList {
     bool isCbEventBoundToCmdList(Event *event) const;
     bool kernelMemoryPrefetchEnabled() const override;
     bool isImplicitInOrderDependencyReplaceable(const CmdListKernelLaunchParams &launchParams) override;
+    bool isProgrammaticWaitCounterReady(const CmdListKernelLaunchParams &launchParams) override;
+    void setupProgrammaticWait(const CmdListKernelLaunchParams &launchParams, Kernel &kernel);
     void assignInOrderExecInfoToEvent(Event *event, bool apiRequiredExternalGraphEvent);
     bool hasInOrderDependencies() const;
     MOCKABLE_VIRTUAL void appendSignalEventPostWalker(Event *event, void **syncCmdBuffer, CommandToPatchContainer *outTimeStampSyncCmds, bool skipBarrierForEndProfiling, bool skipAddingEventToResidency, bool copyOperation);
@@ -597,6 +599,7 @@ struct CommandListCoreFamily : public CommandList {
 
     NEO::PauseOnGpuProperties::PendingSubmissionPauses pendingSubmissionPauses{};
     std::vector<EventData> queryKernelTimestampsHostData;
+    std::optional<std::pair<uint64_t, uint32_t>> latestOperationProgrammaticWaitCounter;
     bool latestOperationSignaledOutsideInOrderCounter = false;
     bool latestOperationRequiredNonWalkerInOrderCmdsChaining = false;
     bool latestOperationIsUserKernel = false;

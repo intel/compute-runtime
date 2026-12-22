@@ -54,6 +54,7 @@ struct CapsXe3pCore {
     static constexpr bool newCoherencyModelSupported = true;
     static constexpr bool newResidencyModelSupported = true;
     static constexpr bool postImageWriteFlushRequired = true;
+    static constexpr bool programmaticDependentLaunchSupported = true;
     static constexpr bool rcsExposureDisabled = true;
     static constexpr bool scratchSpaceBasePointerInGrf = true;
 };

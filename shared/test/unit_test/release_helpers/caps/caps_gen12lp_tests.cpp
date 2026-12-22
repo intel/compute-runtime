@@ -94,6 +94,7 @@ TEST(CapsGen12LpTest, givenTglReleaseWhenMaterializingCapsThenCapabilitiesAreCor
     EXPECT_FALSE(capsTgl.preImageReadFlushRequired);
     EXPECT_FALSE(capsTgl.programAdditionalStallPriorToBarrierWithTimestamp);
     EXPECT_FALSE(capsTgl.programAllStateComputeCommandFieldsWARequired);
+    EXPECT_FALSE(capsTgl.programmaticDependentLaunchSupported);
     EXPECT_FALSE(capsTgl.queryPeerAccess);
     EXPECT_FALSE(capsTgl.rayTracingSupported);
     EXPECT_FALSE(capsTgl.rayTracingWalkerAdjustmentRequired);
@@ -182,6 +183,7 @@ TEST(CapsGen12LpTest, givenRklReleaseWhenMaterializingCapsThenCapabilitiesAreCor
     EXPECT_FALSE(capsRkl.preImageReadFlushRequired);
     EXPECT_FALSE(capsRkl.programAdditionalStallPriorToBarrierWithTimestamp);
     EXPECT_FALSE(capsRkl.programAllStateComputeCommandFieldsWARequired);
+    EXPECT_FALSE(capsRkl.programmaticDependentLaunchSupported);
     EXPECT_FALSE(capsRkl.queryPeerAccess);
     EXPECT_FALSE(capsRkl.rayTracingSupported);
     EXPECT_FALSE(capsRkl.rayTracingWalkerAdjustmentRequired);
@@ -270,6 +272,7 @@ TEST(CapsGen12LpTest, givenAdlSReleaseWhenMaterializingCapsThenCapabilitiesAreCo
     EXPECT_FALSE(capsAdlS.preImageReadFlushRequired);
     EXPECT_FALSE(capsAdlS.programAdditionalStallPriorToBarrierWithTimestamp);
     EXPECT_FALSE(capsAdlS.programAllStateComputeCommandFieldsWARequired);
+    EXPECT_FALSE(capsAdlS.programmaticDependentLaunchSupported);
     EXPECT_FALSE(capsAdlS.queryPeerAccess);
     EXPECT_FALSE(capsAdlS.rayTracingSupported);
     EXPECT_FALSE(capsAdlS.rayTracingWalkerAdjustmentRequired);
@@ -358,6 +361,7 @@ TEST(CapsGen12LpTest, givenAdlPReleaseWhenMaterializingCapsThenCapabilitiesAreCo
     EXPECT_FALSE(capsAdlP.preImageReadFlushRequired);
     EXPECT_FALSE(capsAdlP.programAdditionalStallPriorToBarrierWithTimestamp);
     EXPECT_FALSE(capsAdlP.programAllStateComputeCommandFieldsWARequired);
+    EXPECT_FALSE(capsAdlP.programmaticDependentLaunchSupported);
     EXPECT_FALSE(capsAdlP.queryPeerAccess);
     EXPECT_FALSE(capsAdlP.rayTracingSupported);
     EXPECT_FALSE(capsAdlP.rayTracingWalkerAdjustmentRequired);
@@ -446,6 +450,7 @@ TEST(CapsGen12LpTest, givenAdlNReleaseWhenMaterializingCapsThenCapabilitiesAreCo
     EXPECT_FALSE(capsAdlN.preImageReadFlushRequired);
     EXPECT_FALSE(capsAdlN.programAdditionalStallPriorToBarrierWithTimestamp);
     EXPECT_FALSE(capsAdlN.programAllStateComputeCommandFieldsWARequired);
+    EXPECT_FALSE(capsAdlN.programmaticDependentLaunchSupported);
     EXPECT_FALSE(capsAdlN.queryPeerAccess);
     EXPECT_FALSE(capsAdlN.rayTracingSupported);
     EXPECT_FALSE(capsAdlN.rayTracingWalkerAdjustmentRequired);
@@ -534,6 +539,7 @@ TEST(CapsGen12LpTest, givenDg1ReleaseWhenMaterializingCapsThenCapabilitiesAreCor
     EXPECT_FALSE(capsDg1.preImageReadFlushRequired);
     EXPECT_FALSE(capsDg1.programAdditionalStallPriorToBarrierWithTimestamp);
     EXPECT_FALSE(capsDg1.programAllStateComputeCommandFieldsWARequired);
+    EXPECT_FALSE(capsDg1.programmaticDependentLaunchSupported);
     EXPECT_FALSE(capsDg1.queryPeerAccess);
     EXPECT_FALSE(capsDg1.rayTracingSupported);
     EXPECT_FALSE(capsDg1.rayTracingWalkerAdjustmentRequired);

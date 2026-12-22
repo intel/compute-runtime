@@ -279,6 +279,13 @@ struct alignas(32) ImplicitArgs {
         }
     }
 
+    void setProgrammaticCounter(uint64_t address, uint64_t value) {
+        if (v1.header.structVersion == 1) {
+            v1.programmaticCounterAddress = address;
+            v1.programmaticCounterValue = value;
+        }
+    }
+
     void setSyncBufferPtr(uint64_t syncBuffer) {
         if (v1.header.structVersion == 1) {
             v1.syncBufferPtr = syncBuffer;

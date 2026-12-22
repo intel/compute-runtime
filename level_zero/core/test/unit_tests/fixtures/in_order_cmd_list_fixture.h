@@ -425,6 +425,17 @@ typename GfxFamily::PIPE_CONTROL *InOrderCmdListFixture::findInOrderCounterSigna
     return nullptr;
 }
 
+struct ProgrammaticWaitFixture : public InOrderCmdListFixture {
+    void SetUp() override {
+        NEO::debugManager.flags.EnableWalkerPostSyncSkip.set(0);
+        InOrderCmdListFixture::SetUp();
+        auto &descriptor = const_cast<NEO::KernelDescriptor &>(kernel->getKernelDescriptor());
+        descriptor.kernelAttributes.hasImageWriteArg = false;
+    }
+
+    CmdListKernelLaunchParams consumerLaunchParams = {};
+};
+
 struct MultiTileInOrderCmdListFixture : public InOrderCmdListFixture {
     void SetUp() override {
         NEO::debugManager.flags.CreateMultipleSubDevices.set(partitionCount);

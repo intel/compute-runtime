@@ -88,6 +88,7 @@ namespace NEO {
     NEO_COPY_CAP_FUNC(preImageReadFlushRequired)                                 \
     NEO_COPY_CAP_FUNC(programAdditionalStallPriorToBarrierWithTimestamp)         \
     NEO_COPY_CAP_FUNC(programAllStateComputeCommandFieldsWARequired)             \
+    NEO_COPY_CAP_FUNC(programmaticDependentLaunchSupported)                      \
     NEO_COPY_CAP_FUNC(queryPeerAccess)                                           \
     NEO_COPY_CAP_FUNC(rayTracingSupported)                                       \
     NEO_COPY_CAP_FUNC(rayTracingWalkerAdjustmentRequired)                        \

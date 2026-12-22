@@ -88,6 +88,7 @@ inline constexpr ConstStringRef hasPrintfCalls("has_printf_calls");
 inline constexpr ConstStringRef hasIndirectCalls("has_indirect_calls");
 inline constexpr ConstStringRef requireAssertBuffer("require_assert_buffer");
 inline constexpr ConstStringRef requireSyncBuffer("require_sync_buffer");
+inline constexpr ConstStringRef requireProgrammaticWait("require_programmatic_wait");
 inline constexpr ConstStringRef hasBindlessImageRead("has_bindless_image_read");
 
 namespace ThreadSchedulingMode {
@@ -158,6 +159,8 @@ inline constexpr ConstStringRef printfBuffer("printf_buffer");
 inline constexpr ConstStringRef workDimensions("work_dimensions");
 inline constexpr ConstStringRef implicitArgBuffer("implicit_arg_buffer");
 inline constexpr ConstStringRef syncBuffer("sync_buffer");
+inline constexpr ConstStringRef programmaticCounterAddress("programmatic_counter_address");
+inline constexpr ConstStringRef programmaticCounterValue("programmatic_counter_value");
 inline constexpr ConstStringRef rtGlobalBuffer("rt_global_buffer");
 inline constexpr ConstStringRef dataConstBuffer("const_base");
 inline constexpr ConstStringRef dataGlobalBuffer("global_base");
@@ -403,6 +406,7 @@ using HasPrintfCallsT = bool;
 using HasIndirectCallsT = bool;
 using RequireAssertBufferT = bool;
 using RequireSyncBufferT = bool;
+using RequireProgrammaticWaitT = bool;
 using HasBindlessImageReadT = bool;
 
 namespace Defaults {
@@ -444,6 +448,7 @@ inline constexpr HasPrintfCallsT hasPrintfCalls = false;
 inline constexpr HasIndirectCallsT hasIndirectCalls = false;
 inline constexpr RequireAssertBufferT requireAssertBuffer = false;
 inline constexpr RequireSyncBufferT requireSyncBuffer = false;
+inline constexpr RequireProgrammaticWaitT requireProgrammaticWait = false;
 inline constexpr HasBindlessImageReadT hasBindlessImageRead = false;
 } // namespace Defaults
 
@@ -493,6 +498,7 @@ struct ExecutionEnvBaseT final : NEO::NonCopyableAndNonMovableClass {
     HasIndirectCallsT hasIndirectCalls = Defaults::hasIndirectCalls;
     RequireAssertBufferT requireAssertBuffer = Defaults::requireAssertBuffer;
     RequireSyncBufferT requireSyncBuffer = Defaults::requireSyncBuffer;
+    RequireProgrammaticWaitT requireProgrammaticWait = Defaults::requireProgrammaticWait;
     HasBindlessImageReadT hasBindlessImageRead = Defaults::hasBindlessImageRead;
 };
 
@@ -592,6 +598,8 @@ enum ArgType : uint8_t {
     argTypeRegionGroupDimension,
     argTypeInlineSampler,
     argTypeBufferSize,
+    argTypeProgrammaticCounterAddress,
+    argTypeProgrammaticCounterValue,
     argTypeMax
 };
 

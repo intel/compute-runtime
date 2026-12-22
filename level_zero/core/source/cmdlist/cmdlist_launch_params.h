@@ -58,6 +58,7 @@ struct CmdListKernelLaunchParams {
     const CmdListNonUniformLaunch *nonUniformLaunch = nullptr;
     const CmdListNonUniformLaunchRegion *nonUniformLaunchRegion = nullptr;
     uint64_t threadDataHash = 0u;
+    uint64_t programmaticWaitCounterValue = 0u;
     size_t syncBufferPatchIndex = std::numeric_limits<size_t>::max();
     size_t scratchAddressPatchIndex = std::numeric_limits<size_t>::max();
     uint32_t externalPerThreadScratchSize[2] = {0U, 0U};
@@ -85,6 +86,7 @@ struct CmdListKernelLaunchParams {
     bool isKernelPatched = false;
     bool threadDataCacheHitOnPrefetch = false;
     bool isGraphNodePresent = false;
+    bool useProgrammaticWait = false;
     bool isThreadDataHashValid = false;
 };
 } // namespace L0

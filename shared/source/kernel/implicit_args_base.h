@@ -103,8 +103,11 @@ struct alignas(32) ImplicitArgsV1 {
     uint32_t enqueuedLocalSizeX;
     uint32_t enqueuedLocalSizeY;
     uint32_t enqueuedLocalSizeZ;
+    uint32_t padding1;
+    uint64_t programmaticCounterAddress;
+    uint64_t programmaticCounterValue;
 
-    static constexpr uint8_t getSize() { return static_cast<uint8_t>((offsetof(ImplicitArgsV1, enqueuedLocalSizeZ) + sizeof(ImplicitArgsV1::enqueuedLocalSizeZ))); }
+    static constexpr uint8_t getSize() { return static_cast<uint8_t>((offsetof(ImplicitArgsV1, programmaticCounterValue) + sizeof(ImplicitArgsV1::programmaticCounterValue))); }
     static constexpr uint8_t getAlignedSize() {
         return static_cast<uint8_t>(alignUp(sizeof(ImplicitArgsV1), 64));
     }
@@ -136,10 +139,16 @@ struct alignas(32) ImplicitArgsV1 {
                "uint64_t syncBufferPtr;\n"
                "uint32_t enqueuedLocalSizeX;\n"
                "uint32_t enqueuedLocalSizeY;\n"
-               "uint32_t enqueuedLocalSizeZ;\n";
+               "uint32_t enqueuedLocalSizeZ;\n"
+               "uint32_t padding1;\n"
+               "uint64_t programmaticCounterAddress;\n"
+               "uint64_t programmaticCounterValue;\n";
     }
 };
 
-static_assert(ImplicitArgsV1::getSize() == (35 * sizeof(uint32_t)));
+static_assert(ImplicitArgsV1::getSize() == (40 * sizeof(uint32_t)));
+static_assert(offsetof(ImplicitArgsV1, programmaticCounterAddress) == 144);
+static_assert(offsetof(ImplicitArgsV1, programmaticCounterValue) == 152);
+static_assert(ImplicitArgsV1::getAlignedSize() == 192);
 
 } // namespace NEO

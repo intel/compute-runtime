@@ -2321,6 +2321,7 @@ kernels:
         has_indirect_calls: true
         require_assert_buffer: true
         require_sync_buffer: true
+        require_programmatic_wait: true
         has_bindless_image_read: true
 ...
 )===";
@@ -2375,6 +2376,7 @@ kernels:
     EXPECT_TRUE(execEnv.hasIndirectCalls);
     EXPECT_TRUE(execEnv.requireAssertBuffer);
     EXPECT_TRUE(execEnv.requireSyncBuffer);
+    EXPECT_TRUE(execEnv.requireProgrammaticWait);
     EXPECT_TRUE(execEnv.hasBindlessImageRead);
 }
 
@@ -2441,6 +2443,7 @@ kernels:
     EXPECT_EQ(Defaults::hasIndirectCalls, execEnv.hasIndirectCalls);
     EXPECT_EQ(Defaults::requireAssertBuffer, execEnv.requireAssertBuffer);
     EXPECT_EQ(Defaults::requireSyncBuffer, execEnv.requireSyncBuffer);
+    EXPECT_EQ(Defaults::requireProgrammaticWait, execEnv.requireProgrammaticWait);
     EXPECT_EQ(Defaults::hasBindlessImageRead, execEnv.hasBindlessImageRead);
 }
 
@@ -4193,6 +4196,7 @@ functions:
         has_indirect_calls: true
         require_assert_buffer: true
         require_sync_buffer: true
+        require_programmatic_wait: true
 )===";
 
     uint8_t kernelIsa[8]{0U};
@@ -6723,6 +6727,47 @@ TEST_F(decodeZeInfoKernelEntryTest, GivenArgTypeSyncBufferWhenOffsetAndSizeIsVal
     const auto &syncBufferAddress = kernelDescriptor->payloadMappings.implicitArgs.syncBufferAddress;
     ASSERT_EQ(32U, syncBufferAddress.stateless);
     EXPECT_EQ(8U, syncBufferAddress.pointerSize);
+}
+
+TEST_F(decodeZeInfoKernelEntryTest, GivenArgTypesProgrammaticCounterWhenOffsetAndSizeAreValidThenPopulatesKernelDescriptor) {
+    ConstStringRef zeinfo = R"===(
+        kernels:
+            - name : some_kernel
+              execution_env:
+                simd_size: 32
+              payload_arguments:
+                - arg_type: programmatic_counter_address
+                  offset: 32
+                  size: 8
+                - arg_type: programmatic_counter_value
+                  offset: 40
+                  size: 8
+)===";
+    auto err = decodeZeInfoKernelEntry(zeinfo);
+    EXPECT_EQ(NEO::DecodeError::success, err);
+    EXPECT_TRUE(errors.empty()) << errors;
+    EXPECT_TRUE(warnings.empty()) << warnings;
+    const auto &implicitArgs = kernelDescriptor->payloadMappings.implicitArgs;
+    ASSERT_EQ(32U, implicitArgs.programmaticCounterAddress.stateless);
+    EXPECT_EQ(8U, implicitArgs.programmaticCounterAddress.pointerSize);
+    EXPECT_EQ(40U, implicitArgs.programmaticCounterValue);
+}
+
+TEST_F(decodeZeInfoKernelEntryTest, GivenArgTypeProgrammaticCounterValueWithInvalidSizeThenFails) {
+    ConstStringRef zeinfo = R"===(
+        kernels:
+            - name : some_kernel
+              execution_env:
+                simd_size: 32
+              payload_arguments:
+                - arg_type: programmatic_counter_value
+                  offset: 40
+                  size: 4
+)===";
+    auto err = decodeZeInfoKernelEntry(zeinfo);
+    EXPECT_EQ(NEO::DecodeError::invalidBinary, err);
+    EXPECT_FALSE(errors.empty());
+    EXPECT_NE(std::string::npos, errors.find("Expected 8. Got : 4"));
 }
 
 TEST_F(decodeZeInfoKernelEntryTest, GivenValidImageArgumentWithImageMetadataThenPopulatesKernelDescriptor) {

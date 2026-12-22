@@ -141,6 +141,7 @@ struct WhiteBox<::L0::CommandListCoreFamily<gfxCoreFamily>>
     using BaseClass::l3FlushAfterPostSyncEnabled;
     using BaseClass::latestFlushIsDualCopyOffload;
     using BaseClass::latestOperationIsUserKernel;
+    using BaseClass::latestOperationProgrammaticWaitCounter;
     using BaseClass::latestOperationRequiredNonWalkerInOrderCmdsChaining;
     using BaseClass::latestOperationSignaledOutsideInOrderCounter;
     using BaseClass::maxFillPatternSizeForCopyEngine;
@@ -152,6 +153,7 @@ struct WhiteBox<::L0::CommandListCoreFamily<gfxCoreFamily>>
     using BaseClass::patternTags;
     using BaseClass::pendingSubmissionPauses;
     using BaseClass::pipelineSelectStateTracking;
+    using BaseClass::programmaticDependentLaunchEnabled;
     using BaseClass::programPauseOnEnqueueCommands;
     using BaseClass::queryKernelTimestampsDataAllocations;
     using BaseClass::queryKernelTimestampsDataUsedSize;
@@ -325,6 +327,7 @@ struct WhiteBox<L0::CommandListCoreFamilyImmediate<gfxCoreFamily>>
     using BaseClass::pendingSubmissionPauses;
     using BaseClass::pipelineSelectStateTracking;
     using BaseClass::previousCsrsAwaitingCompletion;
+    using BaseClass::programmaticDependentLaunchEnabled;
     using BaseClass::programPauseOnEnqueueCommands;
     using BaseClass::queryKernelTimestampsDataAllocations;
     using BaseClass::queueThrottle;
@@ -469,6 +472,7 @@ struct Mock<CommandList> : public CommandList {
 
     ADDMETHOD_CONST_NOBASE(kernelMemoryPrefetchEnabled, bool, false, (void));
     ADDMETHOD_NOBASE(isImplicitInOrderDependencyReplaceable, bool, false, (const CmdListKernelLaunchParams &launchParams));
+    ADDMETHOD_NOBASE(isProgrammaticWaitCounterReady, bool, false, (const CmdListKernelLaunchParams &launchParams));
 
     ADDMETHOD_NOBASE(appendCustomOperation, ze_result_t, ZE_RESULT_SUCCESS,
                      (const void *pNext,

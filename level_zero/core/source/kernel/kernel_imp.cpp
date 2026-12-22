@@ -1516,6 +1516,15 @@ void KernelImp::resetSyncBuffer() {
     }
 }
 
+void KernelImp::patchProgrammaticWait(uint64_t counterAddress, uint64_t counterValue) {
+    const auto &implicitArgs = this->getImmutableData()->getDescriptor().payloadMappings.implicitArgs;
+    NEO::patchPointer(getCrossThreadDataSpan(), implicitArgs.programmaticCounterAddress, static_cast<uintptr_t>(counterAddress));
+    NEO::patchNonPointer<uint64_t, uint64_t>(getCrossThreadDataSpan(), implicitArgs.programmaticCounterValue, counterValue);
+    if (privateState.pImplicitArgs) {
+        privateState.pImplicitArgs->setProgrammaticCounter(counterAddress, counterValue);
+    }
+}
+
 uint32_t KernelImp::getSurfaceStateHeapDataSize() const {
     if (NEO::KernelDescriptor::isBindlessAddressingKernel(getImmutableData()->getDescriptor())) {
         if (std::none_of(privateState.usingSurfaceStateHeap.cbegin(), privateState.usingSurfaceStateHeap.cend(), [](bool i) { return i; })) {

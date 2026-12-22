@@ -216,6 +216,8 @@ struct KernelDescriptor : NEO::NonCopyableAndNonMovableClass {
             ArgDescPointer syncBufferAddress;
             ArgDescPointer rtDispatchGlobals;
             ArgDescPointer assertBufferAddress;
+            ArgDescPointer programmaticCounterAddress;
+            CrossThreadDataOffset programmaticCounterValue = undefined<CrossThreadDataOffset>;
             CrossThreadDataOffset implicitArgsBuffer = undefined<CrossThreadDataOffset>;
             ArgDescInlineDataPointer indirectDataPointerAddress;
             ArgDescScratchPointer scratchPointerAddress;

@@ -75,6 +75,9 @@ inline OffsetMap getImplicitArgsV1ExpectedOffsets() {
         {"enqueuedLocalSizeX", offsetof(NEO::ImplicitArgsV1, enqueuedLocalSizeX)},
         {"enqueuedLocalSizeY", offsetof(NEO::ImplicitArgsV1, enqueuedLocalSizeY)},
         {"enqueuedLocalSizeZ", offsetof(NEO::ImplicitArgsV1, enqueuedLocalSizeZ)},
+        {"padding1", offsetof(NEO::ImplicitArgsV1, padding1)},
+        {"programmaticCounterAddress", offsetof(NEO::ImplicitArgsV1, programmaticCounterAddress)},
+        {"programmaticCounterValue", offsetof(NEO::ImplicitArgsV1, programmaticCounterValue)},
     };
 }
 

@@ -423,6 +423,30 @@ TEST(ImplicitArgsV1Test, givenImplicitArgsWithUnknownVersionWhenSettingFieldsThe
     EXPECT_FALSE(implicitArgs.getScratch0SizeAllocatedOffset().has_value());
 }
 
+TEST(ImplicitArgsV1Test, givenImplicitArgsV1WhenSettingProgrammaticCounterThenCounterAddressAndValueAreSet) {
+    ImplicitArgs implicitArgs{};
+    implicitArgs.initializeHeader(1);
+
+    implicitArgs.setProgrammaticCounter(0x12345678000, 17);
+
+    EXPECT_EQ(0x12345678000u, implicitArgs.v1.programmaticCounterAddress);
+    EXPECT_EQ(17u, implicitArgs.v1.programmaticCounterValue);
+    EXPECT_EQ(160u, implicitArgs.getSize());
+    EXPECT_EQ(192u, implicitArgs.getAlignedSize());
+}
+
+TEST(ImplicitArgsV1Test, givenImplicitArgsOtherThanV1WhenSettingProgrammaticCounterThenNothingIsChanged) {
+    for (uint32_t version : {0u, 2u}) {
+        ImplicitArgs implicitArgs{};
+        implicitArgs.initializeHeader(version);
+        ImplicitArgs expectedArgs = implicitArgs;
+
+        implicitArgs.setProgrammaticCounter(0x12345678000, 17);
+
+        EXPECT_EQ(0, memcmp(&expectedArgs, &implicitArgs, sizeof(ImplicitArgs)));
+    }
+}
+
 TEST(ImplicitArgsLayoutString, givenImplicitArgV0WhenComparingPrintedLayoutWithStructOffsetsThenLayoutMatches) {
     verifyStructLayoutMatchesPrintedString<NEO::ImplicitArgsV0>(getImplicitArgsV0ExpectedOffsets());
 }

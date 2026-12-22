@@ -24,6 +24,10 @@ bool CommandList::canSkipImplicitInOrderDependency(CmdListKernelLaunchParams &la
     return false;
 }
 
+bool CommandList::isProgrammaticDependentLaunchEnabled() const {
+    return false;
+}
+
 ze_result_t CommandList::validateLaunchParams(const Kernel &kernel, const CmdListKernelLaunchParams &launchParams, const ze_group_count_t &threadGroupDimensions) const {
     return ZE_RESULT_SUCCESS;
 }

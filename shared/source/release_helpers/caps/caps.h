@@ -87,6 +87,7 @@ struct Caps {
     bool preImageReadFlushRequired = false;
     bool programAdditionalStallPriorToBarrierWithTimestamp = false;
     bool programAllStateComputeCommandFieldsWARequired = false;
+    bool programmaticDependentLaunchSupported = false;
     bool queryPeerAccess = false;
     bool rayTracingSupported = false;
     bool rayTracingWalkerAdjustmentRequired = false;

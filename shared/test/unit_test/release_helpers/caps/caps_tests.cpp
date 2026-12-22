@@ -107,6 +107,7 @@ TEST(CapsSetupTest, givenEveryEnabledProductConfigWhenSettingUpCapsThenHwInfoIsI
         EXPECT_EQ(expectedCaps->preImageReadFlushRequired, hwInfo.caps.preImageReadFlushRequired);
         EXPECT_EQ(expectedCaps->programAdditionalStallPriorToBarrierWithTimestamp, hwInfo.caps.programAdditionalStallPriorToBarrierWithTimestamp);
         EXPECT_EQ(expectedCaps->programAllStateComputeCommandFieldsWARequired, hwInfo.caps.programAllStateComputeCommandFieldsWARequired);
+        EXPECT_EQ(expectedCaps->programmaticDependentLaunchSupported, hwInfo.caps.programmaticDependentLaunchSupported);
         EXPECT_EQ(expectedCaps->queryPeerAccess, hwInfo.caps.queryPeerAccess);
         EXPECT_EQ(expectedCaps->rayTracingSupported, hwInfo.caps.rayTracingSupported);
         EXPECT_EQ(expectedCaps->rayTracingWalkerAdjustmentRequired, hwInfo.caps.rayTracingWalkerAdjustmentRequired);
@@ -206,6 +207,7 @@ TEST(CapsTest, givenDefaultCapsThenValuesAreCorrect) {
     EXPECT_FALSE(caps.preImageReadFlushRequired);
     EXPECT_FALSE(caps.programAdditionalStallPriorToBarrierWithTimestamp);
     EXPECT_FALSE(caps.programAllStateComputeCommandFieldsWARequired);
+    EXPECT_FALSE(caps.programmaticDependentLaunchSupported);
     EXPECT_FALSE(caps.queryPeerAccess);
     EXPECT_FALSE(caps.rayTracingSupported);
     EXPECT_FALSE(caps.rayTracingWalkerAdjustmentRequired);

@@ -192,6 +192,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::reset() {
 
     latestOperationRequiredNonWalkerInOrderCmdsChaining = false;
     latestOperationIsUserKernel = false;
+    latestOperationProgrammaticWaitCounter.reset();
     taskCountUpdateFenceRequired = false;
     textureCacheFlushPending = false;
     closedCmdList = false;
@@ -380,6 +381,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::initialize(Device *device, NEO
     this->isPostImageWriteFlushRequired = hwInfo.caps.postImageWriteFlushRequired;
     this->isPreImageReadFlushRequired = hwInfo.caps.preImageReadFlushRequired;
     this->shouldRegisterEnqueuedWalkerWithProfiling = hwInfo.caps.goSyncWithWalkerPostSyncRequired;
+    this->programmaticDependentLaunchEnabled = isProgrammaticDependentLaunchEnabled();
     this->postSyncRequiredForAllWalkers = productHelper.isPostSyncRequiredForAllWalkers();
     if (this->postSyncRequiredForAllWalkers) {
         neoDevice->getRootDeviceEnvironmentRef().initDummyAllocation();
@@ -638,6 +640,10 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernel(ze_kernel_h
     if (result != ZE_RESULT_SUCCESS) {
         return result;
     }
+    const bool skipImplicitDependency = canSkipImplicitInOrderDependency(launchParams, *kernel);
+    if (launchParams.useProgrammaticWait) {
+        launchParams.programmaticWaitCounterValue = inOrderExecInfo->getCounterValue();
+    }
     {
         const bool isThreadDataMapAllowed = commandContainer.getIOHCacheEnabled() && (kernel->getIndirectSize() != 0u) && (kernel->getImplicitArgs() == nullptr);
         if (isThreadDataMapAllowed) {
@@ -652,7 +658,6 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernel(ze_kernel_h
         prefetchKernelMemory(*commandContainer.getCommandStream(), *kernel, iohAllocation, iohOffset, launchParams.outListCommands, getPrefetchCmdId(), estimateSizeForPrefetch);
     }
 
-    const bool skipImplicitDependency = canSkipImplicitInOrderDependency(launchParams, *kernel);
     if (skipImplicitDependency) {
         this->latestOperationSignaledOutsideInOrderCounter = false;
     }
@@ -670,6 +675,18 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernel(ze_kernel_h
     ze_result_t ret = addEventsToCmdList(numWaitEvents, phWaitEvents, waitEventsParameters);
     if (ret) {
         return ret;
+    }
+
+    std::optional<std::pair<uint64_t, uint32_t>> programmaticWaitCounter;
+    if (launchParams.useProgrammaticWait) {
+        programmaticWaitCounter = std::make_pair(launchParams.programmaticWaitCounterValue, inOrderExecInfo->getAllocationOffset());
+        if (this->latestOperationProgrammaticWaitCounter) {
+            const auto [waitValue, waitOffset] = *this->latestOperationProgrammaticWaitCounter;
+            if (!inOrderExecInfo->isCounterAlreadyDone(waitValue, waitOffset)) {
+                CommandListCoreFamily<gfxCoreFamily>::appendWaitOnInOrderDependency(inOrderExecInfo->getDeviceCounterAllocation(), inOrderExecInfo->getBaseDeviceAddress(), inOrderExecInfo->getNumDevicePartitionsToWait(),
+                                                                                    nullptr, waitValue, waitOffset, false, false, launchParams.omitAddingWaitEventsResidency, false, false);
+            }
+        }
     }
 
     if (launchParams.isCooperative && this->implicitSynchronizedDispatchForCooperativeKernelsAllowed) {
@@ -699,6 +716,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernel(ze_kernel_h
         .apiRequiredExternalGraphEvent = false,
         .userKernelOperation = !launchParams.isBuiltInKernel};
     handleInOrderDependencyCounter(event, inOrderDependencyParams);
+    this->latestOperationProgrammaticWaitCounter = programmaticWaitCounter;
 
     if (this->synchronizedDispatchMode != NEO::SynchronizedDispatchMode::disabled) {
         appendSynchronizedDispatchCleanupSection();
@@ -6144,6 +6162,27 @@ bool CommandListCoreFamily<gfxCoreFamily>::hasInOrderDependencies() const {
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
+void CommandListCoreFamily<gfxCoreFamily>::setupProgrammaticWait(const CmdListKernelLaunchParams &launchParams, Kernel &kernel) {
+    if (!this->programmaticDependentLaunchEnabled) {
+        return;
+    }
+    uint64_t counterAddress = 0;
+    uint64_t counterValue = 0;
+    if (launchParams.useProgrammaticWait) {
+        counterAddress = inOrderExecInfo->getBaseDeviceAddress() + inOrderExecInfo->getAllocationOffset();
+        counterValue = launchParams.programmaticWaitCounterValue;
+    }
+    kernel.patchProgrammaticWait(counterAddress, counterValue);
+}
+
+template <GFXCORE_FAMILY gfxCoreFamily>
+bool CommandListCoreFamily<gfxCoreFamily>::isProgrammaticWaitCounterReady(const CmdListKernelLaunchParams &launchParams) {
+    return isImplicitInOrderDependencyReplaceable(launchParams) && !isInOrderCounterSignalPending() &&
+           !this->latestOperationSignaledOutsideInOrderCounter && !this->latestOperationRequiredNonWalkerInOrderCmdsChaining &&
+           (!this->latestOperationProgrammaticWaitCounter || this->latestOperationProgrammaticWaitCounter->second == inOrderExecInfo->getAllocationOffset());
+}
+
+template <GFXCORE_FAMILY gfxCoreFamily>
 bool CommandListCoreFamily<gfxCoreFamily>::isImplicitInOrderDependencyReplaceable(const CmdListKernelLaunchParams &launchParams) {
     return hasInOrderDependencies() && this->latestOperationIsUserKernel && (this->partitionCount == 1) && !launchParams.relaxedOrderingDispatch &&
            !this->latestFlushIsDualCopyOffload && !this->implicitDependencyOnPreviousCsrPending &&
@@ -6487,6 +6526,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::patchKernelProperties(CmdListK
                 kernel.patchNonUniformLaunchParams(*launchParams.nonUniformLaunch);
             }
         }
+        setupProgrammaticWait(launchParams, kernel);
         launchParams.isKernelPatched = true;
     }
     return ZE_RESULT_SUCCESS;

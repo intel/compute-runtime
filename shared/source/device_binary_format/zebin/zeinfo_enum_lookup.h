@@ -22,7 +22,7 @@ using namespace Tags::Kernel::PayloadArgument::ArgType::Sampler::Vme;
 using ArgType = Types::Kernel::ArgType;
 
 inline constexpr ConstStringRef name = "argument type";
-inline constexpr LookupArray<ConstStringRef, ArgType, 40> lookup({{
+inline constexpr LookupArray<ConstStringRef, ArgType, 42> lookup({{
     {packedLocalIds, ArgType::argTypePackedLocalIds},
     {localId, ArgType::argTypeLocalId},
     {localSize, ArgType::argTypeLocalSize},
@@ -63,6 +63,8 @@ inline constexpr LookupArray<ConstStringRef, ArgType, 40> lookup({{
     {regionGroupDimension, ArgType::argTypeRegionGroupDimension},
     {inlineSampler, ArgType::argTypeInlineSampler},
     {bufferSize, ArgType::argTypeBufferSize},
+    {programmaticCounterAddress, ArgType::argTypeProgrammaticCounterAddress},
+    {programmaticCounterValue, ArgType::argTypeProgrammaticCounterValue},
 }});
 static_assert(lookup.size() == ArgType::argTypeMax - 1, "Every enum field must be present");
 } // namespace ArgType

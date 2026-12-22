@@ -744,6 +744,8 @@ DecodeError readZeInfoExecutionEnvironment(const Yaml::YamlParser &parser, const
             validExecEnv &= readZeInfoValueChecked(parser, execEnvMetadataNd, outExecEnv.requireAssertBuffer, context, outErrReason);
         } else if (Tags::Kernel::ExecutionEnv::requireSyncBuffer == key) {
             validExecEnv &= readZeInfoValueChecked(parser, execEnvMetadataNd, outExecEnv.requireSyncBuffer, context, outErrReason);
+        } else if (Tags::Kernel::ExecutionEnv::requireProgrammaticWait == key) {
+            validExecEnv &= readZeInfoValueChecked(parser, execEnvMetadataNd, outExecEnv.requireProgrammaticWait, context, outErrReason);
         } else if (Tags::Kernel::ExecutionEnv::hasBindlessImageRead == key) {
             validExecEnv &= readZeInfoValueChecked(parser, execEnvMetadataNd, outExecEnv.hasBindlessImageRead, context, outErrReason);
         } else {
@@ -1270,7 +1272,7 @@ DecodeError populateKernelPayloadArgument(NEO::KernelDescriptor &dst, const Kern
     };
     auto populateWithOffsetChecked = [&src, &kernelName, &outErrReason](auto &dst, size_t size, ConstStringRef typeName) {
         if (size != static_cast<size_t>(src.size)) {
-            outErrReason.append("DeviceBinaryFormat::zebin : Invalid size for argument of type " + typeName.str() + " in context of : " + kernelName + ". Expected 4. Got : " + std::to_string(src.size) + "\n");
+            outErrReason.append("DeviceBinaryFormat::zebin : Invalid size for argument of type " + typeName.str() + " in context of : " + kernelName + ". Expected " + std::to_string(size) + ". Got : " + std::to_string(src.size) + "\n");
             return DecodeError::invalidBinary;
         }
         dst = src.offset;
@@ -1576,6 +1578,12 @@ DecodeError populateKernelPayloadArgument(NEO::KernelDescriptor &dst, const Kern
 
     case Types::Kernel::argTypeBufferSize:
         return populateWithOffsetChecked(dst.payloadMappings.explicitArgs[src.argIndex].as<ArgDescPointer>(true).bufferSize, sizeof(int64_t), Tags::Kernel::PayloadArgument::ArgType::bufferSize);
+
+    case Types::Kernel::argTypeProgrammaticCounterAddress:
+        return populateArgPointerStateless(dst.payloadMappings.implicitArgs.programmaticCounterAddress);
+
+    case Types::Kernel::argTypeProgrammaticCounterValue:
+        return populateWithOffsetChecked(dst.payloadMappings.implicitArgs.programmaticCounterValue, sizeof(uint64_t), Tags::Kernel::PayloadArgument::ArgType::programmaticCounterValue);
     }
 
     UNREACHABLE();

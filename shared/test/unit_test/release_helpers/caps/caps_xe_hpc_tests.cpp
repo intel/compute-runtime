@@ -111,6 +111,7 @@ TEST(CapsXeHpcTest, givenPvcReleaseWhenMaterializingCapsThenCapabilitiesAreCorre
     EXPECT_FALSE(capsPvc.preImageReadFlushRequired);
     EXPECT_FALSE(capsPvc.programAdditionalStallPriorToBarrierWithTimestamp);
     EXPECT_FALSE(capsPvc.programAllStateComputeCommandFieldsWARequired);
+    EXPECT_FALSE(capsPvc.programmaticDependentLaunchSupported);
     EXPECT_FALSE(capsPvc.queryPeerAccess);
     EXPECT_TRUE(capsPvc.rayTracingSupported);
     EXPECT_FALSE(capsPvc.rayTracingWalkerAdjustmentRequired);
@@ -199,6 +200,7 @@ TEST(CapsXeHpcTest, givenPvcVgReleaseWhenMaterializingCapsThenCapabilitiesAreCor
     EXPECT_FALSE(capsPvcVg.preImageReadFlushRequired);
     EXPECT_FALSE(capsPvcVg.programAdditionalStallPriorToBarrierWithTimestamp);
     EXPECT_FALSE(capsPvcVg.programAllStateComputeCommandFieldsWARequired);
+    EXPECT_FALSE(capsPvcVg.programmaticDependentLaunchSupported);
     EXPECT_FALSE(capsPvcVg.queryPeerAccess);
     EXPECT_TRUE(capsPvcVg.rayTracingSupported);
     EXPECT_FALSE(capsPvcVg.rayTracingWalkerAdjustmentRequired);
