@@ -733,6 +733,63 @@ HWTEST2_F(PauseOnBlitCopyTests, givenBlitPausesOnImmediateListThenPausesAreEmitt
     EXPECT_EQ(1u, device->getNEODevice()->debugExecutionCounter.load());
 }
 
+struct ImmediateCopyRegionSpaceTests : CopyOffloadInOrderFixture {
+    static constexpr uint32_t rowSize = 64;
+    static constexpr uint32_t rowCount = 256;
+
+    // Appends a region copy with only a little space left in the command buffer. Returns true if a new command buffer was used.
+    template <typename FamilyType>
+    bool appendRegionWithLittleSpaceLeft(uint32_t srcPitch, uint32_t dstPitch, size_t &blitCount) {
+        using XY_COPY_BLT = typename std::remove_const<decltype(FamilyType::cmdInitXyCopyBlt)>::type;
+        constexpr size_t spaceLeft = 2 * commonImmediateCommandSize;
+
+        debugManager.flags.OverrideCopyOffloadMode.set(CopyOffloadModes::disabled);
+        auto cmdList = this->createCopyOnlyImmCmdList<FamilyType::gfxCoreFamily>();
+        static_cast<Mock<CommandQueue> *>(cmdList->cmdQImmediate)->isCopyOnlyCommandQueue = true;
+        auto src = allocHostMem(static_cast<size_t>(srcPitch) * rowCount);
+        auto dst = allocHostMem(static_cast<size_t>(dstPitch) * rowCount);
+
+        cmdList->checkAvailableSpace(0, false, commonImmediateCommandSize, false);
+        auto stream = cmdList->getCmdContainer().getCommandStream();
+        auto allocation = stream->getGraphicsAllocation();
+        EXPECT_GT(stream->getAvailableSpace(), spaceLeft);
+        stream->getSpace(stream->getAvailableSpace() - spaceLeft);
+        const auto usedBefore = stream->getUsed();
+
+        const ze_copy_region_t region = {0, 0, 0, rowSize, rowCount, 1};
+        EXPECT_EQ(ZE_RESULT_SUCCESS, cmdList->appendMemoryCopyRegion(dst, &region, dstPitch, 0, src, &region, srcPitch, 0, nullptr, 0, nullptr, copyParams));
+
+        stream = cmdList->getCmdContainer().getCommandStream();
+        const bool newCommandBuffer = stream->getGraphicsAllocation() != allocation;
+        const auto offset = newCommandBuffer ? 0u : usedBefore;
+        GenCmdList commands;
+        EXPECT_TRUE(FamilyType::Parse::parseCommandBuffer(commands, ptrOffset(stream->getCpuBase(), offset), stream->getUsed() - offset));
+        blitCount = findAll<XY_COPY_BLT *>(commands.begin(), commands.end()).size();
+
+        context->freeMem(src);
+        context->freeMem(dst);
+        return newCommandBuffer;
+    }
+};
+
+HWTEST2_F(ImmediateCopyRegionSpaceTests, givenPitchAboveBlitterLimitWhenAppendingRegionCopyThenSpaceForBlitPerRowIsReserved, IsAtLeastXeHpcCore) {
+    constexpr uint32_t pitchAboveLimit = static_cast<uint32_t>(BlitterConstants::maxBlitPitch) + 1;
+    size_t blitCount = 0;
+
+    EXPECT_TRUE(appendRegionWithLittleSpaceLeft<FamilyType>(pitchAboveLimit, rowSize, blitCount));
+    EXPECT_EQ(rowCount, blitCount);
+
+    EXPECT_TRUE(appendRegionWithLittleSpaceLeft<FamilyType>(rowSize, pitchAboveLimit, blitCount));
+    EXPECT_EQ(rowCount, blitCount);
+}
+
+HWTEST2_F(ImmediateCopyRegionSpaceTests, givenPitchWithinBlitterLimitWhenAppendingRegionCopyThenCommandBufferIsKept, IsAtLeastXeHpcCore) {
+    size_t blitCount = 0;
+
+    EXPECT_FALSE(appendRegionWithLittleSpaceLeft<FamilyType>(2 * rowSize, rowSize, blitCount));
+    EXPECT_EQ(1u, blitCount);
+}
+
 HWTEST_F(AppendMemoryCopyTests, givenCopyOnlyCommandListWhenAppendBlitFillCalledWithLargePatternSizeThenInvalidSizeReturned) {
     MockCommandListForMemFill<FamilyType::gfxCoreFamily> cmdList;
     cmdList.initialize(device, NEO::EngineGroupType::copy, 0u);

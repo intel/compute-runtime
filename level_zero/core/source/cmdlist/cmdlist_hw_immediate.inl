@@ -1182,6 +1182,13 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendMemoryCopyRegio
         auto yBlits = static_cast<size_t>(std::ceil(srcRegion->height / static_cast<double>(maxBlitHeight)));
         auto zBlits = static_cast<size_t>(std::max(srcRegion->depth, 1u));
         auto nBlits = xBlits * yBlits * zBlits;
+        const size_t srcRowPitch = srcPitch ? srcPitch : srcRegion->width;
+        const size_t dstRowPitch = dstPitch ? dstPitch : dstRegion->width;
+        if (!NEO::BlitCommandsHelper<GfxFamily>::validatePitchesForCopyRegion(srcRowPitch, dstRowPitch)) {
+            // Region blits may not be possible with these pitches, then each row is copied separately.
+            const Vec3<size_t> copySize = {srcRegion->width, std::max(srcRegion->height, 1u), zBlits};
+            nBlits = std::max(nBlits, NEO::BlitCommandsHelper<GfxFamily>::getNumberOfBlitsForCopyPerRow(copySize, rootDeviceEnvironment, true, true, this->areBlitQueueSwitchPointsPossible()));
+        }
         estimatedSize += estimateCopyBlitCommandsSize(nBlits, sizeof(typename GfxFamily::XY_COPY_BLT), true);
     }
     auto spaceCheckStatus = checkAvailableSpace(numWaitEvents, memoryCopyParams.relaxedOrderingDispatch, estimatedSize, false, true);
