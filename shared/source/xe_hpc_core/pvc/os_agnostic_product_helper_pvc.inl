@@ -286,4 +286,10 @@ uint32_t ProductHelperHw<gfxProduct>::getMaxThreadsForWorkgroupInDSSOrSS(const H
     return getMaxThreadsForWorkgroup(hwInfo, maxNumEUsPerDualSubSlice);
 }
 
+template <>
+uint32_t ProductHelperHw<gfxProduct>::getDeviceMemoryMaxBusWidthInBits(const HardwareInfo &hwInfo, const OSInterface *osIface) const {
+    constexpr uint32_t hbmStackBusWidthInBits = 1024u;
+    return PVC::getNumActiveHbmStacksPerTile(hwInfo) * hbmStackBusWidthInBits;
+}
+
 } // namespace NEO

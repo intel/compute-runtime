@@ -275,3 +275,22 @@ PVCTEST_F(PvcProductHelper, givenForceAllResourcesUncachedWhenGettingPatIndexThe
         }
     }
 }
+
+PVCTEST_F(PvcProductHelper, givenPvcXtDeviceIdWhenGetDeviceMemoryMaxBusWidthInBitsIsCalledThenReturnHbmBusWidthPerTile) {
+    for (const auto deviceId : pvcXtFourHbmStacksPerTileDeviceIds) {
+        pInHwInfo.platform.usDeviceID = deviceId;
+        EXPECT_EQ(4096u, productHelper->getDeviceMemoryMaxBusWidthInBits(pInHwInfo, nullptr));
+    }
+
+    for (const auto deviceId : pvcXtThreeHbmStacksPerTileDeviceIds) {
+        pInHwInfo.platform.usDeviceID = deviceId;
+        EXPECT_EQ(3072u, productHelper->getDeviceMemoryMaxBusWidthInBits(pInHwInfo, nullptr));
+    }
+}
+
+PVCTEST_F(PvcProductHelper, givenPvcXlOrXtVgDeviceIdWhenGetDeviceMemoryMaxBusWidthInBitsIsCalledThenReturnZero) {
+    for (const auto deviceId : {pvcXlDeviceIds.front(), pvcXtVgDeviceIds.front()}) {
+        pInHwInfo.platform.usDeviceID = deviceId;
+        EXPECT_EQ(0u, productHelper->getDeviceMemoryMaxBusWidthInBits(pInHwInfo, nullptr));
+    }
+}

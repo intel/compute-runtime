@@ -49,6 +49,7 @@ struct PVC : public XeHpcCoreFamily {
 
     static bool isXt(const HardwareInfo &hwInfo);
     static bool isXtVg(const HardwareInfo &hwInfo);
+    static uint32_t getNumActiveHbmStacksPerTile(const HardwareInfo &hwInfo);
 
     static bool isXlA0(const HardwareInfo &hwInfo) {
         auto revId = hwInfo.platform.usRevId & pvcSteppingBits;

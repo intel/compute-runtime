@@ -377,7 +377,7 @@ HWTEST_F(ProductHelperTest, givenVariousDebugKeyValuesWhenGettingLocalMemoryAcce
     EXPECT_EQ(LocalMemoryAccessMode::cpuAccessDisallowed, productHelper->getLocalMemoryAccessMode(pInHwInfo));
 }
 
-HWTEST2_F(ProductHelperTest, givenProductHelperWhenGetDeviceMemoryMaxBusWidthInBitsIsCalledThenZeroIsReturned, IsNotBMG) {
+HWTEST2_F(ProductHelperTest, givenProductHelperWhenGetDeviceMemoryMaxBusWidthInBitsIsCalledThenZeroIsReturned, IsNotPvcOrBmg) {
     EXPECT_EQ(0u, productHelper->getDeviceMemoryMaxBusWidthInBits(pInHwInfo, nullptr));
 }
 

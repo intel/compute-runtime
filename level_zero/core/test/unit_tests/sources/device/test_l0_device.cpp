@@ -433,7 +433,7 @@ TEST(L0DeviceTest, whenCallingGetDeviceMemoryNameThenCorrectTypeIsReturned) {
     ASSERT_NE(nullptr, device);
 
     uint32_t count = 1;
-    ze_device_memory_properties_t memProperties = {};
+    ze_device_memory_properties_t memProperties = {ZE_STRUCTURE_TYPE_DEVICE_MEMORY_PROPERTIES};
 
     auto &sysInfo = device->getNEODevice()->getRootDeviceEnvironment().getMutableHardwareInfo()->gtSystemInfo;
 
@@ -460,7 +460,7 @@ TEST(L0DeviceTest, givenInvalidMemoryTypeWhenCallingGetDeviceMemoryNameThenPrint
     ASSERT_NE(nullptr, device);
 
     uint32_t count = 1;
-    ze_device_memory_properties_t memProperties = {};
+    ze_device_memory_properties_t memProperties = {ZE_STRUCTURE_TYPE_DEVICE_MEMORY_PROPERTIES};
 
     auto &sysInfo = device->getNEODevice()->getRootDeviceEnvironment().getMutableHardwareInfo()->gtSystemInfo;
     sysInfo.MemoryType = 11;
@@ -2499,14 +2499,13 @@ TEST_F(DeviceGetMemoryTests, whenCallingGetMemoryPropertiesWithNonNullPtrThenPro
     EXPECT_EQ(res, ZE_RESULT_SUCCESS);
     EXPECT_EQ(1u, count);
 
-    ze_device_memory_properties_t memProperties = {};
+    ze_device_memory_properties_t memProperties = {ZE_STRUCTURE_TYPE_DEVICE_MEMORY_PROPERTIES};
     res = device->getMemoryProperties(&count, &memProperties);
     EXPECT_EQ(res, ZE_RESULT_SUCCESS);
     EXPECT_EQ(1u, count);
     auto hwInfo = *NEO::defaultHwInfo;
     auto &productHelper = device->getProductHelper();
     EXPECT_EQ(memProperties.maxClockRate, productHelper.getDeviceMemoryMaxClkRate(hwInfo, nullptr, 0));
-    EXPECT_EQ(memProperties.maxBusWidth, this->neoDevice->getDeviceInfo().addressBits);
     EXPECT_EQ(memProperties.totalSize, this->neoDevice->getDeviceInfo().globalMemSize);
     EXPECT_EQ(0u, memProperties.flags);
 }
@@ -2516,7 +2515,7 @@ HWTEST2_PRODUCT_F(DeviceGetMemoryTests, givenProductHelperReturnsMemoryBusWidthW
     raii.mockProductHelper->returnedDeviceMemoryMaxBusWidthInBits = 192u;
 
     uint32_t count = 1;
-    ze_device_memory_properties_t memProperties = {};
+    ze_device_memory_properties_t memProperties = {ZE_STRUCTURE_TYPE_DEVICE_MEMORY_PROPERTIES};
     EXPECT_EQ(ZE_RESULT_SUCCESS, device->getMemoryProperties(&count, &memProperties));
     EXPECT_EQ(192u, memProperties.maxBusWidth);
 }
@@ -2526,7 +2525,7 @@ HWTEST2_PRODUCT_F(DeviceGetMemoryTests, givenProductHelperDoesNotReturnMemoryBus
     raii.mockProductHelper->returnedDeviceMemoryMaxBusWidthInBits = 0u;
 
     uint32_t count = 1;
-    ze_device_memory_properties_t memProperties = {};
+    ze_device_memory_properties_t memProperties = {ZE_STRUCTURE_TYPE_DEVICE_MEMORY_PROPERTIES};
     EXPECT_EQ(ZE_RESULT_SUCCESS, device->getMemoryProperties(&count, &memProperties));
     EXPECT_EQ(this->neoDevice->getDeviceInfo().addressBits, memProperties.maxBusWidth);
 }
@@ -2570,7 +2569,7 @@ HWTEST2_PRODUCT_F(DeviceGetMemoryTests, whenCallingGetMemoryPropertiesForMemoryE
         EXPECT_EQ(res, ZE_RESULT_SUCCESS);
         EXPECT_EQ(1u, count);
 
-        ze_device_memory_properties_t memProperties = {};
+        ze_device_memory_properties_t memProperties = {ZE_STRUCTURE_TYPE_DEVICE_MEMORY_PROPERTIES};
         ze_device_memory_ext_properties_t memExtProperties = {};
         memExtProperties.stype = ZE_STRUCTURE_TYPE_DEVICE_MEMORY_EXT_PROPERTIES;
         memProperties.pNext = &memExtProperties;
@@ -2619,7 +2618,7 @@ HWTEST2_PRODUCT_F(DeviceGetMemoryTests, whenCallingGetMemoryPropertiesWith2Level
         EXPECT_EQ(res, ZE_RESULT_SUCCESS);
         EXPECT_EQ(1u, count);
 
-        ze_device_memory_properties_t memProperties = {};
+        ze_device_memory_properties_t memProperties = {ZE_STRUCTURE_TYPE_DEVICE_MEMORY_PROPERTIES};
         ze_base_properties_t baseProperties{};
         ze_device_memory_ext_properties_t memExtProperties = {};
         memExtProperties.stype = ZE_STRUCTURE_TYPE_DEVICE_MEMORY_EXT_PROPERTIES;
@@ -2654,7 +2653,7 @@ TEST_F(DeviceGetMemoryTests, givenDriverModelReportingPhysicalMemorySizeWhenCall
     rootDeviceEnvironment.osInterface->setDriverModel(std::move(driverModel));
 
     uint32_t count = 1;
-    ze_device_memory_properties_t memProperties = {};
+    ze_device_memory_properties_t memProperties = {ZE_STRUCTURE_TYPE_DEVICE_MEMORY_PROPERTIES};
     ze_device_memory_ext_properties_t memExtProperties = {};
     memExtProperties.stype = ZE_STRUCTURE_TYPE_DEVICE_MEMORY_EXT_PROPERTIES;
     memProperties.pNext = &memExtProperties;
@@ -2669,7 +2668,7 @@ TEST_F(DeviceGetMemoryTests, whenCallingGetMemoryPropertiesWhenPnextIsNonNullAnd
     EXPECT_EQ(res, ZE_RESULT_SUCCESS);
     EXPECT_EQ(1u, count);
 
-    ze_device_memory_properties_t memProperties = {};
+    ze_device_memory_properties_t memProperties = {ZE_STRUCTURE_TYPE_DEVICE_MEMORY_PROPERTIES};
     ze_device_memory_ext_properties_t memExtProperties = {};
     memExtProperties.stype = ZE_STRUCTURE_TYPE_FORCE_UINT32;
     memProperties.pNext = &memExtProperties;
@@ -2961,7 +2960,7 @@ TEST_F(MultipleDevicesDisabledImplicitScalingTest, whenCallingGetMemoryPropertie
     L0::Device *device0 = driverHandle->devices[0];
     uint32_t count = 1;
 
-    ze_device_memory_properties_t memProperties = {};
+    ze_device_memory_properties_t memProperties = {ZE_STRUCTURE_TYPE_DEVICE_MEMORY_PROPERTIES};
     ze_result_t res = device0->getMemoryProperties(&count, &memProperties);
     EXPECT_EQ(res, ZE_RESULT_SUCCESS);
     EXPECT_EQ(1u, count);
@@ -2990,7 +2989,7 @@ TEST_F(MultipleDevicesEnabledImplicitScalingTest, whenCallingGetMemoryProperties
     L0::Device *device0 = driverHandle->devices[0];
     uint32_t count = 1;
 
-    ze_device_memory_properties_t memProperties = {};
+    ze_device_memory_properties_t memProperties = {ZE_STRUCTURE_TYPE_DEVICE_MEMORY_PROPERTIES};
     ze_result_t res = device0->getMemoryProperties(&count, &memProperties);
     EXPECT_EQ(res, ZE_RESULT_SUCCESS);
     EXPECT_EQ(1u, count);
@@ -3091,7 +3090,7 @@ HWTEST2_PRODUCT_F(MultipleDevicesEnabledImplicitScalingTest, GivenImplicitScalin
         EXPECT_EQ(res, ZE_RESULT_SUCCESS);
         EXPECT_EQ(1u, count);
 
-        ze_device_memory_properties_t memProperties = {};
+        ze_device_memory_properties_t memProperties = {ZE_STRUCTURE_TYPE_DEVICE_MEMORY_PROPERTIES};
         ze_device_memory_ext_properties_t memExtProperties = {};
         memExtProperties.stype = ZE_STRUCTURE_TYPE_DEVICE_MEMORY_EXT_PROPERTIES;
         memProperties.pNext = &memExtProperties;
@@ -3109,6 +3108,18 @@ HWTEST2_PRODUCT_F(MultipleDevicesEnabledImplicitScalingTest, GivenImplicitScalin
         EXPECT_EQ(memExtProperties.writeBandwidth, memExtProperties.readBandwidth);
         EXPECT_EQ(memExtProperties.bandwidthUnit, expectedBandwidthUnit);
     }
+}
+
+HWTEST2_PRODUCT_F(MultipleDevicesEnabledImplicitScalingTest, givenProductHelperReturnsMemoryBusWidthPerTileWhenCallingGetMemoryPropertiesOnImplicitScalingDeviceThenBusWidthOfAllTilesIsReturned, MatchAny) {
+    L0::Device *device = driverHandle->devices[0];
+    NEO::RAIIProductHelperFactory<MockProductHelperHw<productFamily>> raii(*device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]);
+    constexpr uint32_t memoryBusWidthPerTile = 4096u;
+    raii.mockProductHelper->returnedDeviceMemoryMaxBusWidthInBits = memoryBusWidthPerTile;
+
+    uint32_t count = 1;
+    ze_device_memory_properties_t memProperties = {ZE_STRUCTURE_TYPE_DEVICE_MEMORY_PROPERTIES};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, device->getMemoryProperties(&count, &memProperties));
+    EXPECT_EQ(memoryBusWidthPerTile * numSubDevices, memProperties.maxBusWidth);
 }
 
 TEST_F(MultipleDevicesTest, whenRetrievingNumberOfSubdevicesThenCorrectNumberIsReturned) {
@@ -5404,7 +5415,7 @@ TEST_F(DeviceSimpleTests, WhenGettingKernelPropertiesThenSuccessIsReturned) {
 }
 
 TEST_F(DeviceSimpleTests, WhenGettingMemoryPropertiesThenSuccessIsReturned) {
-    ze_device_memory_properties_t properties = {};
+    ze_device_memory_properties_t properties = {ZE_STRUCTURE_TYPE_DEVICE_MEMORY_PROPERTIES};
     uint32_t count = 1;
     auto result = device->getMemoryProperties(&count, &properties);
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
@@ -7525,7 +7536,7 @@ HWTEST2_F(DeviceGetStatusTest, whenCallingGetMemoryPropertiesWithNonNullPtrThenP
     EXPECT_EQ(res, ZE_RESULT_SUCCESS);
     EXPECT_EQ(1u, count);
 
-    ze_device_memory_properties_t memProperties = {};
+    ze_device_memory_properties_t memProperties = {ZE_STRUCTURE_TYPE_DEVICE_MEMORY_PROPERTIES};
     res = device->getMemoryProperties(&count, &memProperties);
     EXPECT_EQ(res, ZE_RESULT_SUCCESS);
     EXPECT_EQ(1u, count);
