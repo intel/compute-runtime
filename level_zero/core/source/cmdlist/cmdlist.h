@@ -998,6 +998,7 @@ struct CommandList : _ze_command_list_handle_t {
     bool performMemoryPrefetch = false;
     bool frontEndStateTracking = false;
     bool dcFlushSupport = false;
+    bool crossEngineCacheFlushRequired = false;
     bool systolicModeSupport = false;
     bool pipelineSelectStateTracking = false;
     bool stateComputeModeTracking = false;

@@ -407,6 +407,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::initialize(Device *device, NEO
     auto gmmHelper = rootDeviceEnvironment.getGmmHelper();
 
     this->dcFlushSupport = NEO::MemorySynchronizationCommands<GfxFamily>::getDcFlushEnable(true, rootDeviceEnvironment);
+    this->crossEngineCacheFlushRequired = gfxCoreHelper.crossEngineCacheFlushRequired();
     this->systolicModeSupport = NEO::PreambleHelper<GfxFamily>::isSystolicModeConfigurable(rootDeviceEnvironment);
     this->stateComputeModeTracking = L0GfxCoreHelper::enableStateComputeModeTracking(rootDeviceEnvironment);
     this->frontEndStateTracking = L0GfxCoreHelper::enableFrontEndStateTracking(rootDeviceEnvironment);
@@ -882,7 +883,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernelNonUniform(z
             event->setKernelWithPrintfDeviceMutex(kernel->getDevicePrintfKernelMutex());
         }
         launchParams.isHostSignalScopeEvent = event->isSignalScope(ZE_EVENT_SCOPE_FLAG_HOST);
-        dcFlush = getDcFlushRequired(event->isFlushRequiredForSignal());
+        dcFlush = this->getDcFlushRequired(this->isEventFlushRequiredForSignal(event));
         registerWalkerWithProfilingEnqueued(event);
     }
 
@@ -2830,7 +2831,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopy(void *dstptr,
 
     ze_result_t ret = prepareAppend({.signalEvent = signalEvent, .numWaitEvents = numWaitEvents, .phWaitEvents = phWaitEvents}, memoryCopyParams.waitEventsParameters, [&](Event &event) {
         launchParams.isHostSignalScopeEvent = event.isSignalScope(ZE_EVENT_SCOPE_FLAG_HOST);
-        dcFlush = getDcFlushRequired(event.isFlushRequiredForSignal());
+        dcFlush = this->getDcFlushRequired(this->isEventFlushRequiredForSignal(&event));
     });
     if (ret != ZE_RESULT_SUCCESS) {
         return ret;
@@ -3394,7 +3395,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryFill(void *ptr,
     if (hSignalEvent) {
         signalEvent = Event::fromHandle(hSignalEvent);
         launchParams.isHostSignalScopeEvent = signalEvent->isSignalScope(ZE_EVENT_SCOPE_FLAG_HOST);
-        dcFlush = getDcFlushRequired(signalEvent->isFlushRequiredForSignal());
+        dcFlush = this->getDcFlushRequired(this->isEventFlushRequiredForSignal(signalEvent));
         registerWalkerWithProfilingEnqueued(signalEvent);
     }
 
@@ -4345,6 +4346,12 @@ void CommandListCoreFamily<gfxCoreFamily>::appendWaitOnInOrderDependency(NEO::Gr
 
         gpuAddress += immWriteOffset;
     }
+}
+
+template <GFXCORE_FAMILY gfxCoreFamily>
+bool CommandListCoreFamily<gfxCoreFamily>::isEventFlushRequiredForSignal(const Event *event) const {
+    const bool crossEngineTimestampSignal = this->crossEngineCacheFlushRequired && event->isCounterBased() && event->isEventTimestampFlagSet() && event->isSignalScope();
+    return event->isFlushRequiredForSignal() || crossEngineTimestampSignal;
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>

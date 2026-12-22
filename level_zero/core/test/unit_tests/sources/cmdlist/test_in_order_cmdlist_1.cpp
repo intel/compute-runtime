@@ -3096,5 +3096,151 @@ HWTEST_F(InOrderCmdListTests, givenEmptyCounterBasedEventWhenPassedAsWaitEventTo
     EXPECT_TRUE(findAll<MI_SEMAPHORE_WAIT *>(cmdList.begin(), cmdList.end()).empty());
 }
 
+HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenDcFlushSupportAndCounterBasedTimestampEventWhenAppendLaunchKernelThenEventCompletionIsWrittenAfterDcFlush) {
+    auto immCmdList = createImmCmdList<FamilyType::gfxCoreFamily>();
+    if (immCmdList->heaplessModeEnabled) {
+        GTEST_SKIP();
+    }
+    appendLaunchKernelAndExpectEventEndTimestampAfterDcFlush<FamilyType>(*immCmdList);
+}
+
+HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenNoDcFlushSupportAndCounterBasedTimestampEventWhenAppendLaunchKernelThenWalkerPostSyncWritesEventTimestampWithoutDcFlush) {
+    using DefaultWalkerType = typename FamilyType::DefaultWalkerType;
+    using PIPE_CONTROL = typename FamilyType::PIPE_CONTROL;
+    using POSTSYNC_DATA = decltype(FamilyType::template getPostSyncType<DefaultWalkerType>());
+
+    auto immCmdList = createImmCmdList<FamilyType::gfxCoreFamily>();
+    if (immCmdList->heaplessModeEnabled) {
+        GTEST_SKIP();
+    }
+    immCmdList->dcFlushSupport = false;
+    immCmdList->compactL3FlushEventPacket = true;
+    immCmdList->crossEngineCacheFlushRequired = true;
+
+    auto eventPool = createEvents<FamilyType>(1, true);
+    auto cmdStream = immCmdList->getCmdContainer().getCommandStream();
+    auto offset = cmdStream->getUsed();
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, immCmdList->appendLaunchKernel(kernel->toHandle(), groupCount, events[0]->toHandle(), 0, nullptr, launchParams));
+
+    GenCmdList cmdList;
+    ASSERT_TRUE(FamilyType::Parse::parseCommandBuffer(cmdList, ptrOffset(cmdStream->getCpuBase(), offset), cmdStream->getUsed() - offset));
+
+    auto walkerItor = find<DefaultWalkerType *>(cmdList.begin(), cmdList.end());
+    ASSERT_NE(cmdList.end(), walkerItor);
+    auto &postSync = genCmdCast<DefaultWalkerType *>(*walkerItor)->getPostSync();
+    EXPECT_EQ(POSTSYNC_DATA::OPERATION_WRITE_TIMESTAMP, postSync.getOperation());
+    EXPECT_EQ(events[0]->getGpuAddress(device), postSync.getDestinationAddress());
+
+    for (auto &pipeControlCmd : findAll<PIPE_CONTROL *>(cmdList.begin(), cmdList.end())) {
+        EXPECT_FALSE(genCmdCast<PIPE_CONTROL *>(*pipeControlCmd)->getDcFlushEnable());
+    }
+}
+
+HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenDcFlushSupportWithoutCrossEngineCacheFlushAndCounterBasedTimestampEventWhenAppendLaunchKernelThenWalkerPostSyncWritesEventTimestamp) {
+    using DefaultWalkerType = typename FamilyType::DefaultWalkerType;
+    using POSTSYNC_DATA = decltype(FamilyType::template getPostSyncType<DefaultWalkerType>());
+
+    auto immCmdList = createImmCmdList<FamilyType::gfxCoreFamily>();
+    if (immCmdList->heaplessModeEnabled) {
+        GTEST_SKIP();
+    }
+    immCmdList->dcFlushSupport = true;
+    immCmdList->compactL3FlushEventPacket = true;
+    immCmdList->crossEngineCacheFlushRequired = false;
+
+    auto eventPool = createEvents<FamilyType>(1, true);
+    auto cmdStream = immCmdList->getCmdContainer().getCommandStream();
+    auto offset = cmdStream->getUsed();
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, immCmdList->appendLaunchKernel(kernel->toHandle(), groupCount, events[0]->toHandle(), 0, nullptr, launchParams));
+
+    GenCmdList cmdList;
+    ASSERT_TRUE(FamilyType::Parse::parseCommandBuffer(cmdList, ptrOffset(cmdStream->getCpuBase(), offset), cmdStream->getUsed() - offset));
+
+    auto walkerItor = find<DefaultWalkerType *>(cmdList.begin(), cmdList.end());
+    ASSERT_NE(cmdList.end(), walkerItor);
+    auto &postSync = genCmdCast<DefaultWalkerType *>(*walkerItor)->getPostSync();
+    EXPECT_EQ(POSTSYNC_DATA::OPERATION_WRITE_TIMESTAMP, postSync.getOperation());
+    EXPECT_EQ(events[0]->getGpuAddress(device), postSync.getDestinationAddress());
+}
+
+HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenDcFlushSupportAndRegularInOrderCmdListWithCounterBasedTimestampEventWhenAppendLaunchKernelThenEventCompletionIsWrittenAfterDcFlush) {
+    auto regularCmdList = createRegularCmdList<FamilyType::gfxCoreFamily>(false);
+    if (regularCmdList->heaplessModeEnabled) {
+        GTEST_SKIP();
+    }
+    appendLaunchKernelAndExpectEventEndTimestampAfterDcFlush<FamilyType>(*regularCmdList);
+}
+
+HWTEST_F(InOrderCmdListTests, givenCrossEngineCacheFlushRequiredWhenAskingIfEventFlushIsRequiredForSignalThenOnlySignalScopedCounterBasedTimestampEventsRequireIt) {
+    auto immCmdList = createImmCmdList<FamilyType::gfxCoreFamily>();
+    immCmdList->crossEngineCacheFlushRequired = true;
+
+    auto timestampEventPool = createEvents<FamilyType>(1, true);
+    auto counterEventPool = createEvents<FamilyType>(1, false);
+
+    ASSERT_TRUE(events[0]->isCounterBased());
+    ASSERT_TRUE(events[1]->isCounterBased());
+    EXPECT_TRUE(immCmdList->isEventFlushRequiredForSignal(events[0].get()));
+    EXPECT_FALSE(immCmdList->isEventFlushRequiredForSignal(events[1].get()));
+
+    immCmdList->crossEngineCacheFlushRequired = false;
+    EXPECT_FALSE(immCmdList->isEventFlushRequiredForSignal(events[0].get()));
+
+    immCmdList->crossEngineCacheFlushRequired = true;
+    events[0]->signalScope = 0;
+    EXPECT_FALSE(immCmdList->isEventFlushRequiredForSignal(events[0].get()));
+}
+
+HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenCrossEngineCacheFlushAndCounterBasedTimestampEventWhenAppendMemoryCopyThenEventTimestampFollowsDcFlushAndInOrderCounterIsSignaled) {
+    auto immCmdList = createImmCmdList<FamilyType::gfxCoreFamily>();
+    if (immCmdList->heaplessModeEnabled || immCmdList->inOrderAtomicSignalingEnabled) {
+        GTEST_SKIP();
+    }
+    immCmdList->dcFlushSupport = true;
+    immCmdList->compactL3FlushEventPacket = true;
+    immCmdList->crossEngineCacheFlushRequired = true;
+
+    auto eventPool = createEvents<FamilyType>(1, true);
+    auto cmdStream = immCmdList->getCmdContainer().getCommandStream();
+    auto offset = cmdStream->getUsed();
+
+    auto alignedPtr = reinterpret_cast<void *>(0x100000);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, immCmdList->appendMemoryCopy(alignedPtr, alignedPtr, 128, events[0]->toHandle(), 0, nullptr, copyParams));
+
+    GenCmdList cmdList;
+    ASSERT_TRUE(FamilyType::Parse::parseCommandBuffer(cmdList, ptrOffset(cmdStream->getCpuBase(), offset), cmdStream->getUsed() - offset));
+
+    expectEventEndTimestampAfterDcFlushAndInOrderCounterSignal<FamilyType>(cmdList, events[0]->getGpuAddress(device), events[0]->getCompletionFieldGpuAddress(device),
+                                                                           immCmdList->inOrderExecInfo->getBaseDeviceAddress());
+}
+
+HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenCrossEngineCacheFlushAndCounterBasedTimestampEventWhenAppendMemoryCopyWithKernelSplitThenEventTimestampFollowsDcFlushAndInOrderCounterIsSignaled) {
+    auto immCmdList = createImmCmdList<FamilyType::gfxCoreFamily>();
+    if (immCmdList->heaplessModeEnabled || immCmdList->inOrderAtomicSignalingEnabled) {
+        GTEST_SKIP();
+    }
+    immCmdList->dcFlushSupport = true;
+    immCmdList->compactL3FlushEventPacket = true;
+    immCmdList->crossEngineCacheFlushRequired = true;
+
+    auto eventPool = createEvents<FamilyType>(1, true);
+    auto cmdStream = immCmdList->getCmdContainer().getCommandStream();
+    auto offset = cmdStream->getUsed();
+
+    constexpr size_t ptrBaseSize = 128;
+    constexpr size_t ptrOffsetSize = 1;
+    auto unalignedPtr = ptrOffset(reinterpret_cast<void *>(0x100000), ptrOffsetSize);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, immCmdList->appendMemoryCopy(unalignedPtr, unalignedPtr, ptrBaseSize - ptrOffsetSize, events[0]->toHandle(), 0, nullptr, copyParams));
+
+    GenCmdList cmdList;
+    ASSERT_TRUE(FamilyType::Parse::parseCommandBuffer(cmdList, ptrOffset(cmdStream->getCpuBase(), offset), cmdStream->getUsed() - offset));
+
+    EXPECT_LT(1u, NEO::UnitTestHelper<FamilyType>::findAllWalkerTypeCmds(cmdList.begin(), cmdList.end()).size());
+    expectEventEndTimestampAfterDcFlushAndInOrderCounterSignal<FamilyType>(cmdList, events[0]->getGpuAddress(device), events[0]->getCompletionFieldGpuAddress(device),
+                                                                           immCmdList->inOrderExecInfo->getBaseDeviceAddress());
+}
+
 } // namespace ult
 } // namespace L0

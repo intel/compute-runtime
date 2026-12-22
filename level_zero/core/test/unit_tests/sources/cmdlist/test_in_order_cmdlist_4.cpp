@@ -1265,7 +1265,8 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenMultipleAllocationsForWri
     auto immCmdList2 = createImmCmdList<FamilyType::gfxCoreFamily>();
 
     const bool heaplessWithDcFlush = immCmdList2->isHeaplessModeEnabled() && immCmdList2->dcFlushSupport;
-    EXPECT_EQ(isCompactEvent0 || heaplessWithDcFlush, immCmdList2->isInOrderNonWalkerSignalingRequired(events[0].get()));
+    const bool crossEngineCompactWithDcFlush = immCmdList2->dcFlushSupport && immCmdList2->compactL3FlushEventPacket && immCmdList2->crossEngineCacheFlushRequired;
+    EXPECT_EQ(isCompactEvent0 || heaplessWithDcFlush || crossEngineCompactWithDcFlush, immCmdList2->isInOrderNonWalkerSignalingRequired(events[0].get()));
     EXPECT_EQ(isCompactEvent1, immCmdList2->isInOrderNonWalkerSignalingRequired(events[1].get()));
     EXPECT_EQ(isCompactEvent2, immCmdList2->isInOrderNonWalkerSignalingRequired(events[2].get()));
     EXPECT_FALSE(immCmdList2->isInOrderNonWalkerSignalingRequired(nullptr));
@@ -1280,6 +1281,29 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenDuplicatedCounterStorageA
     immCmdList->compactL3FlushEventPacket = false;
 
     auto profilingEventPool = createEvents<FamilyType>(1, true);
+    auto counterEventPool = createEvents<FamilyType>(1, false);
+
+    ASSERT_TRUE(immCmdList->duplicatedInOrderCounterStorageEnabled);
+
+    EXPECT_TRUE(events[0]->isCounterBased());
+    EXPECT_TRUE(events[0]->isEventTimestampFlagSet());
+    EXPECT_TRUE(immCmdList->isInOrderNonWalkerSignalingRequired(events[0].get()));
+
+    EXPECT_TRUE(events[1]->isCounterBased());
+    EXPECT_FALSE(events[1]->isEventTimestampFlagSet());
+    EXPECT_FALSE(immCmdList->isInOrderNonWalkerSignalingRequired(events[1].get()));
+}
+
+HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenDuplicatedCounterStorageAndHeapfulWithDcFlushWhenAskingForNonWalkerSignalingRequiredForCounterBasedTimestampEventThenReturnTrue) {
+    debugManager.flags.InOrderDuplicatedCounterStorageEnabled.set(1);
+
+    auto immCmdList = createImmCmdList<FamilyType::gfxCoreFamily>();
+    immCmdList->heaplessModeEnabled = false;
+    immCmdList->dcFlushSupport = true;
+    immCmdList->compactL3FlushEventPacket = true;
+    immCmdList->crossEngineCacheFlushRequired = true;
+
+    auto timestampEventPool = createEvents<FamilyType>(1, true);
     auto counterEventPool = createEvents<FamilyType>(1, false);
 
     ASSERT_TRUE(immCmdList->duplicatedInOrderCounterStorageEnabled);
@@ -2221,6 +2245,8 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenInOrderModeWhenProgrammin
 
     auto immCmdList = createImmCmdList<FamilyType::gfxCoreFamily>();
     immCmdList->dcFlushSupport = true;
+    immCmdList->compactL3FlushEventPacket = true;
+    immCmdList->crossEngineCacheFlushRequired = !immCmdList->heaplessModeEnabled;
     auto cmdStream = immCmdList->getCmdContainer().getCommandStream();
 
     constexpr size_t size = 128 * sizeof(uint32_t);
@@ -2238,10 +2264,15 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenInOrderModeWhenProgrammin
     auto &postSync = walker->getPostSync();
     using PostSyncType = std::decay_t<decltype(postSync)>;
 
-    if (!immCmdList->inOrderAtomicSignalingEnabled) {
-        EXPECT_EQ(PostSyncType::OPERATION::OPERATION_WRITE_TIMESTAMP, postSync.getOperation());
+    if (immCmdList->heaplessModeEnabled) {
+        if (!immCmdList->inOrderAtomicSignalingEnabled) {
+            EXPECT_EQ(PostSyncType::OPERATION::OPERATION_WRITE_TIMESTAMP, postSync.getOperation());
+        }
+        EXPECT_NE(0u, postSync.getDestinationAddress());
+    } else {
+        GenCmdList::iterator completionItor;
+        expectEventEndTimestampAfterDcFlush<FamilyType>(cmdList, events[0]->getGpuAddress(device), events[0]->getCompletionFieldGpuAddress(device), completionItor);
     }
-    EXPECT_NE(0u, postSync.getDestinationAddress());
     context->freeMem(data);
 }
 

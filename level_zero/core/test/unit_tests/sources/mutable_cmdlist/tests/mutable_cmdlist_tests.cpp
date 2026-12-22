@@ -2731,11 +2731,12 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
 
 HWCMDTEST_F(IGFX_XE_HP_CORE,
             MutableCommandListInOrderTest,
-            givenInOrderMutableCmdListOnDcFlushPlatformWhenAppendingKernelWithSignalEventCbSignalScopeTimestampAndMutateItThenExpectPatchNewEventAddress) {
+            givenInOrderMutableCmdListOnDcFlushPlatformWithoutCrossEngineCacheFlushWhenAppendingKernelWithSignalEventCbSignalScopeTimestampAndMutateItThenExpectPatchNewEventAddress) {
     using WalkerType = typename FamilyType::PorWalkerType;
 
     auto mockBaseCmdListHw = static_cast<WhiteBox<::L0::CommandListCoreFamily<FamilyType::gfxCoreFamily>> *>(this->mutableCommandList.get()->base);
     mockBaseCmdListHw->dcFlushSupport = true;
+    mockBaseCmdListHw->crossEngineCacheFlushRequired = false;
 
     mutableCommandIdDesc.flags = ZE_MUTABLE_COMMAND_EXT_FLAG_SIGNAL_EVENT;
 
@@ -2789,6 +2790,63 @@ HWCMDTEST_F(IGFX_XE_HP_CORE,
 
     walkerPostSyncAddress = NEO::UnitTestHelper<FamilyType>::getWalkerActivePostSyncAddress(walkerCmd);
     EXPECT_EQ(baseGpuVa, walkerPostSyncAddress);
+}
+
+HWCMDTEST_F(IGFX_XE_HP_CORE,
+            MutableCommandListInOrderTest,
+            givenInOrderMutableCmdListOnCrossEngineCacheFlushPlatformWhenAppendingKernelWithSignalEventCbSignalScopeTimestampAndMutateItThenExpectPatchNewEventAddressInStoreRegisterCommands) {
+    using WalkerType = typename FamilyType::PorWalkerType;
+    using MI_STORE_REGISTER_MEM = typename FamilyType::MI_STORE_REGISTER_MEM;
+
+    auto mockBaseCmdListHw = static_cast<WhiteBox<::L0::CommandListCoreFamily<FamilyType::gfxCoreFamily>> *>(this->mutableCommandList.get()->base);
+    if (mockBaseCmdListHw->heaplessModeEnabled) {
+        GTEST_SKIP();
+    }
+    mockBaseCmdListHw->dcFlushSupport = true;
+    mockBaseCmdListHw->compactL3FlushEventPacket = true;
+    mockBaseCmdListHw->crossEngineCacheFlushRequired = true;
+
+    mutableCommandIdDesc.flags = ZE_MUTABLE_COMMAND_EXT_FLAG_SIGNAL_EVENT;
+
+    auto event = createTestEvent(true, true, true, false, false);
+    auto newEvent = createTestEvent(true, true, true, false, false);
+
+    auto result = mutableCommandList->getNextCommandId(&mutableCommandIdDesc, 0, nullptr, &commandId);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    result = mutableCommandList->appendLaunchKernel(kernel->toHandle(), this->testGroupCount, this->eventHandles[0], 0, nullptr, this->testLaunchParams);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    result = mutableCommandList->close();
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    auto signalEvents = getVariableList(commandId, L0::MCL::VariableType::signalEvent, nullptr);
+    ASSERT_EQ(1u, signalEvents.size());
+
+    auto findStoreRegisterMem = [&signalEvents](uint64_t address) -> MI_STORE_REGISTER_MEM * {
+        for (auto &mutableStoreRegMem : signalEvents[0]->getStoreRegMemList()) {
+            auto mockMutableStoreRegMem = static_cast<MockMutableStoreRegisterMemHw<FamilyType> *>(mutableStoreRegMem);
+            auto storeRegMemCmd = reinterpret_cast<MI_STORE_REGISTER_MEM *>(mockMutableStoreRegMem->storeRegMem);
+            if (storeRegMemCmd->getMemoryAddress() == address) {
+                return storeRegMemCmd;
+            }
+        }
+        return nullptr;
+    };
+
+    auto walkerCmd = reinterpret_cast<WalkerType *>(mutableCommandList->mutableWalkerCmds[0]->getWalkerCmdPointer());
+    EXPECT_NE(event->getGpuAddress(this->device), NEO::UnitTestHelper<FamilyType>::getWalkerActivePostSyncAddress(walkerCmd));
+    EXPECT_NE(nullptr, findStoreRegisterMem(event->getCompletionFieldGpuAddress(this->device)));
+
+    result = mutableCommandList->updateMutableCommandSignalEvent(commandId, this->eventHandles[1]);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    result = mutableCommandList->close();
+    EXPECT_EQ(ZE_RESULT_SUCCESS, result);
+
+    EXPECT_NE(newEvent->getGpuAddress(this->device), NEO::UnitTestHelper<FamilyType>::getWalkerActivePostSyncAddress(walkerCmd));
+    EXPECT_NE(nullptr, findStoreRegisterMem(newEvent->getCompletionFieldGpuAddress(this->device)));
+    EXPECT_EQ(nullptr, findStoreRegisterMem(event->getCompletionFieldGpuAddress(this->device)));
 }
 
 HWCMDTEST_F(IGFX_XE_HP_CORE,

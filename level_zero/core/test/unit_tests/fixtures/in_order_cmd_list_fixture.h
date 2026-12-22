@@ -341,6 +341,15 @@ struct InOrderCmdListFixture : public ::Test<ModuleFixture> {
     template <typename GfxFamily>
     typename GfxFamily::PIPE_CONTROL *findInOrderCounterSignalPipeControl(GenCmdList &cmdList, uint64_t deviceSyncVa);
 
+    template <typename FamilyType>
+    void expectEventEndTimestampAfterDcFlush(GenCmdList &cmdList, uint64_t eventAddress, uint64_t completionAddress, GenCmdList::iterator &completionItor);
+
+    template <typename FamilyType>
+    void expectEventEndTimestampAfterDcFlushAndInOrderCounterSignal(GenCmdList &cmdList, uint64_t eventAddress, uint64_t completionAddress, uint64_t counterAddress);
+
+    template <typename FamilyType, typename CmdListType>
+    void appendLaunchKernelAndExpectEventEndTimestampAfterDcFlush(CmdListType &commandList);
+
     DebugManagerStateRestore restorer;
     std::unique_ptr<NEO::MockOsContext> mockCopyOsContext;
 
@@ -423,6 +432,72 @@ typename GfxFamily::PIPE_CONTROL *InOrderCmdListFixture::findInOrderCounterSigna
     }
 
     return nullptr;
+}
+
+template <typename FamilyType>
+void InOrderCmdListFixture::expectEventEndTimestampAfterDcFlush(GenCmdList &cmdList, uint64_t eventAddress, uint64_t completionAddress, GenCmdList::iterator &completionItor) {
+    using WalkerType = typename FamilyType::DefaultWalkerType;
+    using PIPE_CONTROL = typename FamilyType::PIPE_CONTROL;
+    using MI_STORE_REGISTER_MEM = typename FamilyType::MI_STORE_REGISTER_MEM;
+
+    completionItor = cmdList.end();
+    auto walkers = NEO::UnitTestHelper<FamilyType>::findAllWalkerTypeCmds(cmdList.begin(), cmdList.end());
+    ASSERT_FALSE(walkers.empty());
+    for (auto &walkerItor : walkers) {
+        EXPECT_NE(eventAddress, genCmdCast<WalkerType *>(*walkerItor)->getPostSync().getDestinationAddress());
+    }
+
+    auto dcFlushItor = std::find_if(walkers.back(), cmdList.end(), [](void *cmd) {
+        auto pipeControl = genCmdCast<PIPE_CONTROL *>(cmd);
+        return pipeControl && pipeControl->getDcFlushEnable();
+    });
+    ASSERT_NE(cmdList.end(), dcFlushItor);
+
+    completionItor = std::find_if(dcFlushItor, cmdList.end(), [completionAddress](void *cmd) {
+        auto storeRegister = genCmdCast<MI_STORE_REGISTER_MEM *>(cmd);
+        return storeRegister && storeRegister->getMemoryAddress() == completionAddress;
+    });
+    EXPECT_NE(cmdList.end(), completionItor);
+}
+
+template <typename FamilyType>
+void InOrderCmdListFixture::expectEventEndTimestampAfterDcFlushAndInOrderCounterSignal(GenCmdList &cmdList, uint64_t eventAddress, uint64_t completionAddress, uint64_t counterAddress) {
+    using PIPE_CONTROL = typename FamilyType::PIPE_CONTROL;
+    using MI_STORE_DATA_IMM = typename FamilyType::MI_STORE_DATA_IMM;
+
+    GenCmdList::iterator completionItor;
+    expectEventEndTimestampAfterDcFlush<FamilyType>(cmdList, eventAddress, completionAddress, completionItor);
+    if (completionItor == cmdList.end()) {
+        return;
+    }
+
+    auto counterSignalItor = std::find_if(completionItor, cmdList.end(), [counterAddress](void *cmd) {
+        if (auto storeData = genCmdCast<MI_STORE_DATA_IMM *>(cmd)) {
+            return storeData->getAddress() == counterAddress;
+        }
+        auto pipeControl = genCmdCast<PIPE_CONTROL *>(cmd);
+        return pipeControl && pipeControl->getPostSyncOperation() != PIPE_CONTROL::POST_SYNC_OPERATION::POST_SYNC_OPERATION_NO_WRITE && pipeControl->getAddress() == counterAddress;
+    });
+    EXPECT_NE(cmdList.end(), counterSignalItor);
+}
+
+template <typename FamilyType, typename CmdListType>
+void InOrderCmdListFixture::appendLaunchKernelAndExpectEventEndTimestampAfterDcFlush(CmdListType &commandList) {
+    commandList.dcFlushSupport = true;
+    commandList.compactL3FlushEventPacket = true;
+    commandList.crossEngineCacheFlushRequired = true;
+
+    auto eventPool = createEvents<FamilyType>(1, true);
+    auto cmdStream = commandList.getCmdContainer().getCommandStream();
+    auto offset = cmdStream->getUsed();
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, commandList.appendLaunchKernel(kernel->toHandle(), groupCount, events[0]->toHandle(), 0, nullptr, launchParams));
+
+    GenCmdList cmdList;
+    ASSERT_TRUE(FamilyType::Parse::parseCommandBuffer(cmdList, ptrOffset(cmdStream->getCpuBase(), offset), cmdStream->getUsed() - offset));
+
+    GenCmdList::iterator completionItor;
+    expectEventEndTimestampAfterDcFlush<FamilyType>(cmdList, events[0]->getGpuAddress(device), events[0]->getCompletionFieldGpuAddress(device), completionItor);
 }
 
 struct ProgrammaticWaitFixture : public InOrderCmdListFixture {

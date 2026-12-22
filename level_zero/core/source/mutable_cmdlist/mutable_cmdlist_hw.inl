@@ -201,7 +201,13 @@ inline ze_result_t MutableCommandListCoreFamily<gfxCoreFamily>::appendLaunchKern
             MutableComputeWalker *walker = nullptr;
             MutablePipeControl *signalPipeControl = nullptr;
             if (mutableEventParams.counterBasedEvent) {
-                if (mutableEventParams.counterBasedTimestampEvent || mutableEventParams.inOrderIncrementEvent) {
+                if (mutableEventParams.counterBasedTimestampEvent && mutableEventParams.l3FlushEventTimestampSyncCmds) {
+                    auto &eventVariableStoreRegMemList = signalEventVariableDesc.eventVariable->getStoreRegMemList();
+                    captureStandaloneTimestampSignalEventCommands(eventVariableStoreRegMemList);
+                } else if (mutableEventParams.counterBasedTimestampEvent) {
+                    walker = this->appendKernelMutableComputeWalker;
+                }
+                if (mutableEventParams.inOrderIncrementEvent) {
                     walker = this->appendKernelMutableComputeWalker;
                 }
             } else {
@@ -836,7 +842,7 @@ void MutableCommandListCoreFamily<gfxCoreFamily>::storeSignalEventVariable(Mutab
 
             launchParams.omitAddingEventResidency = event->getAllocation(this->device) != nullptr;
 
-            mutableEventParams.l3FlushEvent = CommandListCoreFamily<gfxCoreFamily>::compactL3FlushEvent(CommandListCoreFamily<gfxCoreFamily>::getDcFlushRequired(event->isFlushRequiredForSignal()));
+            mutableEventParams.l3FlushEvent = CommandListCoreFamily<gfxCoreFamily>::compactL3FlushEvent(CommandListCoreFamily<gfxCoreFamily>::getDcFlushRequired(CommandListCoreFamily<gfxCoreFamily>::isEventFlushRequiredForSignal(event)));
             if (CommandList::isInOrderExecutionEnabled()) {
                 mutableEventParams.counterBasedEvent = event->isCounterBased();
                 mutableEventParams.inOrderIncrementEvent = event->getInOrderIncrementValue(this->partitionCount) > 0;

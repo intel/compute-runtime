@@ -2676,7 +2676,7 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendCommandLists(ui
     bool dcFlush = false;
     if (hSignalEvent) {
         signalEvent = Event::fromHandle(hSignalEvent);
-        dcFlush = this->getDcFlushRequired(signalEvent->isFlushRequiredForSignal());
+        dcFlush = this->getDcFlushRequired(this->isEventFlushRequiredForSignal(signalEvent));
     }
 
     if (!this->handleCounterBasedEventOperations(signalEvent, false)) {

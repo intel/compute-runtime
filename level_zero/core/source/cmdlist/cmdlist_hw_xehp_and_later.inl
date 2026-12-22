@@ -38,11 +38,15 @@ size_t CommandListCoreFamily<gfxCoreFamily>::getReserveSshSize() {
 
 template <GFXCORE_FAMILY gfxCoreFamily>
 bool CommandListCoreFamily<gfxCoreFamily>::isInOrderNonWalkerSignalingRequired(const Event *event) const {
+    return this->isInOrderNonWalkerSignalingRequired(event, event && this->compactL3FlushEvent(this->getDcFlushRequired(this->isEventFlushRequiredForSignal(event))));
+}
+
+template <GFXCORE_FAMILY gfxCoreFamily>
+bool CommandListCoreFamily<gfxCoreFamily>::isInOrderNonWalkerSignalingRequired(const Event *event, bool compactL3FlushSignal) const {
     if (!event) {
         return false;
     }
 
-    const bool flushRequired = compactL3FlushEvent(getDcFlushRequired(event->isFlushRequiredForSignal()));
     const bool inOrderRequired = !this->duplicatedInOrderCounterStorageEnabled &&
                                  (event->isEventTimestampFlagSet() || !event->isCounterBased());
 
@@ -50,7 +54,7 @@ bool CommandListCoreFamily<gfxCoreFamily>::isInOrderNonWalkerSignalingRequired(c
                                             event->isCounterBased() && event->isEventTimestampFlagSet() &&
                                             !event->isExternalEvent() && !Event::isAggregatedEvent(event) && !event->isIpcImported();
 
-    return flushRequired || inOrderRequired || profilingCounterBasedEvent;
+    return compactL3FlushSignal || inOrderRequired || profilingCounterBasedEvent;
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
@@ -67,7 +71,8 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernelWithParams(K
     const bool signalEventAfterPerfCountersQueryEnd = dispatchPerfCounters && (!event->isCounterBased() || event->isEventTimestampFlagSet());
     const bool signalCounterAfterPerfCountersQueryEnd = dispatchPerfCounters && event->isCounterBased() && !event->isEventTimestampFlagSet();
 
-    launchParams.inOrderNonWalkerSignalingRequired = isInOrderNonWalkerSignalingRequired(event) || signalEventAfterPerfCountersQueryEnd;
+    const bool compactL3FlushSignal = event && this->compactL3FlushEvent(this->getDcFlushRequired(this->isEventFlushRequiredForSignal(event)));
+    launchParams.inOrderNonWalkerSignalingRequired = this->isInOrderNonWalkerSignalingRequired(event, compactL3FlushSignal) || signalEventAfterPerfCountersQueryEnd;
 
     if (!launchParams.makeKernelCommandView && NEO::debugManager.flags.ForcePipeControlPriorToWalker.get()) [[unlikely]] {
         NEO::PipeControlArgs args;
@@ -209,7 +214,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernelWithParams(K
             event->setKernelWithPrintfDeviceMutex(kernel->getDevicePrintfKernelMutex());
         }
         isHostSignalScopeEvent = event->isSignalScope(ZE_EVENT_SCOPE_FLAG_HOST);
-        if (signalEventAfterPerfCountersQueryEnd || compactL3FlushEvent(getDcFlushRequired(event->isFlushRequiredForSignal()))) {
+        if (signalEventAfterPerfCountersQueryEnd || compactL3FlushSignal) {
             compactEvent = event;
         } else {
             NEO::GraphicsAllocation *eventPoolAlloc = event->getAllocation(this->device);
@@ -637,7 +642,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernelSplit(Kernel
                                                                           const ze_group_count_t &threadGroupDimensions,
                                                                           Event *event,
                                                                           CmdListKernelLaunchParams &launchParams) {
-    if (event && eventSignalPipeControl(launchParams.isKernelSplitOperation, getDcFlushRequired(event->isFlushRequiredForSignal()))) {
+    if (event && eventSignalPipeControl(launchParams.isKernelSplitOperation, this->getDcFlushRequired(this->isEventFlushRequiredForSignal(event)))) {
         event = nullptr;
     }
     return appendLaunchKernelWithParams(kernel, threadGroupDimensions, event, launchParams);

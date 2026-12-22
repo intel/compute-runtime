@@ -233,5 +233,29 @@ HWTEST2_F(InOrderCmdListNonUniformLaunchTests, givenInOrderCmdListWhenAppendingN
     EXPECT_EQ(1u, events[0]->getInOrderExecBaseSignalValue());
 }
 
+HWTEST2_F(InOrderCmdListNonUniformLaunchTests, givenCrossEngineCacheFlushAndCounterBasedTimestampEventWhenAppendingNonUniformLaunchThenEventTimestampFollowsDcFlushAndInOrderCounterIsSignaled, IsAtLeastXeCore) {
+    auto immCmdList = createImmCmdList<FamilyType::gfxCoreFamily>();
+    if (immCmdList->heaplessModeEnabled || immCmdList->inOrderAtomicSignalingEnabled) {
+        GTEST_SKIP();
+    }
+    immCmdList->dcFlushSupport = true;
+    immCmdList->compactL3FlushEventPacket = true;
+    immCmdList->crossEngineCacheFlushRequired = true;
+
+    auto eventPool = createEvents<FamilyType>(1, true);
+    auto cmdStream = immCmdList->getCmdContainer().getCommandStream();
+    auto offset = cmdStream->getUsed();
+
+    const auto launchArgs = createNonUniformLaunchArgs(2u, {10u, 7u, 1u}, {4u, 3u, 1u});
+    ASSERT_EQ(ZE_RESULT_SUCCESS, kernel->setGroupSize(4u, 3u, 1u));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, immCmdList->appendLaunchKernelNonUniform(kernel->toHandle(), launchArgs, events[0]->toHandle(), 0u, nullptr, false));
+
+    GenCmdList cmdList;
+    ASSERT_TRUE(FamilyType::Parse::parseCommandBuffer(cmdList, ptrOffset(cmdStream->getCpuBase(), offset), cmdStream->getUsed() - offset));
+
+    expectEventEndTimestampAfterDcFlushAndInOrderCounterSignal<FamilyType>(cmdList, events[0]->getGpuAddress(device), events[0]->getCompletionFieldGpuAddress(device),
+                                                                           immCmdList->inOrderExecInfo->getBaseDeviceAddress());
+}
+
 } // namespace ult
 } // namespace L0

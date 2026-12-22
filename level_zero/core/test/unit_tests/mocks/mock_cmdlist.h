@@ -87,6 +87,7 @@ struct WhiteBox<::L0::CommandListCoreFamily<gfxCoreFamily>>
     using BaseClass::copyOffloadSubCmdLists;
     using BaseClass::copyOffloadWriteStreamAllowed;
     using BaseClass::copyOperationFenceSupported;
+    using BaseClass::crossEngineCacheFlushRequired;
     using BaseClass::currentBindingTablePoolBaseAddress;
     using BaseClass::currentDynamicStateBaseAddress;
     using BaseClass::currentIndirectObjectBaseAddress;
@@ -127,6 +128,7 @@ struct WhiteBox<::L0::CommandListCoreFamily<gfxCoreFamily>>
     using BaseClass::internalUsage;
     using BaseClass::interruptEvents;
     using BaseClass::isAppendSplitNeeded;
+    using BaseClass::isEventFlushRequiredForSignal;
     using BaseClass::isInOrderCounterSignalPending;
     using BaseClass::isInOrderNonWalkerSignalingRequired;
     using BaseClass::isPreImageReadFlushRequired;
@@ -267,6 +269,7 @@ struct WhiteBox<L0::CommandListCoreFamilyImmediate<gfxCoreFamily>>
     using BaseClass::copyOffloadMode;
     using BaseClass::copyOffloadTagUpdateRequired;
     using BaseClass::copyOperationFenceSupported;
+    using BaseClass::crossEngineCacheFlushRequired;
     using BaseClass::csrBeforeReassignment;
     using BaseClass::csrReassignmentAllowed;
     using BaseClass::csrReassignmentSuspended;
@@ -305,6 +308,7 @@ struct WhiteBox<L0::CommandListCoreFamilyImmediate<gfxCoreFamily>>
     using BaseClass::interruptEvents;
     using BaseClass::isAppendSplitNeeded;
     using BaseClass::isCopyOffloadAllowed;
+    using BaseClass::isEventFlushRequiredForSignal;
     using BaseClass::isInOrderCounterSignalPending;
     using BaseClass::isInOrderNonWalkerSignalingRequired;
     using BaseClass::isQwordInOrderCounter;
