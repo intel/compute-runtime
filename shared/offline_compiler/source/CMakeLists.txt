@@ -178,6 +178,8 @@ else()
        ${NEO_SHARED_DIRECTORY}/os_interface/linux/os_library_linux.h
        ${NEO_SHARED_DIRECTORY}/os_interface/linux/settings_reader_create.cpp
        ${NEO_SHARED_DIRECTORY}/helpers/linux/path.cpp
+       ${NEO_SHARED_DIRECTORY}/helpers/sleep.cpp
+       ${NEO_SHARED_DIRECTORY}/helpers/sleep.h
        ${NEO_SHARED_DIRECTORY}/os_interface/linux/sys_calls_linux.cpp
        ${NEO_SHARED_DIRECTORY}/utilities/linux/directory.cpp
        ${NEO_SHARED_DIRECTORY}/ail/linux/ail_ov_comp_wa_linux.cpp

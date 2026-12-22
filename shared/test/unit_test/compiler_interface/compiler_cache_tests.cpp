@@ -1192,3 +1192,42 @@ TEST(CompilerCacheZeroStatsTests, GivenCompilerCacheWhenZeroStatsCalledAndCacheD
     EXPECT_EQ(0u, cache.getFilesCalled);
     EXPECT_EQ(0u, cache.writeStatsToFileCalled);
 }
+
+class CompilerCacheMockLockTimedOut : public CompilerCache {
+  public:
+    CompilerCacheMockLockTimedOut(const CompilerCacheConfig &config) : CompilerCache(config) {}
+    using CompilerCache::lockTimedOut;
+    using CompilerCache::updateAllStats;
+
+    bool updateStats(const std::string &statsPath, bool hit) override {
+        updateStatsCalled++;
+        return true;
+    }
+
+    int updateStatsCalled = 0;
+};
+
+class CompilerCacheLockTimedOutTests : public ::testing::Test {
+  public:
+    void SetUp() override {
+        CompilerCacheMockLockTimedOut::lockTimedOut = false;
+    }
+    void TearDown() override {
+        CompilerCacheMockLockTimedOut::lockTimedOut = false;
+    }
+};
+
+TEST_F(CompilerCacheLockTimedOutTests, GivenLockTimedOutWhenUpdateAllStatsIsCalledThenStatsAreNotUpdated) {
+    CompilerCacheMockLockTimedOut cache({true, true, ".cl_cache", "cl_cache", MemoryConstants::megaByte});
+    cache.lockTimedOut = true;
+
+    EXPECT_FALSE(cache.updateAllStats("abcdef.cl_cache", true));
+    EXPECT_EQ(0, cache.updateStatsCalled);
+}
+
+TEST_F(CompilerCacheLockTimedOutTests, GivenLockNotTimedOutWhenUpdateAllStatsIsCalledThenAllStatsLevelsAreUpdated) {
+    CompilerCacheMockLockTimedOut cache({true, true, ".cl_cache", "cl_cache", MemoryConstants::megaByte});
+
+    EXPECT_TRUE(cache.updateAllStats("abcdef.cl_cache", true));
+    EXPECT_EQ(3, cache.updateStatsCalled);
+}

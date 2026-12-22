@@ -114,6 +114,7 @@ int (*sysCallsClose)(int fileDescriptor) = nullptr;
 int (*sysCallsOpenWithMode)(const char *pathname, int flags, int mode) = nullptr;
 int (*sysCallsFtruncate)(int fd, off_t length) = nullptr;
 int64_t (*sysCallsGetCurrentTimeInNs)() = nullptr;
+int (*sysCallsFlock)(int fd, int flag) = nullptr;
 int (*sysCallsAccess)(const char *pathname, int mode) = nullptr;
 int (*sysCallsDlinfo)(void *handle, int request, void *info) = nullptr;
 ssize_t (*sysCallsPread)(int fd, void *buf, size_t count, off_t offset) = nullptr;
@@ -563,10 +564,15 @@ int mkstemp(char *fileName) {
 int flock(int fd, int flag) {
     flockCalled++;
 
+    if (sysCallsFlock != nullptr) {
+        return sysCallsFlock(fd, flag);
+    }
+
     if (fd >= 0 && flockRetVal == 0) {
         return 0;
     }
 
+    errno = EBADF;
     return -1;
 }
 int rename(const char *currName, const char *dstName) {

@@ -7,14 +7,20 @@
 
 #include "shared/source/helpers/sleep.h"
 
+#include "shared/test/common/libult/sleep_counters.h"
+
 namespace NEO {
+int sleepUsCalled = 0;
+int64_t sleepUsTotal = 0;
+
 template <class T>
 void sleep(const T &sleepDuration) {
     // Do not sleep in ULTs
 }
 
 void sleepUs(int64_t sleepDurationUs) {
-    // Do not sleep in ULTs
+    sleepUsCalled++;
+    sleepUsTotal += sleepDurationUs;
 }
 
 template <class T>

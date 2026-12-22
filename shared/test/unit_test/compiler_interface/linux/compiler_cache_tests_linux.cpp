@@ -11,13 +11,16 @@
 #include "shared/source/helpers/constants.h"
 #include "shared/source/helpers/string.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
+#include "shared/test/common/libult/sleep_counters.h"
 #include "shared/test/common/mocks/mock_io_functions.h"
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
 #include "shared/test/common/test_macros/test.h"
 
 #include "elements_struct.h"
 
+#include <chrono>
 #include <map>
+#include <sys/file.h>
 
 using namespace NEO;
 
@@ -32,6 +35,9 @@ class CompilerCacheMockLinux : public CompilerCache {
     using CompilerCache::getCachedFiles;
     using CompilerCache::getFiles;
     using CompilerCache::lockConfigFileAndReadSize;
+    using CompilerCache::lockFile;
+    using CompilerCache::lockTimedOut;
+    using CompilerCache::lockTimeout;
     using CompilerCache::readStatsFromFile;
     using CompilerCache::renameTempFileBinaryToProperName;
     using CompilerCache::updateAllStats;
@@ -792,6 +798,149 @@ TEST(CompilerCacheTests, GivenCompilerCacheWhenConfigFileIsInacessibleThenFdIsSe
     cache.lockConfigFileAndReadSize("config.file", configFileDescriptor, directory);
 
     EXPECT_EQ(std::get<int>(configFileDescriptor), -1);
+}
+
+namespace {
+struct FlockScript {
+    int failuresLeft = 0;
+    int failureErrno = 0;
+    int lastOperation = 0;
+} flockScript;
+
+int scriptedFlock(int fd, int flag) {
+    flockScript.lastOperation = flag;
+    if (flockScript.failuresLeft != 0) {
+        if (flockScript.failuresLeft > 0) {
+            flockScript.failuresLeft--;
+        }
+        errno = flockScript.failureErrno;
+        return -1;
+    }
+    return 0;
+}
+
+constexpr int64_t timeoutUs = std::chrono::duration_cast<std::chrono::microseconds>(CompilerCacheMockLinux::lockTimeout).count();
+constexpr int64_t rampUpUs = 1000 + 2000 + 4000 + 8000 + 16000 + 32000;
+constexpr int rampUpSleeps = 6;
+constexpr int64_t maxBackoffUs = 50000;
+constexpr int sleepsToTimeout = rampUpSleeps + (timeoutUs - rampUpUs + maxBackoffUs - 1) / maxBackoffUs;
+constexpr int64_t totalSleepUs = rampUpUs + (sleepsToTimeout - rampUpSleeps) * maxBackoffUs;
+constexpr int failForever = -1;
+} // namespace
+
+class CompilerCacheLockTests : public ::testing::Test {
+  public:
+    void SetUp() override {
+        CompilerCacheMockLinux::lockTimedOut = false;
+        flockScript = {};
+    }
+    void TearDown() override {
+        CompilerCacheMockLinux::lockTimedOut = false;
+    }
+
+    VariableBackup<decltype(NEO::SysCalls::sysCallsFlock)> flockHookBackup{&NEO::SysCalls::sysCallsFlock, scriptedFlock};
+    VariableBackup<int> flockCalledBackup{&NEO::SysCalls::flockCalled, 0};
+    VariableBackup<int> sleepUsCalledBackup{&NEO::sleepUsCalled, 0};
+    VariableBackup<int64_t> sleepUsTotalBackup{&NEO::sleepUsTotal, 0};
+    CompilerCacheMockLinux cache{{true, true, ".cl_cache", "/home/cl_cache/", MemoryConstants::megaByte}};
+};
+
+TEST_F(CompilerCacheLockTests, GivenFreeLockWhenLockFileIsCalledThenFlockIsRequestedNonBlockingWithoutSleeping) {
+    EXPECT_EQ(0, cache.lockFile(1, LOCK_SH));
+    EXPECT_EQ(1, NEO::SysCalls::flockCalled);
+    EXPECT_EQ(LOCK_SH | LOCK_NB, flockScript.lastOperation);
+    EXPECT_EQ(0, NEO::sleepUsCalled);
+    EXPECT_FALSE(cache.lockTimedOut);
+}
+
+TEST_F(CompilerCacheLockTests, GivenLockHeldTemporarilyWhenLockFileIsCalledThenItRetriesWithDoublingBackoffUntilItSucceeds) {
+    flockScript = {3, EWOULDBLOCK, 0};
+
+    EXPECT_EQ(0, cache.lockFile(1, LOCK_EX));
+    EXPECT_EQ(4, NEO::SysCalls::flockCalled);
+    EXPECT_EQ(3, NEO::sleepUsCalled);
+    EXPECT_EQ(1000 + 2000 + 4000, NEO::sleepUsTotal);
+    EXPECT_FALSE(cache.lockTimedOut);
+}
+
+TEST_F(CompilerCacheLockTests, GivenFlockInterruptedWhenLockFileIsCalledThenItRetriesUntilItSucceeds) {
+    flockScript = {2, EINTR, 0};
+
+    EXPECT_EQ(0, cache.lockFile(1, LOCK_EX));
+    EXPECT_EQ(3, NEO::SysCalls::flockCalled);
+}
+
+TEST_F(CompilerCacheLockTests, GivenLockNeverReleasedWhenLockFileIsCalledThenItFailsWithEwouldblockAfterCappedBackoffsAndMarksTimeout) {
+    flockScript = {failForever, EWOULDBLOCK, 0};
+
+    errno = 0;
+    EXPECT_EQ(-1, cache.lockFile(1, LOCK_EX));
+
+    EXPECT_EQ(EWOULDBLOCK, errno);
+    EXPECT_TRUE(cache.lockTimedOut);
+    EXPECT_EQ(sleepsToTimeout + 1, NEO::SysCalls::flockCalled);
+    EXPECT_EQ(sleepsToTimeout, NEO::sleepUsCalled);
+    EXPECT_EQ(totalSleepUs, NEO::sleepUsTotal);
+}
+
+TEST_F(CompilerCacheLockTests, GivenLockFreedDuringLastBackoffWhenLockFileIsCalledThenItTakesTheLockAndDoesNotMarkTimeout) {
+    flockScript = {sleepsToTimeout, EWOULDBLOCK, 0};
+
+    EXPECT_EQ(0, cache.lockFile(1, LOCK_EX));
+    EXPECT_EQ(sleepsToTimeout + 1, NEO::SysCalls::flockCalled);
+    EXPECT_FALSE(cache.lockTimedOut);
+}
+
+TEST_F(CompilerCacheLockTests, GivenOtherFlockErrorWhenLockFileIsCalledThenItDoesNotRetryNorMarkTimeout) {
+    flockScript = {failForever, ENOLCK, 0};
+
+    EXPECT_EQ(-1, cache.lockFile(1, LOCK_EX));
+    EXPECT_EQ(ENOLCK, errno);
+    EXPECT_EQ(1, NEO::SysCalls::flockCalled);
+    EXPECT_FALSE(cache.lockTimedOut);
+}
+
+TEST_F(CompilerCacheLockTests, GivenConfigFileLockStuckWhenLockConfigFileAndReadSizeIsCalledThenFdIsSetToNegativeNumberAndTimeoutIsMarked) {
+    flockScript = {failForever, EWOULDBLOCK, 0};
+
+    UnifiedHandle configFileDescriptor{0};
+    size_t directory = 0;
+
+    cache.lockConfigFileAndReadSize("config.file", configFileDescriptor, directory);
+
+    EXPECT_EQ(std::get<int>(configFileDescriptor), -1);
+    EXPECT_EQ(sleepsToTimeout + 1, NEO::SysCalls::flockCalled);
+    EXPECT_TRUE(cache.lockTimedOut);
+}
+
+TEST_F(CompilerCacheLockTests, GivenStatsFileLockStuckWhenStatsFunctionsAreCalledThenEachRetriesAndReturnsAfterTimeout) {
+    VariableBackup<decltype(NEO::SysCalls::sysCallsOpen)> openBackup(&NEO::SysCalls::sysCallsOpen, [](const char *pathname, int flags) -> int { return 1; });
+    flockScript = {failForever, EWOULDBLOCK, 0};
+
+    CacheStats stats{};
+    EXPECT_FALSE(cache.updateStats("/home/cl_cache/stats", false));
+    EXPECT_EQ(sleepsToTimeout + 1, NEO::SysCalls::flockCalled);
+
+    NEO::SysCalls::flockCalled = 0;
+    EXPECT_FALSE(cache.createStats("/home/cl_cache/stats"));
+    EXPECT_EQ(sleepsToTimeout + 1, NEO::SysCalls::flockCalled);
+
+    NEO::SysCalls::flockCalled = 0;
+    EXPECT_EQ(CompilerCache::StatsResult::error, cache.readStatsFromFile("/home/cl_cache/stats", stats));
+    EXPECT_EQ(sleepsToTimeout + 1, NEO::SysCalls::flockCalled);
+
+    NEO::SysCalls::flockCalled = 0;
+    EXPECT_FALSE(cache.writeStatsToFile("/home/cl_cache/stats", stats));
+    EXPECT_EQ(sleepsToTimeout + 1, NEO::SysCalls::flockCalled);
+}
+
+TEST_F(CompilerCacheLockTests, GivenLockTimedOutWhenCacheBinaryAndUpdateAllStatsAreCalledThenTheyReturnWithoutLocking) {
+    cache.lockTimedOut = true;
+
+    const char binary[] = "binary";
+    EXPECT_FALSE(cache.cacheBinary("abcdef", binary, sizeof(binary)));
+    EXPECT_FALSE(cache.updateAllStats("abcdef.cl_cache", true));
+    EXPECT_EQ(0, NEO::SysCalls::flockCalled);
 }
 
 TEST(CompilerCacheTests, GivenCompilerCacheWhenCannotLockConfigFileThenFdIsSetToNegativeNumber) {

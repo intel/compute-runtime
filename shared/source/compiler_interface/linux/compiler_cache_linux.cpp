@@ -10,11 +10,13 @@
 #include "shared/source/helpers/debug_helpers.h"
 #include "shared/source/helpers/non_copyable_or_moveable.h"
 #include "shared/source/helpers/path.h"
+#include "shared/source/helpers/sleep.h"
 #include "shared/source/os_interface/linux/elements_struct.h"
 #include "shared/source/os_interface/linux/sys_calls.h"
 #include "shared/source/os_interface/unified_handle.h"
 
 #include <algorithm>
+#include <chrono>
 #include <dirent.h>
 #include <queue>
 #include <string_view>
@@ -170,6 +172,36 @@ bool CompilerCache::renameTempFileBinaryToProperName(const std::string &oldName,
     return true;
 }
 
+int CompilerCache::lockFile(int fd, int operation) {
+    constexpr int64_t maxBackoffUs = 50000;
+    const int64_t timeoutUs = std::chrono::duration_cast<std::chrono::microseconds>(lockTimeout).count();
+    int64_t backoffUs = 1000;
+    int64_t waitedUs = 0;
+    bool canWait = true;
+
+    do {
+        if (NEO::SysCalls::flock(fd, operation | LOCK_NB) == 0) {
+            return 0;
+        }
+
+        const int error = errno;
+        if (error != EWOULDBLOCK && error != EINTR) {
+            return -1;
+        }
+
+        canWait = waitedUs < timeoutUs;
+        if (canWait) {
+            NEO::sleepUs(backoffUs);
+            waitedUs += backoffUs;
+            backoffUs = std::min(backoffUs * 2, maxBackoffUs);
+        }
+    } while (canWait);
+
+    lockTimedOut = true;
+    errno = EWOULDBLOCK;
+    return -1;
+}
+
 void unlockFileAndClose(int fd) {
     int lockErr = NEO::SysCalls::flock(fd, LOCK_UN);
 
@@ -198,7 +230,7 @@ bool CompilerCache::createStats(const std::string &statsPath) {
         }
     }
 
-    const int lockErr = NEO::SysCalls::flock(fd, LOCK_EX);
+    const int lockErr = lockFile(fd, LOCK_EX);
     if (lockErr < 0) {
         int error = errno;
         PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "PID %d [Cache failure]: Locking stats file failed! errno: %d\n", NEO::SysCalls::getProcessId(), error);
@@ -249,7 +281,7 @@ bool CompilerCache::updateStats(const std::string &statsPath, bool hit) {
         }
     }
 
-    const int lockErr = NEO::SysCalls::flock(fd, LOCK_EX);
+    const int lockErr = lockFile(fd, LOCK_EX);
     if (lockErr < 0) {
         int error = errno;
         PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "PID %d [Cache failure]: Locking stats file failed! errno: %d\n", NEO::SysCalls::getProcessId(), error);
@@ -300,7 +332,7 @@ CompilerCache::StatsResult CompilerCache::readStatsFromFile(const std::string &s
         return StatsResult::error;
     }
 
-    const int lockErr = NEO::SysCalls::flock(fd, LOCK_SH);
+    const int lockErr = lockFile(fd, LOCK_SH);
     if (lockErr < 0) {
         int error = errno;
         PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "PID %d [Cache failure]: Locking stats file failed! errno: %d\n", NEO::SysCalls::getProcessId(), error);
@@ -328,7 +360,7 @@ bool CompilerCache::writeStatsToFile(const std::string &statsPath, const CacheSt
         return false;
     }
 
-    const int lockErr = NEO::SysCalls::flock(fd, LOCK_EX);
+    const int lockErr = lockFile(fd, LOCK_EX);
     if (lockErr < 0) {
         int error = errno;
         PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "PID %d [Cache failure]: Locking stats file failed! errno: %d\n", NEO::SysCalls::getProcessId(), error);
@@ -368,7 +400,7 @@ void CompilerCache::lockConfigFileAndReadSize(const std::string &configFilePath,
         }
     }
 
-    const int lockErr = NEO::SysCalls::flock(std::get<int>(fd), LOCK_EX);
+    const int lockErr = lockFile(std::get<int>(fd), LOCK_EX);
 
     if (lockErr < 0) {
         int error = errno;
@@ -426,6 +458,10 @@ bool CompilerCache::cacheBinary(const std::string &kernelFileHash, const char *p
     }
 
     std::unique_lock<std::mutex> lock(cacheAccessMtx);
+
+    if (lockTimedOut) {
+        return false;
+    }
     constexpr std::string_view configFileName = "config.file";
 
     std::string configFilePath = joinPath(config.cacheDir, configFileName.data());

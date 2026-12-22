@@ -199,6 +199,10 @@ bool CompilerCache::getCachedFiles(std::vector<ElementsStruct> &cacheFiles) {
 }
 
 bool CompilerCache::updateAllStats(const std::string &fileName, bool hit) {
+    if (lockTimedOut) {
+        return false;
+    }
+
     std::string path = config.cacheDir;
     for (int i = 0; i <= maxCacheDepth; i++) {
         if (!updateStats(joinPath(path, "stats"), hit)) {

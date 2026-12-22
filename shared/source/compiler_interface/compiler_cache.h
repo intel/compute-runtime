@@ -12,6 +12,8 @@
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -84,10 +86,13 @@ class CompilerCache : NEO::NonCopyableAndNonMovableClass {
     MOCKABLE_VIRTUAL bool compareByLastAccessTime(const ElementsStruct &a, const ElementsStruct &b);
     MOCKABLE_VIRTUAL bool getCachedFiles(std::vector<ElementsStruct> &cacheFiles);
     bool clearDirectoryContents(const std::string &dirPath);
+    int lockFile(int fd, int operation);
 
     constexpr static int maxCacheDepth = 2;
     static std::mutex cacheAccessMtx;
     CompilerCacheConfig config;
+    constexpr static std::chrono::milliseconds lockTimeout{5000};
+    inline static std::atomic<bool> lockTimedOut{false};
 };
 
 static_assert(NEO::NonCopyableAndNonMovable<CompilerCache>);
