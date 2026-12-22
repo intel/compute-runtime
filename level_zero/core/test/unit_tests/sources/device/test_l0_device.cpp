@@ -2531,6 +2531,16 @@ HWTEST2_PRODUCT_F(DeviceGetMemoryTests, givenProductHelperDoesNotReturnMemoryBus
     EXPECT_EQ(this->neoDevice->getDeviceInfo().addressBits, memProperties.maxBusWidth);
 }
 
+TEST_F(DeviceGetMemoryTests, givenForcedDeviceMemoryExtTypeWhenCallingGetMemoryPropertiesThenForcedDeviceMemoryExtTypeIsReturned) {
+    device->getNEODevice()->getRootDeviceEnvironment().getMutableHardwareInfo()->caps.forcedDeviceMemoryExtType = ZE_DEVICE_MEMORY_EXT_TYPE_LPDDR5X;
+
+    uint32_t count = 1;
+    ze_device_memory_ext_properties_t memExtProperties = {ZE_STRUCTURE_TYPE_DEVICE_MEMORY_EXT_PROPERTIES};
+    ze_device_memory_properties_t memProperties = {ZE_STRUCTURE_TYPE_DEVICE_MEMORY_PROPERTIES, &memExtProperties};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, device->getMemoryProperties(&count, &memProperties));
+    EXPECT_EQ(ZE_DEVICE_MEMORY_EXT_TYPE_LPDDR5X, memExtProperties.type);
+}
+
 HWTEST2_PRODUCT_F(DeviceGetMemoryTests, whenCallingGetMemoryPropertiesForMemoryExtPropertiesThenPropertiesAreReturned, MatchAny) {
     const std::array<ze_device_memory_ext_type_t, 11> sysInfoMemType = {
         ZE_DEVICE_MEMORY_EXT_TYPE_LPDDR4,
@@ -2548,6 +2558,7 @@ HWTEST2_PRODUCT_F(DeviceGetMemoryTests, whenCallingGetMemoryPropertiesForMemoryE
 
     NEO::RAIIProductHelperFactory<MockProductHelperHw<productFamily>> raii(*this->neoDevice->getExecutionEnvironment()->rootDeviceEnvironments[0]);
     auto &productHelper = device->getProductHelper();
+    device->getNEODevice()->getRootDeviceEnvironment().getMutableHardwareInfo()->caps.forcedDeviceMemoryExtType = std::nullopt;
 
     // Test all memory types
     for (uint32_t memoryTypeIndex = 0; memoryTypeIndex < sysInfoMemType.size(); memoryTypeIndex++) {
@@ -2596,6 +2607,7 @@ HWTEST2_PRODUCT_F(DeviceGetMemoryTests, whenCallingGetMemoryPropertiesWith2Level
 
     NEO::RAIIProductHelperFactory<MockProductHelperHw<productFamily>> raii(*device->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments[0]);
     auto &productHelper = device->getProductHelper();
+    device->getNEODevice()->getRootDeviceEnvironment().getMutableHardwareInfo()->caps.forcedDeviceMemoryExtType = std::nullopt;
 
     // Test all memory types
     for (uint32_t memoryTypeIndex = 0; memoryTypeIndex < sysInfoMemType.size(); memoryTypeIndex++) {
@@ -3067,6 +3079,7 @@ HWTEST2_PRODUCT_F(MultipleDevicesEnabledImplicitScalingTest, GivenImplicitScalin
     driverModel->getDeviceMemoryPhysicalSizeInBytesResult = physicalSizePerTile;
     rootDeviceEnvironment.osInterface.reset(new NEO::OSInterface());
     rootDeviceEnvironment.osInterface->setDriverModel(std::move(driverModel));
+    rootDeviceEnvironment.getMutableHardwareInfo()->caps.forcedDeviceMemoryExtType = std::nullopt;
 
     // Test all memory types
     for (uint32_t memoryTypeIndex = 0; memoryTypeIndex < sysInfoMemType.size(); memoryTypeIndex++) {

@@ -59,6 +59,7 @@ struct CapsXe3pCore {
 };
 
 struct CapsCri : CapsXe3pCore {
+    static constexpr uint32_t forcedDeviceMemoryExtType = DeviceMemoryTypeConstants::lpddr5x;
     static constexpr uint64_t forcedSharedSystemPatIndex = 0u;
 
     static constexpr uint32_t numCacheRegions = toUnderlying(CacheRegion::count);

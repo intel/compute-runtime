@@ -56,6 +56,7 @@ TEST(CapsXe3Test, givenPtlHReleaseWhenMaterializingCapsThenCapabilitiesAreCorrec
     constexpr auto capsPtlHA0 = materializeCaps<CapsPtlHA0>();
     constexpr auto capsPtlHB0 = materializeCaps<CapsPtlHB0>();
 
+    EXPECT_FALSE(capsPtlHA0.forcedDeviceMemoryExtType.has_value());
     EXPECT_EQ(1u, capsPtlHA0.forcedSharedSystemPatIndex);
     EXPECT_FALSE(capsPtlHA0.forcedSystemMemoryPatIndex.has_value());
     EXPECT_EQ(0u, capsPtlHA0.blockScaledSystolicDotProductInputTypes);
@@ -143,6 +144,7 @@ TEST(CapsXe3Test, givenPtlHReleaseWhenMaterializingCapsThenCapabilitiesAreCorrec
     EXPECT_FALSE(capsPtlHA0.textureCacheInvalidationOnTlbFlushRequired);
     EXPECT_FALSE(capsPtlHA0.useLocalPreferredForCacheableBuffers);
 
+    EXPECT_FALSE(capsPtlHB0.forcedDeviceMemoryExtType.has_value());
     EXPECT_EQ(1u, capsPtlHB0.forcedSharedSystemPatIndex);
     EXPECT_FALSE(capsPtlHB0.forcedSystemMemoryPatIndex.has_value());
     EXPECT_EQ(0u, capsPtlHB0.blockScaledSystolicDotProductInputTypes);
@@ -226,6 +228,7 @@ TEST(CapsXe3Test, givenPtlHReleaseWhenMaterializingCapsThenCapabilitiesAreCorrec
 TEST(CapsXe3Test, givenPtlUReleaseWhenMaterializingCapsThenCapabilitiesAreCorrect) {
     constexpr auto capsPtlU = materializeCaps<CapsPtlU>();
 
+    EXPECT_FALSE(capsPtlU.forcedDeviceMemoryExtType.has_value());
     EXPECT_EQ(1u, capsPtlU.forcedSharedSystemPatIndex);
     EXPECT_FALSE(capsPtlU.forcedSystemMemoryPatIndex.has_value());
     EXPECT_EQ(0u, capsPtlU.blockScaledSystolicDotProductInputTypes);
@@ -313,6 +316,7 @@ TEST(CapsXe3Test, givenPtlUReleaseWhenMaterializingCapsThenCapabilitiesAreCorrec
 TEST(CapsXe3Test, givenWclReleaseWhenMaterializingCapsThenCapabilitiesAreCorrect) {
     constexpr auto capsWcl = materializeCaps<CapsWcl>();
 
+    EXPECT_FALSE(capsWcl.forcedDeviceMemoryExtType.has_value());
     EXPECT_EQ(1u, capsWcl.forcedSharedSystemPatIndex);
     EXPECT_FALSE(capsWcl.forcedSystemMemoryPatIndex.has_value());
     EXPECT_EQ(0u, capsWcl.blockScaledSystolicDotProductInputTypes);
@@ -400,6 +404,7 @@ TEST(CapsXe3Test, givenWclReleaseWhenMaterializingCapsThenCapabilitiesAreCorrect
 TEST(CapsXe3Test, givenNvlSReleaseWhenMaterializingCapsThenCapabilitiesAreCorrect) {
     constexpr auto capsNvlS = materializeCaps<CapsNvlS>();
 
+    EXPECT_FALSE(capsNvlS.forcedDeviceMemoryExtType.has_value());
     EXPECT_EQ(1u, capsNvlS.forcedSharedSystemPatIndex);
     EXPECT_FALSE(capsNvlS.forcedSystemMemoryPatIndex.has_value());
     EXPECT_EQ(0u, capsNvlS.blockScaledSystolicDotProductInputTypes);
@@ -487,6 +492,7 @@ TEST(CapsXe3Test, givenNvlSReleaseWhenMaterializingCapsThenCapabilitiesAreCorrec
 TEST(CapsXe3Test, givenNvlUReleaseWhenMaterializingCapsThenCapabilitiesAreCorrect) {
     constexpr auto capsNvlU = materializeCaps<CapsNvlU>();
 
+    EXPECT_FALSE(capsNvlU.forcedDeviceMemoryExtType.has_value());
     EXPECT_EQ(1u, capsNvlU.forcedSharedSystemPatIndex);
     EXPECT_FALSE(capsNvlU.forcedSystemMemoryPatIndex.has_value());
     EXPECT_EQ(0u, capsNvlU.blockScaledSystolicDotProductInputTypes);

@@ -41,6 +41,7 @@ TEST(CapsXeHpcTest, givenPvcVgIpVersionWhenResolvingCapsThenReleaseCapsAreReturn
 TEST(CapsXeHpcTest, givenPvcReleaseWhenMaterializingCapsThenCapabilitiesAreCorrect) {
     constexpr auto capsPvc = materializeCaps<CapsPvc>();
 
+    EXPECT_FALSE(capsPvc.forcedDeviceMemoryExtType.has_value());
     EXPECT_FALSE(capsPvc.forcedSharedSystemPatIndex.has_value());
     EXPECT_FALSE(capsPvc.forcedSystemMemoryPatIndex.has_value());
     EXPECT_EQ(0u, capsPvc.blockScaledSystolicDotProductInputTypes);
@@ -128,6 +129,7 @@ TEST(CapsXeHpcTest, givenPvcReleaseWhenMaterializingCapsThenCapabilitiesAreCorre
 TEST(CapsXeHpcTest, givenPvcVgReleaseWhenMaterializingCapsThenCapabilitiesAreCorrect) {
     constexpr auto capsPvcVg = materializeCaps<CapsPvcVg>();
 
+    EXPECT_FALSE(capsPvcVg.forcedDeviceMemoryExtType.has_value());
     EXPECT_FALSE(capsPvcVg.forcedSharedSystemPatIndex.has_value());
     EXPECT_FALSE(capsPvcVg.forcedSystemMemoryPatIndex.has_value());
     EXPECT_EQ(0u, capsPvcVg.blockScaledSystolicDotProductInputTypes);

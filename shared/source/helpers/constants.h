@@ -117,3 +117,7 @@ inline constexpr uint32_t longWidth = 1u;
 inline constexpr uint32_t floatWidth = 1u;
 inline constexpr uint32_t halfWidth = 8u;
 } // namespace DeviceVectorWidthConstants
+
+namespace DeviceMemoryTypeConstants {
+inline constexpr uint32_t lpddr5x = 26u;
+} // namespace DeviceMemoryTypeConstants

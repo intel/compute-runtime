@@ -14,6 +14,7 @@
 namespace NEO {
 
 struct Caps {
+    std::optional<uint32_t> forcedDeviceMemoryExtType;
     std::optional<uint64_t> forcedSharedSystemPatIndex;
     std::optional<uint64_t> forcedSystemMemoryPatIndex;
 

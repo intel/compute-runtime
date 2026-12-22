@@ -47,6 +47,7 @@ TEST(CapsXe2HpgTest, givenLnlIpVersionWhenResolvingCapsThenReleaseCapsAreReturne
 TEST(CapsXe2HpgTest, givenBmgG21ReleaseWhenMaterializingCapsThenCapabilitiesAreCorrect) {
     constexpr auto capsBmgG21 = materializeCaps<CapsBmgG21>();
 
+    EXPECT_FALSE(capsBmgG21.forcedDeviceMemoryExtType.has_value());
     EXPECT_EQ(0u, capsBmgG21.forcedSharedSystemPatIndex);
     EXPECT_FALSE(capsBmgG21.forcedSystemMemoryPatIndex.has_value());
     EXPECT_EQ(0u, capsBmgG21.blockScaledSystolicDotProductInputTypes);
@@ -134,6 +135,7 @@ TEST(CapsXe2HpgTest, givenBmgG21ReleaseWhenMaterializingCapsThenCapabilitiesAreC
 TEST(CapsXe2HpgTest, givenBmgG31ReleaseWhenMaterializingCapsThenCapabilitiesAreCorrect) {
     constexpr auto capsBmgG31 = materializeCaps<CapsBmgG31>();
 
+    EXPECT_FALSE(capsBmgG31.forcedDeviceMemoryExtType.has_value());
     EXPECT_EQ(0u, capsBmgG31.forcedSharedSystemPatIndex);
     EXPECT_FALSE(capsBmgG31.forcedSystemMemoryPatIndex.has_value());
     EXPECT_EQ(0u, capsBmgG31.blockScaledSystolicDotProductInputTypes);
@@ -221,6 +223,7 @@ TEST(CapsXe2HpgTest, givenBmgG31ReleaseWhenMaterializingCapsThenCapabilitiesAreC
 TEST(CapsXe2HpgTest, givenLnlReleaseWhenMaterializingCapsThenCapabilitiesAreCorrect) {
     constexpr auto capsLnl = materializeCaps<CapsLnl>();
 
+    EXPECT_FALSE(capsLnl.forcedDeviceMemoryExtType.has_value());
     EXPECT_EQ(1u, capsLnl.forcedSharedSystemPatIndex);
     EXPECT_FALSE(capsLnl.forcedSystemMemoryPatIndex.has_value());
     EXPECT_EQ(0u, capsLnl.blockScaledSystolicDotProductInputTypes);

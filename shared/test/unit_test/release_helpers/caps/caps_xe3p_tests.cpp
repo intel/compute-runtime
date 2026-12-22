@@ -37,6 +37,7 @@ TEST(CapsXe3pTest, givenNvlPIpVersionWhenResolvingCapsThenReleaseCapsAreReturned
 TEST(CapsXe3pTest, givenCriReleaseWhenMaterializingCapsThenCapabilitiesAreCorrect) {
     constexpr auto capsCri = materializeCaps<CapsCri>();
 
+    EXPECT_EQ(DeviceMemoryTypeConstants::lpddr5x, capsCri.forcedDeviceMemoryExtType);
     EXPECT_EQ(0u, capsCri.forcedSharedSystemPatIndex);
     EXPECT_FALSE(capsCri.forcedSystemMemoryPatIndex.has_value());
     EXPECT_EQ(DotProductInputTypeFlags::fp16Pack2 | DotProductInputTypeFlags::bf16Pack2 | DotProductInputTypeFlags::fp8Pack4 | DotProductInputTypeFlags::bf8Pack4 | DotProductInputTypeFlags::e2m1Pack8 | DotProductInputTypeFlags::scalingUint8, capsCri.blockScaledSystolicDotProductInputTypes);
@@ -125,6 +126,7 @@ TEST(CapsXe3pTest, givenNvlPReleaseWhenMaterializingCapsThenCapabilitiesAreCorre
     constexpr auto capsNvlPA0 = materializeCaps<CapsNvlPA0>();
     constexpr auto capsNvlPB0 = materializeCaps<CapsNvlPB0>();
 
+    EXPECT_FALSE(capsNvlPA0.forcedDeviceMemoryExtType.has_value());
     EXPECT_EQ(19u, capsNvlPA0.forcedSharedSystemPatIndex);
     EXPECT_EQ(19u, capsNvlPA0.forcedSystemMemoryPatIndex);
     EXPECT_EQ(DotProductInputTypeFlags::fp16Pack2 | DotProductInputTypeFlags::bf16Pack2 | DotProductInputTypeFlags::fp8Pack4 | DotProductInputTypeFlags::bf8Pack4 | DotProductInputTypeFlags::e2m1Pack8 | DotProductInputTypeFlags::scalingUint8, capsNvlPA0.blockScaledSystolicDotProductInputTypes);
@@ -213,6 +215,7 @@ TEST(CapsXe3pTest, givenNvlPReleaseWhenMaterializingCapsThenCapabilitiesAreCorre
     EXPECT_FALSE(capsNvlPA0.textureCacheInvalidationOnTlbFlushRequired);
     EXPECT_FALSE(capsNvlPA0.useLocalPreferredForCacheableBuffers);
 
+    EXPECT_FALSE(capsNvlPB0.forcedDeviceMemoryExtType.has_value());
     EXPECT_EQ(2u, capsNvlPB0.forcedSharedSystemPatIndex);
     EXPECT_EQ(19u, capsNvlPB0.forcedSystemMemoryPatIndex);
     EXPECT_EQ(DotProductInputTypeFlags::fp16Pack2 | DotProductInputTypeFlags::bf16Pack2 | DotProductInputTypeFlags::fp8Pack4 | DotProductInputTypeFlags::bf8Pack4 | DotProductInputTypeFlags::e2m1Pack8 | DotProductInputTypeFlags::scalingUint8, capsNvlPB0.blockScaledSystolicDotProductInputTypes);

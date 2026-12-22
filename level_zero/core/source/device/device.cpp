@@ -729,6 +729,10 @@ ze_result_t Device::getMemoryProperties(uint32_t *pCount, ze_device_memory_prope
 
             UNRECOVERABLE_IF(hwInfo.gtSystemInfo.MemoryType >= sysInfoMemType.size());
             extendedProperties->type = sysInfoMemType[hwInfo.gtSystemInfo.MemoryType];
+            static_assert(ZE_DEVICE_MEMORY_EXT_TYPE_LPDDR5X == DeviceMemoryTypeConstants::lpddr5x, "Mismatch between internal and API - specific memory type.");
+            if (hwInfo.caps.forcedDeviceMemoryExtType != std::nullopt) {
+                extendedProperties->type = static_cast<ze_device_memory_ext_type_t>(*hwInfo.caps.forcedDeviceMemoryExtType);
+            }
 
             extendedProperties->physicalSize = this->getDeviceMemoryPhysicalSizeInBytes();
             const uint64_t bandwidthInBytesPerSecond = productHelper.getDeviceMemoryMaxBandWidthInBytesPerSecond(hwInfo, osInterface, 0) * this->getEnabledSubDeviceCount();
