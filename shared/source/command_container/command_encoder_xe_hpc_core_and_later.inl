@@ -59,16 +59,17 @@ void EncodeMemoryPrefetch<Family>::programMemoryPrefetch(LinearStream &commandSt
     auto &hwInfo = *rootDeviceEnvironment.getHardwareInfo();
     auto &productHelper = rootDeviceEnvironment.getHelper<ProductHelper>();
 
-    bool prefetch = productHelper.allowMemoryPrefetch(hwInfo);
-
-    if (!prefetch) {
+    if (size == 0 || !productHelper.allowMemoryPrefetch(hwInfo)) {
         return;
     }
 
     auto gmmHelper = rootDeviceEnvironment.getGmmHelper();
 
-    auto usage = CacheSettingsHelper::getGmmUsageType(graphicsAllocation.getAllocationType(), false, productHelper, hwInfo);
-    uint32_t mocs = gmmHelper->getMOCS(*graphicsAllocation.getDefaultGmm(), usage);
+    uint32_t mocs = 0;
+    if (!productHelper.deferMOCSToPatIndex(rootDeviceEnvironment.isWddmOnLinux())) {
+        auto usage = CacheSettingsHelper::getGmmUsageType(graphicsAllocation.getAllocationType(), false, productHelper, hwInfo);
+        mocs = gmmHelper->getMOCS(*graphicsAllocation.getDefaultGmm(), usage);
+    }
 
     uint64_t gpuVa = gmmHelper->decanonize(graphicsAllocation.getGpuAddress()) + offset;
 

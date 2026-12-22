@@ -23,8 +23,10 @@
 #include "shared/test/common/mocks/mock_device.h"
 #include "shared/test/common/mocks/mock_execution_environment.h"
 #include "shared/test/common/mocks/mock_gmm.h"
+#include "shared/test/common/mocks/mock_gmm_client_context.h"
 #include "shared/test/common/mocks/mock_gmm_resource_info.h"
 #include "shared/test/common/mocks/mock_graphics_allocation.h"
+#include "shared/test/common/mocks/mock_product_helper.h"
 #include "shared/test/common/test_macros/hw_test.h"
 #include "shared/test/common/test_macros/test.h"
 #include "shared/test/unit_test/encoders/test_encode_dispatch_kernel_dg2_and_later.h"
@@ -492,6 +494,46 @@ HWTEST2_F(CommandEncoderTestXe2AndLater, givenDebugFlagSetWhenProgramPrefetchCal
         EXPECT_EQ(sizeof(STATE_PREFETCH), linearStream.getUsed());
         auto statePrefetchCmd = reinterpret_cast<STATE_PREFETCH *>(buffer);
         EXPECT_TRUE(statePrefetchCmd->getKernelInstructionPrefetch());
+    }
+}
+
+HWTEST2_F(CommandEncoderTestXe2AndLater, givenPrefetchEnabledAndZeroSizeWhenProgrammingPrefetchThenNoCommandIsProgrammed, IsAtLeastXe2HpgCore) {
+    using STATE_PREFETCH = typename FamilyType::STATE_PREFETCH;
+    DebugManagerStateRestore restore;
+    debugManager.flags.EnableMemoryPrefetch.set(1);
+    MockExecutionEnvironment mockExecutionEnvironment{};
+
+    const MockGraphicsAllocation allocation(mockExecutionEnvironment.rootDeviceEnvironments[0]->getGmmHelper(), AllocationType::buffer, nullptr, 1234, 4096, MemoryPool::localMemory);
+    uint8_t buffer[sizeof(STATE_PREFETCH)] = {};
+    LinearStream linearStream(buffer, sizeof(buffer));
+
+    EncodeMemoryPrefetch<FamilyType>::programMemoryPrefetch(linearStream, allocation, 0, 0, *mockExecutionEnvironment.rootDeviceEnvironments[0]);
+
+    EXPECT_EQ(0u, linearStream.getUsed());
+}
+
+HWTEST2_F(CommandEncoderTestXe2AndLater, givenMocsDeferredToPatIndexOrNotWhenProgrammingPrefetchThenMocsIsQueriedOnlyWhenNotDeferred, IsAtLeastXe2HpgCore) {
+    using STATE_PREFETCH = typename FamilyType::STATE_PREFETCH;
+    DebugManagerStateRestore restore;
+    debugManager.flags.EnableMemoryPrefetch.set(1);
+    MockExecutionEnvironment mockExecutionEnvironment{};
+    auto &rootDeviceEnvironment = *mockExecutionEnvironment.rootDeviceEnvironments[0];
+    RAIIProductHelperFactory<MockProductHelper> productHelper(rootDeviceEnvironment);
+    auto mockClientContext = static_cast<MockGmmClientContextBase *>(rootDeviceEnvironment.getGmmClientContext());
+
+    const MockGraphicsAllocation allocation(rootDeviceEnvironment.getGmmHelper(), AllocationType::unknown, nullptr, 0u, 0u, MemoryPool::memoryNull);
+
+    for (const bool deferMocs : {true, false}) {
+        productHelper.mockProductHelper->deferMOCSToPatIndexResult = deferMocs;
+        mockClientContext->passedResourceInfoForGetMemoryObjectQuery = nullptr;
+        uint8_t buffer[sizeof(STATE_PREFETCH)] = {};
+        LinearStream linearStream(buffer, sizeof(buffer));
+
+        EncodeMemoryPrefetch<FamilyType>::programMemoryPrefetch(linearStream, allocation, 123, 0, rootDeviceEnvironment);
+
+        EXPECT_EQ(sizeof(STATE_PREFETCH), linearStream.getUsed());
+        GmmResourceInfo *expectedQueriedResourceInfo = deferMocs ? nullptr : allocation.getDefaultGmm()->gmmResourceInfo.get();
+        EXPECT_EQ(expectedQueriedResourceInfo, mockClientContext->passedResourceInfoForGetMemoryObjectQuery.load());
     }
 }
 
