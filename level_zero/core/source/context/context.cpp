@@ -632,14 +632,9 @@ NEO::UsmPoolLookupResult Context::getUsmPoolOwningPtr(const void *ptr, NEO::SvmA
     return this->driverHandle->getUsmPoolOwningPtr(ptr, svmData);
 }
 
-bool Context::tryFreeViaPooling(const void *ptr, NEO::SvmAllocationData *svmData, NEO::UsmMemAllocPool *usmPool, NEO::FreePolicyType policy) {
+bool Context::tryFreeViaPooling(const void *ptr, NEO::UsmMemAllocPool *usmPool, NEO::FreePolicyType policy) {
     if (usmPool) {
-        [[maybe_unused]] bool status = false;
-        if (InternalMemoryType::hostUnifiedMemory == svmData->memoryType) {
-            status = driverHandle->usmHostMemAllocPoolFacade.freeSVMAlloc(ptr, policy);
-        } else {
-            status = svmData->device->getDeviceUsmMemAllocPoolFacade().freeSVMAlloc(ptr, policy);
-        }
+        [[maybe_unused]] const bool status = usmPool->freeAndTrim(ptr, policy);
         DEBUG_BREAK_IF(false == status);
         return true;
     }
@@ -758,7 +753,7 @@ ze_result_t Context::freeMem(const void *ptr, NEO::FreePolicyType freePolicy) {
         this->eraseSharedMakeResidentAllocations(*allocData);
     }
 
-    if (this->tryFreeViaPooling(ptr, allocData, poolLookup.pool, freePolicy)) {
+    if (this->tryFreeViaPooling(ptr, poolLookup.pool, freePolicy)) {
         return ZE_RESULT_SUCCESS;
     }
 

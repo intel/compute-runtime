@@ -315,6 +315,7 @@ struct IpcMemHandleRangeCommonTest : public MemoryOpenIpcHandleTest {
         installedPoolFacade->pool.reset(pool);
         installSvmAllocation(ptr, poolSize);
         pool->allocationData = rangeSvmManager->getSVMAlloc(ptr);
+        pool->allocationData->usmPool = pool;
         return pool;
     }
 

@@ -1872,5 +1872,55 @@ TEST_F(AllocUsmDeviceEagerPoolMemoryTest, givenAlignmentLargerThanPoolAlignmentW
     context->freeMem(ptr);
 }
 
+using AllocUsmHostAndDeviceEnabledSinglePoolMemoryTest = AllocUsmPoolMemoryTest<1, 1, 0>;
+
+TEST_F(AllocUsmHostAndDeviceEnabledSinglePoolMemoryTest, givenPooledHostAndDeviceAllocationsWhenGettingUsmPoolOwningPtrThenPoolOfOwningFacadeIsReturned) {
+    auto hostPool = driverHandle->usmHostMemAllocPoolFacade.getPool();
+    auto devicePool = l0Devices[0]->getNEODevice()->getDeviceUsmMemAllocPoolFacade().getPool();
+    ASSERT_NE(nullptr, hostPool);
+    ASSERT_NE(nullptr, devicePool);
+
+    void *hostPtr = nullptr;
+    ze_host_mem_alloc_desc_t hostDesc = {};
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->allocHostMem(&hostDesc, poolAllocationThreshold, 0u, &hostPtr));
+    void *devicePtr = nullptr;
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->allocDeviceMem(l0Devices[0], &deviceDesc, poolAllocationThreshold, 0u, &devicePtr));
+    auto hostSvmData = driverHandle->svmAllocsManager->getSVMAlloc(hostPtr);
+    auto deviceSvmData = driverHandle->svmAllocsManager->getSVMAlloc(devicePtr);
+    ASSERT_NE(nullptr, hostSvmData);
+    ASSERT_NE(nullptr, deviceSvmData);
+
+    const auto hostLookup = driverHandle->getUsmPoolOwningPtr(hostPtr, hostSvmData);
+    EXPECT_EQ(hostPool, hostLookup.pool);
+    EXPECT_TRUE(hostLookup.isAllocatedInPool());
+    const auto deviceLookup = driverHandle->getUsmPoolOwningPtr(devicePtr, deviceSvmData);
+    EXPECT_EQ(devicePool, deviceLookup.pool);
+    EXPECT_TRUE(deviceLookup.isAllocatedInPool());
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(hostPtr));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(devicePtr));
+}
+
+TEST_F(AllocUsmHostAndDeviceEnabledSinglePoolMemoryTest, givenChunkOfDevicePoolNotOwnedByAnyFacadeWhenGettingUsmPoolOwningPtrThenNoPoolIsReturned) {
+    auto neoDevice = l0Devices[0]->getNEODevice();
+    const auto poolMemoryProperties = NEO::UsmMemAllocPool::createPoolMemoryProperties(InternalMemoryType::deviceUnifiedMemory, driverHandle->rootDeviceIndices,
+                                                                                       driverHandle->deviceBitfields, neoDevice, false, false);
+    NEO::UsmMemAllocPool foreignPool;
+    ASSERT_TRUE(foreignPool.initialize(driverHandle->svmAllocsManager, poolMemoryProperties, MemoryConstants::megaByte, 0u, poolAllocationThreshold));
+    auto chunkMemoryProperties = poolMemoryProperties;
+    chunkMemoryProperties.alignment = NEO::UsmMemAllocPool::chunkAlignment;
+    auto chunk = foreignPool.createUnifiedMemoryAllocation(poolAllocationThreshold, chunkMemoryProperties);
+    ASSERT_NE(nullptr, chunk);
+    auto svmData = driverHandle->svmAllocsManager->getSVMAlloc(chunk);
+    ASSERT_NE(nullptr, svmData);
+    ASSERT_EQ(&foreignPool, svmData->usmPool);
+
+    EXPECT_EQ(nullptr, driverHandle->getUsmPoolOwningPtr(chunk, svmData).pool);
+
+    EXPECT_TRUE(foreignPool.freeSVMAlloc(chunk, NEO::FreePolicyType::none).freeSucceeded);
+    foreignPool.cleanup();
+}
+
 } // namespace ult
 } // namespace L0

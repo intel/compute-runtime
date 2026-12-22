@@ -276,6 +276,13 @@ UsmPoolFreeResult UsmMemAllocPool::freeSVMAlloc(const void *ptr, FreePolicyType 
     return result;
 }
 
+bool UsmMemAllocPool::freeAndTrim(const void *ptr, FreePolicyType policy) {
+    if (this->poolsManager) {
+        return this->poolsManager->freeSVMAlloc(*this, ptr, policy);
+    }
+    return this->freeSVMAlloc(ptr, policy).freeSucceeded;
+}
+
 void UsmMemAllocPool::releaseChunk(const AllocationInfo &allocationInfo) {
     // importers keep an exported chunk mapped until they close it, which the exporter cannot observe
     if (false == allocationInfo.isExported) {
@@ -549,6 +556,7 @@ std::unique_ptr<UsmMemAllocPool> UsmMemAllocPoolsManager::createPool(PoolInfo po
     }
     pool->setCustomCleanup(this->customCleanup);
     pool->setPeerAllocationsFn(this->peerAllocationsFn);
+    pool->setPoolsManager(this);
     return pool;
 }
 
@@ -573,6 +581,9 @@ void UsmMemAllocPoolsManager::trimEmptyPools(PoolInfo poolInfo, size_t maxEmptyP
     {
         std::lock_guard lock(mtx);
         auto &bucket = pools[poolInfo];
+        if (bucket.size() <= maxEmptyPools) {
+            return;
+        }
         // A pool holding chunks awaiting GPU completion never reports empty. Reclaim what
         // retired since those chunks were freed, otherwise one stale chunk would keep the pool
         // alive for good - allocations that fit do not drain, so nothing else revisits it.
@@ -604,9 +615,14 @@ bool UsmMemAllocPoolsManager::freeSVMAlloc(const void *ptr, FreePolicyType polic
     if (false == lookupResult.isAllocatedInPool()) {
         return false;
     }
-    const auto freeResult = lookupResult.pool->freeSVMAlloc(ptr, policy);
+    return this->freeSVMAlloc(*lookupResult.pool, ptr, policy);
+}
+
+bool UsmMemAllocPoolsManager::freeSVMAlloc(UsmMemAllocPool &pool, const void *ptr, FreePolicyType policy) {
+    const auto poolInfo = pool.getPoolInfo();
+    const auto freeResult = pool.freeSVMAlloc(ptr, policy);
     if (freeResult.poolNowEmpty) {
-        trimEmptyPools(lookupResult.poolInfo, maxEmptyPoolsPerBucket);
+        trimEmptyPools(poolInfo, maxEmptyPoolsPerBucket);
     }
     return freeResult.freeSucceeded;
 }
@@ -729,6 +745,16 @@ bool UsmMemAllocPoolsFacade::freeSVMAlloc(const void *ptr, FreePolicyType policy
         return this->pool->freeSVMAlloc(ptr, policy).freeSucceeded;
     }
     return false;
+}
+
+bool UsmMemAllocPoolsFacade::ownsPool(const UsmMemAllocPool *pool) const {
+    if (nullptr == pool) {
+        return false;
+    }
+    if (this->poolManager) {
+        return pool->getPoolsManager() == this->poolManager.get();
+    }
+    return pool == this->pool.get();
 }
 
 void UsmMemAllocPoolsFacade::trimAllEmptyPools() {

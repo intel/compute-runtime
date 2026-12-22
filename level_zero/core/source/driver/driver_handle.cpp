@@ -563,13 +563,18 @@ NEO::UsmPoolLookupResult DriverHandle::getHostUsmPoolOwningPtr(const void *ptr) 
 }
 
 NEO::UsmPoolLookupResult DriverHandle::getUsmPoolOwningPtr(const void *ptr, NEO::SvmAllocationData *svmData) {
+    NEO::UsmMemAllocPoolsFacade *facade = nullptr;
     if (InternalMemoryType::hostUnifiedMemory == svmData->memoryType) {
-        return this->getHostUsmPoolOwningPtr(ptr);
+        facade = &this->usmHostMemAllocPoolFacade;
     } else if (InternalMemoryType::deviceUnifiedMemory == svmData->memoryType) {
-        return svmData->device->getDeviceUsmMemAllocPoolFacade().getPoolContainingAlloc(ptr);
+        facade = &svmData->device->getDeviceUsmMemAllocPoolFacade();
+    } else {
+        return {};
     }
-
-    return {};
+    if (false == facade->ownsPool(svmData->usmPool)) {
+        return {};
+    }
+    return svmData->usmPool->lookupAlloc(ptr);
 }
 
 void DriverHandle::setupDevicesToExpose() {

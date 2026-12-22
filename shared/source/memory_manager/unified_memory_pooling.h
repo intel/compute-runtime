@@ -32,6 +32,7 @@ class MemoryManager;
 class MemoryOperationsHandler;
 class SVMAllocsManager;
 class UsmMemAllocPool;
+class UsmMemAllocPoolsManager;
 struct SvmAllocationData;
 
 struct UsmPoolFreeResult {
@@ -88,6 +89,7 @@ class UsmMemAllocPool : NEO::NonCopyableAndNonMovableClass {
     bool isMemoryBackingGuaranteed() const;
     std::optional<bool> isCompressed() const;
     MOCKABLE_VIRTUAL UsmPoolFreeResult freeSVMAlloc(const void *ptr, FreePolicyType policy);
+    bool freeAndTrim(const void *ptr, FreePolicyType policy);
     void reclaimDeferredFreeChunks();
     void markChunkExported(const void *ptr);
     UsmPoolLookupResult lookupAlloc(const void *ptr);
@@ -96,6 +98,9 @@ class UsmMemAllocPool : NEO::NonCopyableAndNonMovableClass {
     std::vector<MemFreeCallback> takeMemFreeCallbacks(const void *ptr);
     size_t getOffsetInPool(const void *ptr) const;
     uint64_t getPoolAddress() const;
+    const PoolInfo &getPoolInfo() const { return this->poolInfo; }
+    UsmMemAllocPoolsManager *getPoolsManager() const { return this->poolsManager; }
+    void setPoolsManager(UsmMemAllocPoolsManager *poolsManager) { this->poolsManager = poolsManager; }
     uint32_t getStorageOwnerRootDeviceIndex() const { return this->storageOwnerRootDeviceIndex; }
     std::mutex &getMutex() noexcept { return mtx; }
     void enableResidencyTracking() { this->trackResidency = true; }
@@ -127,6 +132,7 @@ class UsmMemAllocPool : NEO::NonCopyableAndNonMovableClass {
     void releaseChunk(const AllocationInfo &allocationInfo);
     CustomCleanupFn customCleanup = nullptr;
     PeerAllocationsFn peerAllocationsFn = nullptr;
+    UsmMemAllocPoolsManager *poolsManager{nullptr};
     std::unique_ptr<HeapAllocator> chunkAllocator;
     void *pool{};
     void *poolEnd{};
@@ -173,6 +179,7 @@ class UsmMemAllocPoolsManager : NEO::NonCopyableAndNonMovableClass {
     void trimAllEmptyPools();
     size_t getEmptyPoolsSize();
     bool freeSVMAlloc(const void *ptr, FreePolicyType policy);
+    bool freeSVMAlloc(UsmMemAllocPool &pool, const void *ptr, FreePolicyType policy);
     UsmPoolLookupResult getPoolContainingAlloc(const void *ptr);
     void enableResidencyTracking() { this->trackResidency = true; }
     void setCustomCleanup(CustomCleanupFn customCleanup) {

@@ -246,6 +246,7 @@ TEST_F(MemoryExportImportImplicitScalingTest,
     EXPECT_NE(nullptr, mockUsmPool->pool);
     mockUsmPool->poolEnd = ptrOffset(mockUsmPool->pool, poolSize);
     mockUsmPool->allocationData = context->getDriverHandle()->getSvmAllocsManager()->getSVMAlloc(mockUsmPool->pool);
+    mockUsmPool->allocationData->usmPool = mockUsmPool;
     static_cast<MockUsmMemAllocPoolsFacade &>(device->getNEODevice()->getDeviceUsmMemAllocPoolFacade()).pool.reset(mockUsmPool);
 
     size_t size = 10;
@@ -279,6 +280,7 @@ TEST_F(MemoryExportImportImplicitScalingTest,
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
 
     auto poolPtr = mockUsmPool->pool;
+    mockUsmPool->allocationData->usmPool = nullptr;
     static_cast<MockUsmMemAllocPoolsFacade &>(device->getNEODevice()->getDeviceUsmMemAllocPoolFacade()).pool.reset(nullptr);
     result = context->freeMem(poolPtr);
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);

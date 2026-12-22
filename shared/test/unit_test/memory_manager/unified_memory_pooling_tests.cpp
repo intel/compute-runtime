@@ -2285,6 +2285,77 @@ TEST_P(UnifiedMemoryPoolingFacadeTest, givenFreedPooledAllocationWhenTrimmingAll
     EXPECT_TRUE(mockUsmMemAllocPoolsFacade.isInitialized());
 }
 
+TEST_P(UnifiedMemoryPoolingFacadeTest, givenPoolsOfThisFacadeOtherFacadeAndStandalonePoolWhenCheckingOwnsPoolThenOnlyPoolOfThisFacadeIsOwned) {
+    void *allocation = mockUsmMemAllocPoolsFacade.createUnifiedMemoryAllocation(MemoryConstants::kiloByte, *poolMemoryProperties);
+    ASSERT_NE(nullptr, allocation);
+    auto ownedPool = mockUsmMemAllocPoolsFacade.getPoolContainingAlloc(allocation).pool;
+    ASSERT_NE(nullptr, ownedPool);
+    if (false == isPoolManagerEnabled) {
+        EXPECT_EQ(mockUsmMemAllocPoolsFacade.getPool(), ownedPool);
+    }
+
+    MockUsmMemAllocPoolsFacade otherFacade;
+    otherFacade.initialize(poolMemoryType, rootDeviceIndices, deviceBitfields, device, svmManager.get(), {});
+    void *otherAllocation = otherFacade.createUnifiedMemoryAllocation(MemoryConstants::kiloByte, *poolMemoryProperties);
+    ASSERT_NE(nullptr, otherAllocation);
+    auto otherFacadePool = otherFacade.getPoolContainingAlloc(otherAllocation).pool;
+    ASSERT_NE(nullptr, otherFacadePool);
+    UsmMemAllocPool standalonePool;
+
+    EXPECT_TRUE(mockUsmMemAllocPoolsFacade.ownsPool(ownedPool));
+    EXPECT_FALSE(mockUsmMemAllocPoolsFacade.ownsPool(otherFacadePool));
+    EXPECT_FALSE(mockUsmMemAllocPoolsFacade.ownsPool(&standalonePool));
+    EXPECT_FALSE(mockUsmMemAllocPoolsFacade.ownsPool(nullptr));
+
+    EXPECT_TRUE(otherFacade.freeSVMAlloc(otherAllocation, FreePolicyType::none));
+    otherFacade.cleanup();
+    EXPECT_TRUE(mockUsmMemAllocPoolsFacade.freeSVMAlloc(allocation, FreePolicyType::none));
+}
+
+TEST_P(UnifiedMemoryPoolingFacadeTest, givenPooledAllocationWhenFreeingItThroughItsPoolThenChunkIsNoLongerAllocated) {
+    void *allocation = mockUsmMemAllocPoolsFacade.createUnifiedMemoryAllocation(MemoryConstants::kiloByte, *poolMemoryProperties);
+    ASSERT_NE(nullptr, allocation);
+    auto pool = mockUsmMemAllocPoolsFacade.getPoolContainingAlloc(allocation).pool;
+    ASSERT_NE(nullptr, pool);
+
+    EXPECT_TRUE(pool->freeAndTrim(allocation, FreePolicyType::none));
+    EXPECT_FALSE(pool->lookupAlloc(allocation).isAllocatedInPool());
+    EXPECT_FALSE(mockUsmMemAllocPoolsFacade.getPoolContainingAlloc(allocation).isAllocatedInPool());
+}
+
+TEST_P(UnifiedMemoryPoolingFacadeTest, givenPoolManagerAndOnlyOnePoolInBucketWhenFreeingLastChunkThroughItsPoolThenEmptyPoolIsKept) {
+    if (!isPoolManagerEnabled) {
+        GTEST_SKIP();
+    }
+    auto poolManager = reinterpret_cast<MockUsmMemAllocPoolsManager *>(mockUsmMemAllocPoolsFacade.poolManager.get());
+    void *allocation = mockUsmMemAllocPoolsFacade.createUnifiedMemoryAllocation(MemoryConstants::kiloByte, *poolMemoryProperties);
+    ASSERT_NE(nullptr, allocation);
+    const auto lookupResult = mockUsmMemAllocPoolsFacade.getPoolContainingAlloc(allocation);
+    auto &bucket = poolManager->pools[lookupResult.poolInfo];
+    ASSERT_EQ(1u, bucket.size());
+
+    EXPECT_TRUE(lookupResult.pool->freeAndTrim(allocation, FreePolicyType::none));
+    ASSERT_EQ(1u, bucket.size());
+    EXPECT_EQ(lookupResult.pool, bucket[0].get());
+    EXPECT_TRUE(lookupResult.pool->isEmpty());
+}
+
+TEST_P(UnifiedMemoryPoolingFacadeTest, givenPoolManagerAndOtherEmptyPoolInBucketWhenFreeingLastChunkThroughItsPoolThenOneEmptyPoolIsReleased) {
+    if (!isPoolManagerEnabled) {
+        GTEST_SKIP();
+    }
+    auto poolManager = reinterpret_cast<MockUsmMemAllocPoolsManager *>(mockUsmMemAllocPoolsFacade.poolManager.get());
+    void *allocation = mockUsmMemAllocPoolsFacade.createUnifiedMemoryAllocation(MemoryConstants::kiloByte, *poolMemoryProperties);
+    ASSERT_NE(nullptr, allocation);
+    const auto lookupResult = mockUsmMemAllocPoolsFacade.getPoolContainingAlloc(allocation);
+    ASSERT_NE(nullptr, poolManager->tryAddPool(lookupResult.poolInfo));
+    auto &bucket = poolManager->pools[lookupResult.poolInfo];
+    ASSERT_EQ(2u, bucket.size());
+
+    EXPECT_TRUE(lookupResult.pool->freeAndTrim(allocation, FreePolicyType::none));
+    EXPECT_EQ(UsmMemAllocPoolsManager::maxEmptyPoolsPerBucket, bucket.size());
+}
+
 TEST_P(UnifiedMemoryPoolingFacadeTest, givenInvalidAllocationWhenUsingPoolsFacadeThenCorrectValuesAreReturned) {
     void *allocation = reinterpret_cast<void *>(0x123);
     EXPECT_EQ(0u, mockUsmMemAllocPoolsFacade.getPooledAllocationSize(allocation));
