@@ -102,28 +102,7 @@ TEST(StorageInfoTest, whenStorageInfoIsCreatedWithDefaultConstructorThenReturnsO
 class MockMemoryManagerBaseImplementationOfDevicePool : public MemoryManagerCreate<OsAgnosticMemoryManager> {
   public:
     using MemoryManagerCreate<OsAgnosticMemoryManager>::MemoryManagerCreate;
-
-    GraphicsAllocation *allocateGraphicsMemoryInDevicePool(const AllocationData &allocationData, AllocationStatus &status) override {
-        if (failInAllocate) {
-            return nullptr;
-        }
-        return OsAgnosticMemoryManager::allocateGraphicsMemoryInDevicePool(allocationData, status);
-    }
-
-    GraphicsAllocation *allocateGraphicsMemoryWithAlignment(const AllocationData &allocationData) override {
-        if (failInAllocate) {
-            return nullptr;
-        }
-        return OsAgnosticMemoryManager::allocateGraphicsMemoryWithAlignment(allocationData);
-    }
-
-    void *allocateSystemMemory(size_t size, size_t alignment) override {
-        if (failInAllocate) {
-            return nullptr;
-        }
-        return OsAgnosticMemoryManager::allocateSystemMemory(size, alignment);
-    }
-    bool failInAllocate = false;
+    using OsAgnosticMemoryManager::allocateGraphicsMemoryInDevicePool;
 };
 
 using MemoryManagerTests = ::testing::Test;
@@ -763,10 +742,10 @@ TEST(BaseMemoryManagerTest, givenBaseMemoryManagerWhenCallingCreatePhysicalGraph
     EXPECT_EQ(nullptr, allocation);
 }
 
-TEST(BaseMemoryManagerTest, givenSvmGpuAllocationTypeWhenAllocateSystemMemoryFailsThenReturnNull) {
+TEST(BaseMemoryManagerTest, givenSvmGpuAllocationTypeWhenAllocateSystemMemoryFailsThenLocalMemoryAllocationWithoutCpuStorageIsReturned) {
     MockExecutionEnvironment executionEnvironment(defaultHwInfo.get());
 
-    MockMemoryManagerBaseImplementationOfDevicePool memoryManager(false, true, executionEnvironment);
+    MockMemoryManager memoryManager(false, true, executionEnvironment);
     MemoryManager::AllocationStatus status = MemoryManager::AllocationStatus::Error;
     AllocationData allocData;
 
@@ -775,10 +754,33 @@ TEST(BaseMemoryManagerTest, givenSvmGpuAllocationTypeWhenAllocateSystemMemoryFai
     allocData.type = AllocationType::svmGpu;
     allocData.hostPtr = reinterpret_cast<void *>(0x1000);
 
-    memoryManager.failInAllocate = true;
+    memoryManager.failAllocateSystemMemory = true;
     auto allocation = memoryManager.allocateGraphicsMemoryInDevicePool(allocData, status);
-    EXPECT_EQ(nullptr, allocation);
-    EXPECT_EQ(MemoryManager::AllocationStatus::Error, status);
+    ASSERT_NE(nullptr, allocation);
+    EXPECT_EQ(MemoryManager::AllocationStatus::Success, status);
+    EXPECT_EQ(MemoryPool::localMemory, allocation->getMemoryPool());
+    EXPECT_EQ(nullptr, allocation->getUnderlyingBuffer());
+
+    memoryManager.freeGraphicsMemory(allocation);
+}
+
+TEST(BaseMemoryManagerTest, givenPreemptionAllocationTypeWhenAllocateSystemMemoryFailsThenLocalMemoryAllocationWithoutCpuStorageIsReturned) {
+    MockExecutionEnvironment executionEnvironment(defaultHwInfo.get());
+
+    MockMemoryManager memoryManager(false, true, executionEnvironment);
+    MemoryManager::AllocationStatus status = MemoryManager::AllocationStatus::Error;
+    AllocationData allocData;
+
+    allocData.allFlags = 0;
+    allocData.size = MemoryConstants::pageSize;
+    allocData.type = AllocationType::preemption;
+
+    memoryManager.failAllocateSystemMemory = true;
+    auto allocation = memoryManager.allocateGraphicsMemoryInDevicePool(allocData, status);
+    ASSERT_NE(nullptr, allocation);
+    EXPECT_EQ(MemoryManager::AllocationStatus::Success, status);
+    EXPECT_EQ(MemoryPool::localMemory, allocation->getMemoryPool());
+    EXPECT_EQ(nullptr, allocation->getUnderlyingBuffer());
 
     memoryManager.freeGraphicsMemory(allocation);
 }

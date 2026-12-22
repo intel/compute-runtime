@@ -879,11 +879,10 @@ GraphicsAllocation *OsAgnosticMemoryManager::allocateGraphicsMemoryInDevicePool(
         }
 
         auto systemMemory = allocateSystemMemory(sizeAligned, finalAlignment);
-        if (allocationData.type == AllocationType::preemption) {
+        if (allocationData.type == AllocationType::preemption && systemMemory != nullptr) {
             memset(systemMemory, 0, sizeAligned);
         }
         auto sizeOfHeapChunk = sizeAligned;
-        auto gmmHelper = getGmmHelper(allocationData.rootDeviceIndex);
         auto gpuAddrAlignment = std::max(allocationData.alignment, finalAlignment);
         auto gpuAddress = gfxPartition->heapAllocateWithCustomAlignment(heapIndex, sizeOfHeapChunk, gpuAddrAlignment);
 
@@ -911,14 +910,9 @@ GraphicsAllocation *OsAgnosticMemoryManager::allocateGraphicsMemoryInDevicePool(
         }
     }
 
-    if (allocation) {
-        allocation->overrideMemoryPool(MemoryPool::localMemory);
-        allocation->storageInfo = allocationData.storageInfo;
-        status = AllocationStatus::Success;
-    } else {
-        status = AllocationStatus::Error;
-    }
-
+    allocation->overrideMemoryPool(MemoryPool::localMemory);
+    allocation->storageInfo = allocationData.storageInfo;
+    status = AllocationStatus::Success;
     return allocation;
 }
 

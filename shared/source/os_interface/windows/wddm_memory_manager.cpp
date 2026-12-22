@@ -316,7 +316,8 @@ bool WddmMemoryManager::mapPhysicalHostMemoryToVirtualMemory(RootDeviceIndicesCo
     D3DKMT_HANDLE physicalHandle = wddmPhysical->getDefaultHandle();
     Gmm *physicalGmm = wddmPhysical->getDefaultGmm();
     auto cleanupMappedAllocations = [&]() {
-        this->unMapPhysicalHostMemoryFromVirtualMemory(multiGraphicsAllocation, physicalAllocation, gpuRange, bufferSize, isSvmReservation);
+        [[maybe_unused]] auto isCleanupSuccessful = this->unMapPhysicalHostMemoryFromVirtualMemory(multiGraphicsAllocation, physicalAllocation, gpuRange, bufferSize, isSvmReservation);
+        DEBUG_BREAK_IF(!isCleanupSuccessful);
     };
 
     for (auto rootDeviceIndex : rootDeviceIndices) {

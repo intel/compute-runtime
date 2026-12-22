@@ -74,10 +74,11 @@ bool WddmMemoryManager::mapPhysicalHostMemoryToCpuAddress(const WddmAllocation &
     // splitting fail when there is nothing to merge or split; mapping the view checks the result.
     SysCalls::virtualFree(firstPlaceholder.AllocationBase, ptrDiff(placeholdersEnd, firstPlaceholder.AllocationBase), MEM_RELEASE | MEM_COALESCE_PLACEHOLDERS);
     SysCalls::virtualFree(placeholder, size, MEM_RELEASE | MEM_PRESERVE_PLACEHOLDER);
-    if (SysCalls::mapViewOfFile3(physicalAllocation.getSectionHandle(), GetCurrentProcess(), placeholder, offset, size, MEM_REPLACE_PLACEHOLDER, PAGE_READWRITE) == nullptr) {
+    auto view = SysCalls::mapViewOfFile3(physicalAllocation.getSectionHandle(), GetCurrentProcess(), placeholder, offset, size, MEM_REPLACE_PLACEHOLDER, PAGE_READWRITE);
+    if (view == nullptr) {
         return false;
     }
-    mappedAllocation.setPlaceholderViewMapped(true);
+    mappedAllocation.setPlaceholderView(view);
     return true;
 }
 
@@ -85,9 +86,9 @@ void WddmMemoryManager::unmapPhysicalHostMemoryFromCpuAddress(WddmAllocation &ma
     if (!mappedAllocation.isPlaceholderViewMapped()) {
         return;
     }
-    [[maybe_unused]] auto unmapStatus = SysCalls::unmapViewOfFile2(GetCurrentProcess(), mappedAllocation.getReservedAddressPtr(), MEM_PRESERVE_PLACEHOLDER);
+    [[maybe_unused]] auto unmapStatus = SysCalls::unmapViewOfFile2(GetCurrentProcess(), mappedAllocation.getPlaceholderView(), MEM_PRESERVE_PLACEHOLDER);
     DEBUG_BREAK_IF(!unmapStatus);
-    mappedAllocation.setPlaceholderViewMapped(false);
+    mappedAllocation.setPlaceholderView(nullptr);
 }
 
 bool WddmMemoryManager::isHostMemoryMappable(const void *ptr, size_t size, bool writable) {
