@@ -373,7 +373,7 @@ cl_int Kernel::setupDispatch(const ClDevice &clDevice, cl_uint workDim, const si
         lws = toUint32Dims(workDim, requiredWorkgroupSize, 1u);
     } else {
         const auto gws = toUint32Dims(workDim, globalWorkSize, 1u);
-        auto ret = this->getL0Object(rootDeviceIndex)->suggestGroupSize(gws[0], gws[1], gws[2], workDim, &lws[0], &lws[1], &lws[2]);
+        auto ret = toL0Object(kernelHandle)->suggestGroupSize(gws[0], gws[1], gws[2], workDim, &lws[0], &lws[1], &lws[2]);
         if (ret != ZE_RESULT_SUCCESS) {
             return L0ToClResultMapper(ret);
         }
@@ -385,13 +385,15 @@ cl_int Kernel::setupDispatch(const ClDevice &clDevice, cl_uint workDim, const si
     }
 
     std::array<size_t, 3> groupCounts = {1, 1, 1};
+    std::array<size_t, 3> remainders = {0, 0, 0};
     for (cl_uint i = 0; i < workDim; ++i) {
         groupCounts[i] = globalWorkSize[i] / lws[i];
+        remainders[i] = globalWorkSize[i] % lws[i];
     }
     groupCount = {static_cast<uint32_t>(groupCounts[0]), static_cast<uint32_t>(groupCounts[1]), static_cast<uint32_t>(groupCounts[2])};
 
     for (cl_uint i = 0; i < workDim; ++i) {
-        if (globalWorkSize[i] % lws[i] != 0) [[unlikely]] {
+        if (remainders[i] != 0) [[unlikely]] {
             return nonUniformLaunchArgs ? this->setupNonUniformDispatch(clDevice, workDim, globalWorkSize, lws.data(), *nonUniformLaunchArgs) : CL_INVALID_WORK_GROUP_SIZE;
         }
         // ze_group_count_t is 32 bit, so a group count that does not fit cannot be dispatched

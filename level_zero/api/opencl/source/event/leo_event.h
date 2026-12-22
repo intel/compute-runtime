@@ -136,6 +136,10 @@ class Event : public BaseObject<_cl_event> {
                                    cl_uint numEventsInWaitList, const cl_event *eventWaitList,
                                    cl_event *event, cl_command_type commandType,
                                    NEO::LEO::CommandQueue *commandQueue, AppendFunc &&append) {
+        if (event == nullptr && (numEventsInWaitList == 0 || eventWaitList == nullptr)) {
+            EventHandleSpan noWaitEvents;
+            return append(lock, noWaitEvents, nullptr);
+        }
         auto [waitEvents, signalEvent, result] = Event::setupEvents(numEventsInWaitList, eventWaitList, event, commandType, commandQueue);
         if (result != CL_SUCCESS) [[unlikely]] {
             return tracingScope.exit(result);
