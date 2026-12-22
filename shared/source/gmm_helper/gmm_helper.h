@@ -36,6 +36,7 @@ class GmmHelper {
     void initMocsDefaults();
     std::unique_ptr<Gmm> createBufferGmm(GmmResourceUsageType usageType, bool cpuCacheable, bool isSystemMemory, size_t size);
     std::unique_ptr<Gmm> createBufferGmm(AllocationType allocationType, bool forceUncached, bool isSystemMemory, size_t size);
+    uint64_t querySharedSystemPatIndex();
 
     static void applyMocsEncryptionBit(uint32_t &index);
     void forceAllResourcesUncached();

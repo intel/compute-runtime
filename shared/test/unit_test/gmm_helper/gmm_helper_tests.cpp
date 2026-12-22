@@ -1406,6 +1406,32 @@ TEST_F(MockExecutionEnvironmentGmmFixtureTest, givenAllResourcesUncachedWhenInit
     }
 }
 
+TEST_F(MockExecutionEnvironmentGmmFixtureTest, givenGmmHelperWhenQueryingSharedSystemPatIndexThenPatIndexOfCacheableFineGrainedCoherentUsageIsReturned) {
+    auto mockClientContext = static_cast<MockGmmClientContextBase *>(getGmmClientContext());
+
+    EXPECT_EQ(MockGmmClientContextBase::MockPatIndex::twoWayCoherent, getGmmHelper()->querySharedSystemPatIndex());
+    EXPECT_EQ(1u, mockClientContext->getPatIndexQueryCalled);
+    EXPECT_EQ(GmmResourceUsageType::fineGrainedCoherent, mockClientContext->passedUsageTypeForGetPatIndexQuery);
+    EXPECT_TRUE(mockClientContext->passedCpuCacheableSettingForGetPatIndexQuery);
+    EXPECT_FALSE(mockClientContext->passedCompressedSettingForGetPatIndexQuery);
+}
+
+TEST_F(MockExecutionEnvironmentGmmFixtureTest, givenDisable2WayCoherencyOverrideWhenQueryingSharedSystemPatIndexThenPatIndexOfCacheableSystemMemoryBufferUsageIsReturned) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.Disable2WayCoherencyOverride.set(true);
+    auto mockClientContext = static_cast<MockGmmClientContextBase *>(getGmmClientContext());
+
+    EXPECT_EQ(MockGmmClientContextBase::MockPatIndex::cached, getGmmHelper()->querySharedSystemPatIndex());
+    EXPECT_EQ(GmmResourceUsageType::oclSystemMemoryBuffer, mockClientContext->passedUsageTypeForGetPatIndexQuery);
+    EXPECT_TRUE(mockClientContext->passedCpuCacheableSettingForGetPatIndexQuery);
+}
+
+TEST_F(MockExecutionEnvironmentGmmFixtureTest, givenPatIndexQueryErrorWhenQueryingSharedSystemPatIndexThenAbortIsCalled) {
+    static_cast<MockGmmClientContextBase *>(getGmmClientContext())->returnErrorOnPatIndexQuery = true;
+
+    EXPECT_THROW(getGmmHelper()->querySharedSystemPatIndex(), std::exception);
+}
+
 TEST_F(MockExecutionEnvironmentGmmFixtureTest, givenMocsDeferredToPatIndexWhenCreatingGmmHelperThenDefaultMocsAreNotQueried) {
     RAIIProductHelperFactory<MockProductHelper> productHelper(*executionEnvironment->rootDeviceEnvironments[0]);
     productHelper.mockProductHelper->deferMOCSToPatIndexResult = true;

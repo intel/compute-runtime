@@ -18,6 +18,12 @@
 
 namespace NEO {
 
+namespace {
+bool is2WayCoherentPatDisabled(const HardwareInfo &hwInfo) {
+    return debugManager.flags.Disable2WayCoherencyOverride.get() || CacheSettingsHelper::isAppTransientCoherentPatRequired(hwInfo);
+}
+} // namespace
+
 GmmResourceUsageType CacheSettingsHelper::getGmmUsageType(AllocationType allocationType, bool forceUncached, const ProductHelper &productHelper, const HardwareInfo &hwInfo) {
     if (debugManager.flags.ForceUncachedGmmUsageType.get()) {
         UNRECOVERABLE_IF(allocationType == AllocationType::unknown);
@@ -178,14 +184,20 @@ GmmResourceUsageType CacheSettingsHelper::getGmmUsageTypeForImage() {
     return GmmResourceUsageType::oclImage;
 }
 
+GmmResourceUsageType CacheSettingsHelper::getGmmUsageTypeForSharedSystemMemory(const HardwareInfo &hwInfo) {
+    if (is2WayCoherentPatDisabled(hwInfo)) {
+        return GmmResourceUsageType::oclSystemMemoryBuffer;
+    }
+    return GmmResourceUsageType::fineGrainedCoherent;
+}
+
 GmmResourceUsageType CacheSettingsHelper::getGmmUsageTypeForCoherentSystemMemory(GmmResourceUsageType preferredUsageType, const ProductHelper &productHelper, const HardwareInfo &hwInfo) {
 
     if (!productHelper.isL3FlushAfterPostSyncSupported()) {
         return preferredUsageType;
     }
 
-    // Use system memory buffer for App-transient coherent PAT if 2-way coherent PAT is not supported
-    if (debugManager.flags.Disable2WayCoherencyOverride.get() || isAppTransientCoherentPatRequired(hwInfo)) {
+    if (is2WayCoherentPatDisabled(hwInfo)) {
         return GmmResourceUsageType::oclSystemMemoryBuffer;
     }
 

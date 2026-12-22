@@ -405,6 +405,7 @@ class Drm : public DriverModel {
     std::once_flag checkChunkingOnce;
     std::once_flag checkCompletionFenceOnce;
     std::once_flag contextHealthQueryFailedOnce;
+    mutable std::once_flag querySharedSystemPatIndexOnce;
 
     RootDeviceEnvironment &rootDeviceEnvironment;
 
@@ -416,6 +417,7 @@ class Drm : public DriverModel {
     bool directSubmissionActive = false;
     bool sharedSystemAllocEnable = false;
     uint64_t sharedSystemAllocAddressRange = 0lu;
+    mutable uint64_t queriedSharedSystemPatIndex = 0u;
     bool setPairAvailable = false;
     bool chunkingAvailable = false;
     uint32_t chunkingMode = 0;

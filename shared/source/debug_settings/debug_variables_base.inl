@@ -109,7 +109,7 @@ DECLARE_DEBUG_VARIABLE(bool, EnableDdiHandlesExtension, true, "Enable L0 Driver 
 DECLARE_DEBUG_VARIABLE(int32_t, DisableExperimentalExtensions, -1, "Hide experimental Level Zero extensions from applications. -1: default, 0: disabled, 1: experimental extensions are not reported, their functions are not returned, Exp APIs and experimental input pNext structures return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, experimental output pNext structures are left unfilled, 2: same as 1 but experimental pNext structures and flags are not checked. Sysman and OpenCL are not affected")
 DECLARE_DEBUG_VARIABLE(bool, BlockingEventRelease, false, "Makes clReleaseEvent blocking")
 DECLARE_DEBUG_VARIABLE(bool, PrintImgInfo, false, "Prints image info after creation")
-DECLARE_DEBUG_VARIABLE(bool, Disable2WayCoherencyOverride, false, "Disable 2-way coherency override for misaligned user ptr allocations")
+DECLARE_DEBUG_VARIABLE(bool, Disable2WayCoherencyOverride, false, "Disable 2-way coherent PAT usage for misaligned user ptr, coherent system memory and shared system USM allocations")
 DECLARE_DEBUG_VARIABLE(bool, ValidateUserptrPatIndex, false, "Log MAP_USERPTR parameters and check if its PAT index is supported")
 DECLARE_DEBUG_VARIABLE(bool, PrintZeInfoInAub, true, "When enabled print ZeInfo in AUB")
 DECLARE_DEBUG_VARIABLE(std::string, ForceDeviceId, std::string("unk"), "Override device id in AUB/TBX mode")

@@ -30,6 +30,7 @@ struct CacheSettingsHelper {
     static GmmResourceUsageType getGmmUsageTypeForCachelineMisalignedUserPtr(const HardwareInfo &hwInfo);
     static GmmResourceUsageType getGmmUsageTypeForCoherentSystemMemory(GmmResourceUsageType preferredUsageType, const ProductHelper &productHelper, const HardwareInfo &hwInfo);
     static bool isAppTransientCoherentPatRequired(const HardwareInfo &hwInfo);
+    static GmmResourceUsageType getGmmUsageTypeForSharedSystemMemory(const HardwareInfo &hwInfo);
 
     static bool isUncachedType(GmmResourceUsageType gmmResourceUsageType);
 

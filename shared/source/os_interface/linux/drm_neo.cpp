@@ -2137,7 +2137,6 @@ int Drm::createDrmVirtualMemory(uint32_t &drmVmId) {
             vmBind.sharedSystemUsmEnabled = true;
             vmBind.sharedSystemUsmBind = true;
             vmBind.patIndex = this->getSharedSystemPatIndex();
-            UNRECOVERABLE_IF(vmBind.patIndex == CommonConstants::unsupportedPatIndex);
             VmBindExtUserFenceT vmBindExtUserFence{};
             ioctlHelper->fillVmBindExtUserFence(vmBindExtUserFence,
                                                 castToUint64(ioctlHelper->getPagingFenceAddress(0, nullptr)),
@@ -2171,10 +2170,10 @@ uint64_t Drm::getSharedSystemPatIndex() const {
     if (const auto &forcedSharedSystemPatIndex = this->getHardwareInfo()->caps.forcedSharedSystemPatIndex) {
         return *forcedSharedSystemPatIndex;
     }
-    if (debugManager.flags.EnableSharedSystemUsmSupport.get() == 1) {
-        return CommonConstants::unvalidatedPatIndex;
-    }
-    return CommonConstants::unsupportedPatIndex;
+    std::call_once(this->querySharedSystemPatIndexOnce, [this]() {
+        this->queriedSharedSystemPatIndex = this->rootDeviceEnvironment.getGmmHelper()->querySharedSystemPatIndex();
+    });
+    return this->queriedSharedSystemPatIndex;
 }
 
 PhysicalDevicePciSpeedInfo Drm::getPciSpeedInfo() const {

@@ -39,6 +39,7 @@
 #include "shared/test/common/mocks/linux/mock_ioctl_helper_with_capture.h"
 #include "shared/test/common/mocks/linux/mock_os_context_linux.h"
 #include "shared/test/common/mocks/mock_execution_environment.h"
+#include "shared/test/common/mocks/mock_gmm_client_context_base.h"
 #include "shared/test/common/mocks/mock_product_helper.h"
 #include "shared/test/common/os_interface/linux/drm_mock_memory_info.h"
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
@@ -3051,26 +3052,27 @@ TEST(DrmTest, GivenSharedSystemAllocNotEnabledByKmdSharedSystemAllocAddressRange
     EXPECT_EQ(0lu, sharedSystemRange);
 }
 
-TEST(DrmTest, givenForcedSharedSystemPatIndexWhenGettingSharedSystemPatIndexThenForcedPatIndexIsReturned) {
-    DebugManagerStateRestore restore;
-    debugManager.flags.EnableSharedSystemUsmSupport.set(1);
+TEST(DrmTest, givenForcedSharedSystemPatIndexWhenGettingSharedSystemPatIndexThenForcedPatIndexIsReturnedWithoutGmmQuery) {
     auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
-    DrmMock drm{*executionEnvironment->rootDeviceEnvironments[0]};
-    executionEnvironment->rootDeviceEnvironments[0]->getMutableHardwareInfo()->caps.forcedSharedSystemPatIndex = 7u;
+    auto &rootDeviceEnvironment = *executionEnvironment->rootDeviceEnvironments[0];
+    DrmMock drm{rootDeviceEnvironment};
+    rootDeviceEnvironment.getMutableHardwareInfo()->caps.forcedSharedSystemPatIndex = 7u;
+    auto mockClientContext = static_cast<MockGmmClientContextBase *>(rootDeviceEnvironment.getGmmClientContext());
+
     EXPECT_EQ(7u, drm.getSharedSystemPatIndex());
+    EXPECT_EQ(0u, mockClientContext->getPatIndexQueryCalled);
 }
 
-TEST(DrmTest, givenNoForcedSharedSystemPatIndexWhenGettingSharedSystemPatIndexThenFallbackDependsOnSharedSystemUsmSupportFlag) {
-    DebugManagerStateRestore restore;
+TEST(DrmTest, givenNoForcedSharedSystemPatIndexWhenGettingSharedSystemPatIndexThenTwoWayCoherentPatIndexIsQueriedFromGmmOnce) {
     auto executionEnvironment = std::make_unique<MockExecutionEnvironment>();
-    DrmMock drm{*executionEnvironment->rootDeviceEnvironments[0]};
-    executionEnvironment->rootDeviceEnvironments[0]->getMutableHardwareInfo()->caps.forcedSharedSystemPatIndex = std::nullopt;
+    auto &rootDeviceEnvironment = *executionEnvironment->rootDeviceEnvironments[0];
+    DrmMock drm{rootDeviceEnvironment};
+    rootDeviceEnvironment.getMutableHardwareInfo()->caps.forcedSharedSystemPatIndex = std::nullopt;
+    auto mockClientContext = static_cast<MockGmmClientContextBase *>(rootDeviceEnvironment.getGmmClientContext());
 
-    debugManager.flags.EnableSharedSystemUsmSupport.set(-1);
-    EXPECT_EQ(CommonConstants::unsupportedPatIndex, drm.getSharedSystemPatIndex());
-
-    debugManager.flags.EnableSharedSystemUsmSupport.set(1);
-    EXPECT_EQ(CommonConstants::unvalidatedPatIndex, drm.getSharedSystemPatIndex());
+    EXPECT_EQ(MockGmmClientContextBase::MockPatIndex::twoWayCoherent, drm.getSharedSystemPatIndex());
+    EXPECT_EQ(MockGmmClientContextBase::MockPatIndex::twoWayCoherent, drm.getSharedSystemPatIndex());
+    EXPECT_EQ(1u, mockClientContext->getPatIndexQueryCalled);
 }
 
 TEST(DrmTest, givenOverrideSharedSystemPatIndexWhenGettingSharedSystemPatIndexThenOverriddenPatIndexIsReturned) {

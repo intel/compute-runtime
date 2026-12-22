@@ -112,6 +112,20 @@ TEST(CacheSettingsHelperCoherencyTests, givenCacheLineAlignedUserPtrWhenSelectin
               CacheSettingsHelper::getGmmUsageTypeForUserPtr(true, userPtr, size, hwInfo));
 }
 
+TEST(CacheSettingsHelperCoherencyTests, givenSharedSystemMemoryWhenSelectingGmmUsageThenUse2WayCoherencyUnlessDisabledOrAppTransientPatIsRequired) {
+    DebugManagerStateRestore restore;
+    HardwareInfo hwInfo{};
+
+    EXPECT_EQ(GmmResourceUsageType::fineGrainedCoherent, CacheSettingsHelper::getGmmUsageTypeForSharedSystemMemory(hwInfo));
+
+    hwInfo.caps.appTransientCoherentPatRequired = true;
+    EXPECT_EQ(GmmResourceUsageType::oclSystemMemoryBuffer, CacheSettingsHelper::getGmmUsageTypeForSharedSystemMemory(hwInfo));
+
+    hwInfo.caps.appTransientCoherentPatRequired = false;
+    debugManager.flags.Disable2WayCoherencyOverride.set(true);
+    EXPECT_EQ(GmmResourceUsageType::oclSystemMemoryBuffer, CacheSettingsHelper::getGmmUsageTypeForSharedSystemMemory(hwInfo));
+}
+
 TEST(CacheSettingsHelperCoherencyTests, givenAppTransientCoherentPatCapWhenCheckingRequirementThenCapIsReturnedUnlessDebugFlagOverridesIt) {
     DebugManagerStateRestore restore;
     HardwareInfo hwInfo{};

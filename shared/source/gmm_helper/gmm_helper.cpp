@@ -89,6 +89,17 @@ std::unique_ptr<Gmm> GmmHelper::createBufferGmm(AllocationType allocationType, b
     return this->createBufferGmm(usageType, !CacheSettingsHelper::isUncachedType(usageType), isSystemMemory, size);
 }
 
+uint64_t GmmHelper::querySharedSystemPatIndex() {
+    const auto usageType = CacheSettingsHelper::getGmmUsageTypeForSharedSystemMemory(*this->rootDeviceEnvironment.getHardwareInfo());
+    constexpr bool cpuCacheable = true;
+    constexpr bool isSystemMemory = true;
+    constexpr bool compressed = false;
+    const auto gmm = this->createBufferGmm(usageType, cpuCacheable, isSystemMemory, MemoryConstants::pageSize);
+    const auto patIndex = this->getClientContext()->cachePolicyGetPATIndex(*gmm->gmmResourceInfo, usageType, compressed, cpuCacheable);
+    UNRECOVERABLE_IF(patIndex == GMM_PAT_ERROR);
+    return patIndex;
+}
+
 uint32_t GmmHelper::getL1EnabledMOCS() const {
     return mocsL1Enabled;
 }
