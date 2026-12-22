@@ -7,6 +7,8 @@
 
 #include "shared/test/common/os_interface/linux/drm_memory_manager_fixture.h"
 
+#include "shared/test/common/mocks/mock_product_helper.h"
+
 namespace NEO {
 
 void DrmMemoryManagerBasic::SetUp() {
@@ -69,4 +71,12 @@ void DrmMemoryManagerFixtureWithLocalMemoryAndWithoutQuietIoctlExpectation::tear
     DrmMemoryManagerFixtureWithoutQuietIoctlExpectation::tearDown();
 }
 
+MockProductHelper *setUpL3FlushAfterPostSyncSupport(RootDeviceEnvironment &rootDeviceEnvironment) {
+    auto productHelper = std::make_unique<MockProductHelper>();
+    productHelper->isL3FlushAfterPostSyncSupportedResult = true;
+    auto mockProductHelper = productHelper.get();
+    rootDeviceEnvironment.productHelper = std::move(productHelper);
+    rootDeviceEnvironment.getMutableHardwareInfo()->caps.appTransientCoherentPatRequired = false;
+    return mockProductHelper;
+}
 } // namespace NEO

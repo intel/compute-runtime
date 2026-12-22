@@ -2415,7 +2415,9 @@ class DrmMemoryManagerUserptrGmmTests : public DrmMemoryManagerBasic {
         auto gmm = allocation.getDefaultGmm();
         ASSERT_NE(nullptr, gmm);
         const auto &rootDeviceEnvironment = *executionEnvironment.rootDeviceEnvironments[rootDeviceIndex];
-        EXPECT_EQ(CacheSettingsHelper::getGmmUsageType(allocation.getAllocationType(), false, rootDeviceEnvironment.getProductHelper(), *rootDeviceEnvironment.getHardwareInfo()), gmm->getResourceUsageType());
+        const auto usageType = CacheSettingsHelper::getGmmUsageType(allocation.getAllocationType(), false, rootDeviceEnvironment.getProductHelper(), *rootDeviceEnvironment.getHardwareInfo());
+        constexpr bool isSystemMemory = true;
+        EXPECT_EQ(this->memoryManager->getDrm(rootDeviceIndex).getCoherentSystemMemoryUsageType(usageType, isSystemMemory, gmm->resourceCreateDesc.flags.cpuCacheable), gmm->getResourceUsageType());
     }
 
     void expectBufferGmmUsedForPatIndex(GraphicsAllocation &allocation) const {
@@ -2526,6 +2528,91 @@ TEST_F(DrmMemoryManagerUserptrGmmTests, givenPatIndexWhenCreatingBufferObjectsFo
     for (auto &bo : bos) {
         delete bo;
     }
+}
+
+class DrmMemoryManagerCoherentGmmUsageTests : public DrmMemoryManagerUserptrGmmTests {
+  public:
+    void SetUp() override {
+        DrmMemoryManagerUserptrGmmTests::SetUp();
+        auto &rootDeviceEnvironment = *this->executionEnvironment.rootDeviceEnvironments[this->rootDeviceIndex];
+        setUpL3FlushAfterPostSyncSupport(rootDeviceEnvironment);
+        rootDeviceEnvironment.getMutableHardwareInfo()->caps.misalignedUserPtr2WayCoherent = false;
+    }
+};
+
+TEST_F(DrmMemoryManagerCoherentGmmUsageTests, givenL3FlushAfterPostSyncSupportedWhenCreatingBufferGmmForAllocationTypeThenOnlyCacheableSystemMemoryGmmGetsCoherentUsage) {
+    auto systemMemoryGmm = this->memoryManager->getDrm(this->rootDeviceIndex).createBufferGmm(AllocationType::buffer, CachePolicy::writeBack, true, MemoryConstants::pageSize);
+    EXPECT_EQ(GmmResourceUsageType::fineGrainedCoherent, systemMemoryGmm->getResourceUsageType());
+    EXPECT_TRUE(systemMemoryGmm->resourceCreateDesc.flags.cpuCacheable);
+    EXPECT_FALSE(systemMemoryGmm->getPreferNoCpuAccess());
+
+    auto localMemoryGmm = this->memoryManager->getDrm(this->rootDeviceIndex).createBufferGmm(AllocationType::buffer, CachePolicy::writeBack, false, MemoryConstants::pageSize);
+    EXPECT_EQ(GmmResourceUsageType::oclBuffer, localMemoryGmm->getResourceUsageType());
+
+    auto uncachedGmm = this->memoryManager->getDrm(this->rootDeviceIndex).createBufferGmm(AllocationType::buffer, CachePolicy::uncached, true, MemoryConstants::pageSize);
+    EXPECT_TRUE(CacheSettingsHelper::isUncachedType(uncachedGmm->getResourceUsageType()));
+}
+
+TEST_F(DrmMemoryManagerCoherentGmmUsageTests, givenAppTransientCoherentPatRequiredWhenCreatingBufferGmmForSystemMemoryThenSystemMemoryBufferUsageIsUsed) {
+    this->executionEnvironment.rootDeviceEnvironments[this->rootDeviceIndex]->getMutableHardwareInfo()->caps.appTransientCoherentPatRequired = true;
+
+    auto gmm = this->memoryManager->getDrm(this->rootDeviceIndex).createBufferGmm(AllocationType::buffer, CachePolicy::writeBack, true, MemoryConstants::pageSize);
+    EXPECT_EQ(GmmResourceUsageType::oclSystemMemoryBuffer, gmm->getResourceUsageType());
+    EXPECT_TRUE(gmm->resourceCreateDesc.flags.cpuCacheable);
+}
+
+TEST_F(DrmMemoryManagerCoherentGmmUsageTests, givenL3FlushAfterPostSyncSupportedWhenAllocatingUserptrThenGmmIsCreatedWithCoherentUsage) {
+    this->allocationData.type = AllocationType::buffer;
+    this->allocationData.gpuAddress = 0x2000;
+
+    auto allocation = this->memoryManager->allocateGraphicsMemory(this->allocationData);
+    ASSERT_NE(nullptr, allocation);
+    EXPECT_EQ(GmmResourceUsageType::fineGrainedCoherent, allocation->getDefaultGmm()->getResourceUsageType());
+    EXPECT_TRUE(allocation->getDefaultGmm()->resourceCreateDesc.flags.cpuCacheable);
+
+    this->memoryManager->freeGraphicsMemory(allocation);
+}
+
+TEST_F(DrmMemoryManagerCoherentGmmUsageTests, givenOverrideGmmCacheableFieldWhenCreatingBufferGmmForSystemMemoryThenUsageFollowsOverride) {
+    DebugManagerStateRestore restorer;
+    auto &drm = this->memoryManager->getDrm(this->rootDeviceIndex);
+
+    debugManager.flags.OverrideGmmCacheableField.set(0);
+    auto notCacheableGmm = drm.createBufferGmm(AllocationType::buffer, CachePolicy::writeBack, true, MemoryConstants::pageSize);
+    EXPECT_FALSE(notCacheableGmm->resourceCreateDesc.flags.cpuCacheable);
+    EXPECT_EQ(GmmResourceUsageType::oclBuffer, notCacheableGmm->getResourceUsageType());
+
+    debugManager.flags.OverrideGmmCacheableField.set(1);
+    auto cacheableGmm = drm.createBufferGmm(AllocationType::buffer, CachePolicy::uncached, true, MemoryConstants::pageSize);
+    EXPECT_TRUE(cacheableGmm->resourceCreateDesc.flags.cpuCacheable);
+    EXPECT_EQ(GmmResourceUsageType::fineGrainedCoherent, cacheableGmm->getResourceUsageType());
+}
+
+TEST_F(DrmMemoryManagerCoherentGmmUsageTests, givenOverrideGmmCacheableFieldSetToZeroWhenAllocatingUserptrThenNonCoherentUsageIsUsed) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.OverrideGmmCacheableField.set(0);
+    this->allocationData.type = AllocationType::buffer;
+    this->allocationData.gpuAddress = 0x2000;
+
+    auto allocation = this->memoryManager->allocateGraphicsMemory(this->allocationData);
+    ASSERT_NE(nullptr, allocation);
+    EXPECT_FALSE(allocation->getDefaultGmm()->resourceCreateDesc.flags.cpuCacheable);
+    EXPECT_EQ(GmmResourceUsageType::oclBuffer, allocation->getDefaultGmm()->getResourceUsageType());
+
+    this->memoryManager->freeGraphicsMemory(allocation);
+}
+
+TEST_F(DrmMemoryManagerCoherentGmmUsageTests, givenAppTransientCoherentPatRequiredWhenAllocatingMisalignedNonSvmHostPtrThenGmmKeepsMisalignedUserptrUsage) {
+    this->executionEnvironment.rootDeviceEnvironments[this->rootDeviceIndex]->getMutableHardwareInfo()->caps.appTransientCoherentPatRequired = true;
+    this->allocationData.size = 13;
+    this->allocationData.hostPtr = reinterpret_cast<const void *>(0x5001);
+    this->allocationData.flags.flushL3 = true;
+
+    auto allocation = this->memoryManager->allocateGraphicsMemoryForNonSvmHostPtr(this->allocationData);
+    ASSERT_NE(nullptr, allocation);
+    EXPECT_EQ(GmmResourceUsageType::oclSystemMemoryBufferCachelineMisaligned, allocation->getDefaultGmm()->getResourceUsageType());
+
+    this->memoryManager->freeGraphicsMemory(allocation);
 }
 
 TEST_F(DrmMemoryManagerBasic, givenUnalignedHostPtrWithFlushL3RequiredAndDebugFlagWhenAllocateGraphicsMemoryThenSetCorrectPatIndex) {
@@ -5063,7 +5150,7 @@ TEST_F(DrmAllocationTests, givenPatIndexInputsWhenCreatingBufferGmmThenResourceF
         auto gmm = drm.createBufferGmm(AllocationType::buffer, CachePolicy::writeBack, isSystemMemory, MemoryConstants::pageSize);
 
         const auto *resourceDesc = &gmm->resourceCreateDesc;
-        EXPECT_EQ(expectedUsage, gmm->getResourceUsageType());
+        EXPECT_EQ(drm.getCoherentSystemMemoryUsageType(expectedUsage, isSystemMemory, resourceDesc->flags.cpuCacheable), gmm->getResourceUsageType());
         EXPECT_EQ(isSystemMemory, static_cast<bool>(resourceDesc->flags.nonLocalOnly));
         EXPECT_FALSE(static_cast<bool>(resourceDesc->flags.notLockable));
         EXPECT_FALSE(gmm->getPreferNoCpuAccess());

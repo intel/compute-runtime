@@ -27,8 +27,11 @@
 
 namespace NEO {
 class MockDevice;
+struct MockProductHelper;
 class TestedDrmMemoryManager;
 struct UltHwConfig;
+
+MockProductHelper *setUpL3FlushAfterPostSyncSupport(RootDeviceEnvironment &rootDeviceEnvironment);
 
 class DrmMemoryManagerBasic : public ::testing::Test {
   public:

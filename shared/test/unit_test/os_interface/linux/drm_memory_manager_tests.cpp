@@ -477,6 +477,47 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, GivenAllocatePhysicalHostMemoryThenSucc
     }
 }
 
+HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenL3FlushAfterPostSyncSupportedWhenCreatingHostAccessiblePhysicalMemoryFromSharedHandleThenCacheableGmmIsCreatedWithCoherentUsage) {
+    debugManager.flags.EnableCpuCacheForResources.set(1);
+    debugManager.flags.EnableLocalMemory.set(0);
+    mock->ioctlExpected.total = -1;
+    setUpL3FlushAfterPostSyncSupport(*executionEnvironment->rootDeviceEnvironments[0]);
+    VariableBackup<off_t> lseekBackup(&SysCalls::lseekReturn, static_cast<off_t>(MemoryConstants::pageSize));
+    this->mock->outputHandle = 2u;
+
+    AllocationProperties properties(rootDeviceIndex, false, MemoryConstants::pageSize, AllocationType::buffer, false, mockDeviceBitfield);
+    properties.flags.isHostInaccessibleAllocation = false;
+    TestedDrmMemoryManager::OsHandleData osHandleData{1u};
+
+    auto allocation = memoryManager->createPhysicalGraphicsMemoryFromSharedHandle(osHandleData, properties);
+    ASSERT_NE(nullptr, allocation);
+    EXPECT_EQ(GmmResourceUsageType::fineGrainedCoherent, allocation->getDefaultGmm()->getResourceUsageType());
+    EXPECT_TRUE(allocation->getDefaultGmm()->resourceCreateDesc.flags.cpuCacheable);
+    memoryManager->freeGraphicsMemory(allocation);
+}
+
+HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenL3FlushAfterPostSyncSupportedWhenAllocatingPhysicalHostMemoryThenCacheableGmmIsCreatedWithCoherentUsage) {
+    debugManager.flags.EnableCpuCacheForResources.set(1);
+    debugManager.flags.EnableLocalMemory.set(0);
+    mock->ioctlExpected.total = -1;
+    setUpL3FlushAfterPostSyncSupport(*executionEnvironment->rootDeviceEnvironments[0]);
+
+    std::vector<MemoryRegion> regionInfo(1);
+    regionInfo[0].region = {drm_i915_gem_memory_class::I915_MEMORY_CLASS_SYSTEM, 0};
+    this->mock->memoryInfo.reset(new MemoryInfo(regionInfo, *mock));
+    this->mock->memoryInfoQueried = true;
+
+    allocationData.size = MemoryConstants::pageSize;
+    allocationData.type = AllocationType::buffer;
+    allocationData.flags.shareable = true;
+    MemoryManager::AllocationStatus status = MemoryManager::AllocationStatus::Error;
+    auto allocation = memoryManager->allocatePhysicalHostMemory(allocationData, status);
+    ASSERT_NE(nullptr, allocation);
+    EXPECT_EQ(GmmResourceUsageType::fineGrainedCoherent, allocation->getDefaultGmm()->getResourceUsageType());
+    EXPECT_TRUE(allocation->getDefaultGmm()->resourceCreateDesc.flags.cpuCacheable);
+    memoryManager->freeGraphicsMemory(allocation);
+}
+
 HWTEST_TEMPLATED_F(DrmMemoryManagerTest, whenCallingCheckUnexpectedGpuPagedfaultThenAllEnginesWereChecked) {
     mock->ioctlExpected.total = -1; // don't care
     memoryManager->checkUnexpectedGpuPageFault();

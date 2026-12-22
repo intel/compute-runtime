@@ -23,6 +23,7 @@
 #include "shared/test/common/mocks/mock_gfx_partition.h"
 #include "shared/test/common/mocks/mock_gmm.h"
 #include "shared/test/common/mocks/mock_memory_manager.h"
+#include "shared/test/common/mocks/mock_product_helper.h"
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
 #include "shared/test/common/test_macros/hw_test.h"
 #include "shared/test/unit_test/os_interface/linux/drm_memory_manager_local_memory_fixture.h"
@@ -65,6 +66,76 @@ TEST_F(DrmMemoryManagerLocalMemoryTest, givenMemoryInfoAndMultipleMemoryBanksWhe
     EXPECT_NE(nullptr, allocation->getDefaultGmm());
 
     memoryManager->freeGraphicsMemory(allocation);
+}
+
+class DrmMemoryManagerLocalMemoryCoherentUsageTest : public DrmMemoryManagerLocalMemoryTest {
+  public:
+    void SetUp() override {
+        DrmMemoryManagerLocalMemoryTest::SetUp();
+        this->mockProductHelper = setUpL3FlushAfterPostSyncSupport(*this->executionEnvironment->rootDeviceEnvironments[this->rootDeviceIndex]);
+    }
+
+    MockProductHelper *mockProductHelper = nullptr;
+};
+
+TEST_F(DrmMemoryManagerLocalMemoryCoherentUsageTest, givenL3FlushAfterPostSyncSupportedWhenAllocatingWithAlignmentInSystemMemoryThenGmmIsCreatedWithCoherentUsage) {
+    debugManager.flags.EnableBOMmapCreate.set(-1);
+    debugManager.flags.EnableCpuCacheForResources.set(1);
+    setUpSingleDeviceMemoryRegion(*mock);
+
+    AllocationData allocationData;
+    allocationData.size = MemoryConstants::pageSize64k;
+    allocationData.type = AllocationType::buffer;
+
+    auto allocation = this->memoryManager->allocateGraphicsMemoryWithAlignment(allocationData);
+    ASSERT_NE(nullptr, allocation);
+    EXPECT_EQ(GmmResourceUsageType::fineGrainedCoherent, allocation->getDefaultGmm()->getResourceUsageType());
+    EXPECT_TRUE(allocation->getDefaultGmm()->resourceCreateDesc.flags.cpuCacheable);
+
+    this->memoryManager->freeGraphicsMemory(allocation);
+}
+
+TEST_F(DrmMemoryManagerLocalMemoryCoherentUsageTest, givenAppTransientCoherentPatAndForcedCacheableGmmWhenAllocatingWithAlignmentInSystemMemoryThenPreferNoCpuAccessFollowsOriginalUsage) {
+    debugManager.flags.EnableBOMmapCreate.set(-1);
+    debugManager.flags.EnableCpuCacheForResources.set(0);
+    setUpSingleDeviceMemoryRegion(*mock);
+    this->mockProductHelper->overrideAllocationCpuCacheableResult = true;
+    auto hardwareInfo = this->executionEnvironment->rootDeviceEnvironments[this->rootDeviceIndex]->getMutableHardwareInfo();
+    hardwareInfo->caps.appTransientCoherentPatRequired = true;
+    hardwareInfo->caps.newCoherencyModelSupported = true;
+    hardwareInfo->capabilityTable.isIntegratedDevice = true;
+
+    AllocationData allocationData;
+    allocationData.size = MemoryConstants::pageSize64k;
+    allocationData.type = AllocationType::buffer;
+
+    auto allocation = this->memoryManager->allocateGraphicsMemoryWithAlignment(allocationData);
+    ASSERT_NE(nullptr, allocation);
+    EXPECT_EQ(GmmResourceUsageType::oclSystemMemoryBuffer, allocation->getDefaultGmm()->getResourceUsageType());
+    EXPECT_TRUE(allocation->getDefaultGmm()->resourceCreateDesc.flags.cpuCacheable);
+    EXPECT_TRUE(allocation->getDefaultGmm()->getPreferNoCpuAccess());
+
+    this->memoryManager->freeGraphicsMemory(allocation);
+}
+
+TEST_F(DrmMemoryManagerLocalMemoryCoherentUsageTest, givenL3FlushAfterPostSyncSupportedAndCacheableGmmWhenAllocatingInDevicePoolThenGmmKeepsUsage) {
+    debugManager.flags.EnableCpuCacheForResources.set(1);
+
+    MemoryManager::AllocationStatus status = MemoryManager::AllocationStatus::Success;
+    AllocationData allocData;
+    allocData.allFlags = 0;
+    allocData.size = MemoryConstants::pageSize;
+    allocData.flags.allocateMemory = true;
+    allocData.type = AllocationType::buffer;
+    allocData.rootDeviceIndex = this->rootDeviceIndex;
+    allocData.storageInfo.systemMemoryPlacement = true;
+
+    auto allocation = this->memoryManager->allocateGraphicsMemoryInDevicePool(allocData, status);
+    ASSERT_NE(nullptr, allocation);
+    EXPECT_TRUE(allocation->getDefaultGmm()->resourceCreateDesc.flags.cpuCacheable);
+    EXPECT_EQ(GmmResourceUsageType::oclBuffer, allocation->getDefaultGmm()->getResourceUsageType());
+
+    this->memoryManager->freeGraphicsMemory(allocation);
 }
 
 TEST_F(DrmMemoryManagerLocalMemoryTest, givenMemoryInfoWhenAllocatingLinearImageThenImageGmmReplacesAndFreesBufferGmm) {

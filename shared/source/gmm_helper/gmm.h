@@ -87,6 +87,7 @@ class Gmm {
     GmmResourceUsageType getResourceUsageType() const;
 
     static bool isCpuCacheable(const GmmHelper &gmmHelper, GmmResourceUsageType gmmResourceUsage, const StorageInfo &storageInfo, const GmmRequirements &gmmRequirements);
+    static bool overrideCpuCacheable(bool cpuCacheable);
 
   protected:
     void applyAuxFlagsForImage(ImageInfo &imgInfo, bool preferCompressed);

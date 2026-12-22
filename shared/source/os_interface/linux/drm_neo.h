@@ -58,6 +58,8 @@ class GraphicsAllocation;
 struct CacheInfo;
 struct EngineInfo;
 class HwDeviceIdDrm;
+struct GmmRequirements;
+struct StorageInfo;
 struct HardwareInfo;
 struct RootDeviceEnvironment;
 struct SystemInfo;
@@ -293,6 +295,7 @@ class Drm : public DriverModel {
     uint64_t getDecompressPatIndex(Gmm &gmm) const;
     std::unique_ptr<Gmm> createBufferGmm(AllocationType allocationType, CachePolicy cachePolicy, bool isSystemMemory, size_t size) const;
     std::unique_ptr<Gmm> createBufferGmm(GmmResourceUsageType usageType, bool cpuCacheable, bool isSystemMemory, size_t size) const;
+    std::unique_ptr<Gmm> createGmmWithCoherentSystemMemoryUsage(AllocationType allocationType, bool uncacheable, size_t size, const StorageInfo &storageInfo, GmmRequirements gmmRequirements, bool isSystemMemory) const;
     std::unique_ptr<Gmm> createBufferGmmIfPatIndexProgrammingSupported(AllocationType allocationType, CachePolicy cachePolicy, bool isSystemMemory, size_t size) const;
     bool isVmBindPatIndexProgrammingSupported() const { return vmBindPatIndexProgrammingSupported; }
     uint32_t getDeviceMemoryMaxClockRateInMhz(uint32_t tileId) override;

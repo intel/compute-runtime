@@ -454,9 +454,9 @@ std::unique_ptr<Gmm> DrmMemoryManager::createUserptrGmm(AllocationType allocatio
     auto &drm = this->getDrm(rootDeviceIndex);
     const bool forceCoherent = drm.getIoctlHelper()->isUserptrCoherencyRequired();
     const auto usageType = CacheSettingsHelper::getGmmUsageType(allocationType, false, drm.getRootDeviceEnvironment().getProductHelper(), *drm.getHardwareInfo());
-    const bool cpuCacheable = forceCoherent || !CacheSettingsHelper::isUncachedType(usageType);
+    const bool cpuCacheable = Gmm::overrideCpuCacheable(forceCoherent || !CacheSettingsHelper::isUncachedType(usageType));
     constexpr bool isSystemMemory = true;
-    return drm.createBufferGmm(usageType, cpuCacheable, isSystemMemory, size);
+    return drm.createBufferGmm(drm.getCoherentSystemMemoryUsageType(usageType, isSystemMemory, cpuCacheable), cpuCacheable, isSystemMemory, size);
 }
 
 uint64_t DrmMemoryManager::queryTemporaryUserptrPatIndex(AllocationType allocationType, size_t size, uint32_t rootDeviceIndex) {
@@ -1500,20 +1500,16 @@ GraphicsAllocation *DrmMemoryManager::createPhysicalGraphicsMemoryFromSharedHand
         return nullptr;
     }
 
-    auto &productHelper = executionEnvironment.rootDeviceEnvironments[properties.rootDeviceIndex]->getHelper<ProductHelper>();
-    auto gmmHelper = executionEnvironment.rootDeviceEnvironments[properties.rootDeviceIndex]->getGmmHelper();
-    GmmRequirements gmmRequirements{};
-
     const bool isDeviceAllocation = properties.flags.isHostInaccessibleAllocation;
     const auto memoryPool = isDeviceAllocation ? MemoryPool::systemCpuInaccessible : MemoryPool::system4KBPages;
+    const bool isSystemMemory = MemoryPoolHelper::isSystemMemoryPool(memoryPool);
 
     size_t size = SysCalls::lseek(osHandleData.handle, 0, SEEK_END);
     UNRECOVERABLE_IF(size == std::numeric_limits<size_t>::max());
 
-    auto gmm = std::make_unique<Gmm>(gmmHelper, nullptr,
-                                     size, 0u, CacheSettingsHelper::getGmmUsageType(properties.allocationType, properties.flags.uncacheable, productHelper, *gmmHelper->getHardwareInfo()), createStorageInfoFromProperties(properties), gmmRequirements);
+    auto gmm = drm.createGmmWithCoherentSystemMemoryUsage(properties.allocationType, properties.flags.uncacheable, size, createStorageInfoFromProperties(properties), GmmRequirements{}, isSystemMemory);
 
-    auto patIndex = drm.getPatIndex(*gmm, properties.allocationType, CachePolicy::writeBack, MemoryPoolHelper::isSystemMemoryPool(memoryPool));
+    auto patIndex = drm.getPatIndex(*gmm, properties.allocationType, CachePolicy::writeBack, isSystemMemory);
 
     auto boHandleWrapper = tryToGetBoHandleWrapperWithSharedOwnership(static_cast<int>(openFd.handle), properties.rootDeviceIndex);
     std::unique_ptr<BufferObject, BufferObject::Deleter> bo(new BufferObject(properties.rootDeviceIndex, &drm, patIndex, std::move(boHandleWrapper), size, maxOsContextCount));
@@ -3559,10 +3555,11 @@ inline std::unique_ptr<Gmm> DrmMemoryManager::makeGmmIfSingleHandle(const Alloca
     if (1 != allocationData.storageInfo.getNumBanks()) {
         return nullptr;
     }
-    return this->makeGmm(allocationData, sizeAligned);
+    constexpr bool isSystemMemory = false;
+    return this->makeGmm(allocationData, sizeAligned, isSystemMemory);
 }
 
-inline std::unique_ptr<Gmm> DrmMemoryManager::makeGmm(const AllocationData &allocationData, size_t sizeAligned) {
+inline std::unique_ptr<Gmm> DrmMemoryManager::makeGmm(const AllocationData &allocationData, size_t sizeAligned, bool isSystemMemory) {
     auto gmmHelper = this->getGmmHelper(allocationData.rootDeviceIndex);
     auto &productHelper = gmmHelper->getRootDeviceEnvironment().getHelper<ProductHelper>();
     GmmRequirements gmmRequirements{};
@@ -3574,13 +3571,7 @@ inline std::unique_ptr<Gmm> DrmMemoryManager::makeGmm(const AllocationData &allo
         gmmRequirements.overriderCpuCacheable.value = true;
     }
 
-    return std::make_unique<Gmm>(gmmHelper,
-                                 nullptr,
-                                 sizeAligned,
-                                 0u,
-                                 CacheSettingsHelper::getGmmUsageType(allocationData.type, allocationData.flags.uncacheable, productHelper, *gmmHelper->getHardwareInfo()),
-                                 allocationData.storageInfo,
-                                 gmmRequirements);
+    return this->getDrm(allocationData.rootDeviceIndex).createGmmWithCoherentSystemMemoryUsage(allocationData.type, allocationData.flags.uncacheable, sizeAligned, allocationData.storageInfo, gmmRequirements, isSystemMemory);
 }
 
 inline std::unique_ptr<DrmAllocation> DrmMemoryManager::makeDrmAllocation(const AllocationData &allocationData, std::unique_ptr<Gmm> gmm, uint64_t gpuAddress, size_t sizeAligned) {
@@ -3649,11 +3640,12 @@ GraphicsAllocation *DrmMemoryManager::allocatePhysicalLocalDeviceMemory(const Al
 GraphicsAllocation *DrmMemoryManager::allocatePhysicalHostMemory(const AllocationData &allocationData, AllocationStatus &status) {
     const size_t alignedSize = alignUp<size_t>(allocationData.size, MemoryConstants::pageSize);
 
-    auto gmm = this->makeGmm(allocationData, alignedSize);
+    constexpr bool isSystemMemory = true;
+    auto gmm = this->makeGmm(allocationData, alignedSize, isSystemMemory);
     const bool deferBacking = this->getDrm(allocationData.rootDeviceIndex).getIoctlHelper()->isDeferBackingEnabledForAllocation(alignedSize, allocationData.type);
     std::unique_ptr<BufferObject, BufferObject::Deleter> bo(this->createBufferObjectInMemoryRegion(allocationData.rootDeviceIndex, *gmm,
                                                                                                    allocationData.type, 0u, alignedSize,
-                                                                                                   0u, maxOsContextCount, -1, true, true, deferBacking));
+                                                                                                   0u, maxOsContextCount, -1, isSystemMemory, true, deferBacking));
     if (!bo) {
         return nullptr;
     }
@@ -4115,11 +4107,12 @@ DrmAllocation *DrmMemoryManager::createAllocWithAlignment(const AllocationData &
             ioctlHelper->releaseGpuRange(*this, reinterpret_cast<void *>(preferredAddress), totalSizeToAlloc, allocationData.rootDeviceIndex, allocationData.type);
             ioctlHelper->munmapFunction(*this, cpuBasePointer, totalSizeToAlloc);
         };
-        auto gmm = this->makeGmm(allocationData, alignedSize);
+        const bool isSystemMemory = MemoryPoolHelper::isSystemMemoryPool(memoryPool);
+        auto gmm = this->makeGmm(allocationData, alignedSize, isSystemMemory);
         const bool deferBacking = ioctlHelper->isDeferBackingEnabledForAllocation(alignedSize, allocationData.type);
         std::unique_ptr<BufferObject, BufferObject::Deleter> bo(this->createBufferObjectInMemoryRegion(allocationData.rootDeviceIndex, *gmm, allocationData.type,
                                                                                                        reinterpret_cast<uintptr_t>(cpuPointer), alignedSize, 0u, maxOsContextCount, -1,
-                                                                                                       MemoryPoolHelper::isSystemMemoryPool(memoryPool), allocationData.flags.isUSMHostAllocation, deferBacking));
+                                                                                                       isSystemMemory, allocationData.flags.isUSMHostAllocation, deferBacking));
 
         if (!bo) {
             releaseReservation();

@@ -449,9 +449,12 @@ bool Gmm::isCpuCacheable(const GmmHelper &gmmHelper, GmmResourceUsageType gmmRes
     const bool preferNoCpuAccess = CacheSettingsHelper::preferNoCpuAccess(gmmResourceUsage, gmmHelper.getRootDeviceEnvironment());
     bool cpuCacheable = !preferNoCpuAccess && !isLocalMemoryPlacement(gmmHelper, storageInfo) && !CacheSettingsHelper::isUncachedType(gmmResourceUsage);
     gmmRequirements.overriderCpuCacheable.doOverride(cpuCacheable);
+    return overrideCpuCacheable(cpuCacheable);
+}
 
+bool Gmm::overrideCpuCacheable(bool cpuCacheable) {
     if (debugManager.flags.OverrideGmmCacheableField.get() != -1) {
-        cpuCacheable = !!debugManager.flags.OverrideGmmCacheableField.get();
+        return !!debugManager.flags.OverrideGmmCacheableField.get();
     }
     return cpuCacheable;
 }

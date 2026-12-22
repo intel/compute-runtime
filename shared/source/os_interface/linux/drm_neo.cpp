@@ -1825,11 +1825,23 @@ uint64_t Drm::getDecompressPatIndex(Gmm &gmm) const {
 
 std::unique_ptr<Gmm> Drm::createBufferGmm(AllocationType allocationType, CachePolicy cachePolicy, bool isSystemMemory, size_t size) const {
     const bool forceUncached = (cachePolicy == CachePolicy::uncached);
-    return rootDeviceEnvironment.getGmmHelper()->createBufferGmm(allocationType, forceUncached, isSystemMemory, size);
+    const auto usageType = CacheSettingsHelper::getGmmUsageType(allocationType, forceUncached, this->rootDeviceEnvironment.getProductHelper(), *this->rootDeviceEnvironment.getHardwareInfo());
+    const bool cpuCacheable = Gmm::overrideCpuCacheable(!CacheSettingsHelper::isUncachedType(usageType));
+    return this->createBufferGmm(this->getCoherentSystemMemoryUsageType(usageType, isSystemMemory, cpuCacheable), cpuCacheable, isSystemMemory, size);
 }
 
 std::unique_ptr<Gmm> Drm::createBufferGmm(GmmResourceUsageType usageType, bool cpuCacheable, bool isSystemMemory, size_t size) const {
     return rootDeviceEnvironment.getGmmHelper()->createBufferGmm(usageType, cpuCacheable, isSystemMemory, size);
+}
+
+std::unique_ptr<Gmm> Drm::createGmmWithCoherentSystemMemoryUsage(AllocationType allocationType, bool uncacheable, size_t size, const StorageInfo &storageInfo, GmmRequirements gmmRequirements, bool isSystemMemory) const {
+    auto gmmHelper = this->rootDeviceEnvironment.getGmmHelper();
+    const auto usageType = CacheSettingsHelper::getGmmUsageType(allocationType, uncacheable, this->rootDeviceEnvironment.getProductHelper(), *this->rootDeviceEnvironment.getHardwareInfo());
+    const bool cpuCacheable = Gmm::isCpuCacheable(*gmmHelper, usageType, storageInfo, gmmRequirements);
+    gmmRequirements.overriderCpuCacheable = {true, cpuCacheable};
+    gmmRequirements.overriderPreferNoCpuAccess = {true, CacheSettingsHelper::preferNoCpuAccess(usageType, this->rootDeviceEnvironment)};
+    const auto gmmUsageType = this->getCoherentSystemMemoryUsageType(usageType, isSystemMemory, cpuCacheable);
+    return std::make_unique<Gmm>(gmmHelper, nullptr, size, 0u, gmmUsageType, storageInfo, gmmRequirements);
 }
 
 std::unique_ptr<Gmm> Drm::createBufferGmmIfPatIndexProgrammingSupported(AllocationType allocationType, CachePolicy cachePolicy, bool isSystemMemory, size_t size) const {
