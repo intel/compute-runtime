@@ -662,7 +662,7 @@ HWTEST_F(InOrderCmdListTests, givenInOrderImmediateCommandListWhenHostSynchroniz
 HWTEST_F(InOrderCmdListTests, givenTpauseWaitpkgWhenHostSynchronizeWithInfiniteTimeoutWaitsLongerThanHostSyncThresholdThenTpauseWithHostSyncCounterValueIsUsed) {
     VariableBackup<NEO::WaitUtils::WaitpkgUse> waitpkgUseBackup(&NEO::WaitUtils::waitpkgUse, NEO::WaitUtils::WaitpkgUse::tpause);
     VariableBackup<int64_t> waitpkgThresholdBackup(&NEO::WaitUtils::waitPkgThresholdInMicroSeconds, std::numeric_limits<int64_t>::max());
-    VariableBackup<int64_t> hostSyncThresholdBackup(&NEO::WaitUtils::waitPkgThresholdForHostSyncInMicroSeconds, 0);
+    VariableBackup<int64_t> hostSyncThresholdBackup(&NEO::WaitUtils::waitPkgThresholdForHostSyncInMicroSeconds, -1);
     VariableBackup<uint64_t> waitpkgCounterValueBackup(&NEO::WaitUtils::waitpkgCounterValue, 100u);
     VariableBackup<uint64_t> hostSyncCounterValueBackup(&NEO::WaitUtils::counterValueForHostSync, 200u);
     VariableBackup<uint64_t> rdtscRetValueBackup(&CpuIntrinsicsTests::rdtscRetValue, 1000u);
