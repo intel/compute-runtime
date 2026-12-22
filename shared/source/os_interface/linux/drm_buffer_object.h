@@ -214,7 +214,10 @@ class BufferObject {
         return handle.getBoHandle();
     }
 
-    void setCacheRegion(CacheRegion regionIndex) { cacheRegion = regionIndex; }
+    void setCacheRegion(CacheRegion regionIndex, uint64_t newClosPatIndex) {
+        this->cacheRegion = regionIndex;
+        this->closPatIndex = newClosPatIndex;
+    }
     CacheRegion peekCacheRegion() const { return cacheRegion; }
 
     void setCachePolicy(CachePolicy memType) { cachePolicy = memType; }
@@ -245,7 +248,7 @@ class BufferObject {
     void requireExplicitLockedMemory(bool locked) { requiresLocked = locked; }
     bool isExplicitLockedMemoryRequired() { return requiresLocked; }
 
-    uint64_t peekPatIndex() const { return patIndex; }
+    uint64_t peekPatIndex() const { return (this->cacheRegion == CacheRegion::defaultRegion) ? this->patIndex : this->closPatIndex; }
     void setPatIndex(uint64_t newPatIndex) { this->patIndex = newPatIndex; }
     BOType peekBOType() const { return boType; }
     void setBOType(BOType newBoType) { this->boType = newBoType; }
@@ -336,6 +339,7 @@ class BufferObject {
     uint64_t size = 0;
     uint64_t unmapSize = 0;
     uint64_t patIndex = CommonConstants::unsupportedPatIndex;
+    uint64_t closPatIndex = CommonConstants::unsupportedPatIndex;
     uint64_t resourceDecompressPatIndex = CommonConstants::unsupportedPatIndex;
     uint64_t userptr = 0u;
     uint64_t mmapOffset = 0u;

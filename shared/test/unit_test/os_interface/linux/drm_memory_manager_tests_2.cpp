@@ -5033,33 +5033,43 @@ TEST_F(DrmAllocationTests, givenDrmAllocationWhenCacheRegionIsSetSuccessfullyThe
     }
 }
 
-TEST_F(DrmAllocationTests, givenPatIndexProgrammingSupportedWhenCacheAdviceIsSetThenClosPatIndexIsSetWithoutPatIndexQuery) {
-    const uint32_t rootDeviceIndex = 0u;
-    if (executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]->getHardwareInfo()->caps.numCacheRegions == 0) {
-        GTEST_SKIP();
+struct DrmAllocationClosTests : public DrmAllocationTests {
+    void SetUp() override {
+        DrmAllocationTests::SetUp();
+        if (executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]->getHardwareInfo()->caps.numCacheRegions == 0) {
+            GTEST_SKIP();
+        }
+        drm = std::make_unique<DrmMock>(*executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]);
+        drm->vmBindPatIndexProgrammingSupported = true;
+
+        CacheReservationParameters l2CacheParameters{};
+        CacheReservationParameters l3CacheParameters{};
+        l3CacheParameters.maxSize = 32 * MemoryConstants::kiloByte;
+        l3CacheParameters.maxNumRegions = 2;
+        l3CacheParameters.maxNumWays = 32;
+        drm->cacheInfo = std::make_unique<MockCacheInfo>(*drm->getIoctlHelper(), l2CacheParameters, l3CacheParameters);
+
+        closPatIndex = executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]->getHelper<ProductHelper>().getPatIndex(CacheRegion::region1, CachePolicy::writeBack);
     }
-    DrmMock drm(*executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]);
-    drm.vmBindPatIndexProgrammingSupported = true;
 
-    CacheReservationParameters l2CacheParameters{};
-    CacheReservationParameters l3CacheParameters{};
-    l3CacheParameters.maxSize = 32 * MemoryConstants::kiloByte;
-    l3CacheParameters.maxNumRegions = 2;
-    l3CacheParameters.maxNumWays = 32;
-    drm.cacheInfo = std::make_unique<MockCacheInfo>(*drm.getIoctlHelper(), l2CacheParameters, l3CacheParameters);
+    static constexpr uint32_t rootDeviceIndex = 0u;
+    static constexpr size_t cacheRegionSize = 1024u;
+    std::unique_ptr<DrmMock> drm;
+    uint64_t closPatIndex = CommonConstants::unsupportedPatIndex;
+};
 
-    MockBufferObject bo(rootDeviceIndex, &drm, 3, 0, 0, 1);
+TEST_F(DrmAllocationClosTests, givenPatIndexProgrammingSupportedWhenCacheAdviceIsSetThenClosPatIndexIsSetWithoutPatIndexQuery) {
+    MockBufferObject bo(rootDeviceIndex, drm.get(), 3, 0, 0, 1);
     MockDrmAllocation allocation(rootDeviceIndex, AllocationType::buffer, MemoryPool::localMemory);
     allocation.bufferObjects[0] = &bo;
     auto mockClientContext = static_cast<MockGmmClientContextBase *>(executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]->getGmmClientContext());
     const auto queriesBefore = mockClientContext->getPatIndexQueryCalled;
-    const auto closPatIndex = executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]->getHelper<ProductHelper>().getPatIndex(CacheRegion::region1, CachePolicy::writeBack);
 
-    EXPECT_TRUE(allocation.setCacheAdvice(&drm, 1024, CacheRegion::region1, false));
+    EXPECT_TRUE(allocation.setCacheAdvice(drm.get(), cacheRegionSize, CacheRegion::region1, false));
     EXPECT_EQ(closPatIndex, bo.peekPatIndex());
     EXPECT_EQ(queriesBefore, mockClientContext->getPatIndexQueryCalled);
 
-    EXPECT_TRUE(allocation.setCacheAdvice(&drm, 0, CacheRegion::defaultRegion, false));
+    EXPECT_TRUE(allocation.setCacheAdvice(drm.get(), 0, CacheRegion::defaultRegion, false));
     EXPECT_EQ(CacheRegion::defaultRegion, bo.peekCacheRegion());
 }
 
@@ -5080,6 +5090,37 @@ TEST_F(DrmAllocationTests, givenBufferObjectsInDefaultCacheRegionWhenCacheAdvice
     allocation.bufferObjects[0] = &bo;
 
     EXPECT_TRUE(allocation.setCacheAdvice(&drm, 0, CacheRegion::defaultRegion, true));
+    EXPECT_EQ(creationPatIndex, bo.peekPatIndex());
+    EXPECT_EQ(CacheRegion::defaultRegion, bo.peekCacheRegion());
+}
+
+TEST_F(DrmAllocationClosTests, givenMultiBankAllocationAdvisedToReservedRegionWhenCacheAdviceForDefaultRegionIsSetThenEachBufferObjectGetsItsCreationPatIndexBack) {
+    MockBufferObject firstBankBo(rootDeviceIndex, drm.get(), closPatIndex + 1, 0, 0, 1);
+    MockBufferObject secondBankBo(rootDeviceIndex, drm.get(), closPatIndex + 2, 0, 0, 1);
+    BufferObjects bos{&firstBankBo, &secondBankBo};
+    MockDrmAllocation allocation(AllocationType::buffer, MemoryPool::localMemory, bos);
+
+    EXPECT_TRUE(allocation.setCacheAdvice(drm.get(), cacheRegionSize, CacheRegion::region1, false));
+    EXPECT_EQ(closPatIndex, firstBankBo.peekPatIndex());
+    EXPECT_EQ(closPatIndex, secondBankBo.peekPatIndex());
+
+    EXPECT_TRUE(allocation.setCacheAdvice(drm.get(), 0, CacheRegion::defaultRegion, false));
+    EXPECT_EQ(closPatIndex + 1, firstBankBo.peekPatIndex());
+    EXPECT_EQ(closPatIndex + 2, secondBankBo.peekPatIndex());
+    EXPECT_EQ(CacheRegion::defaultRegion, firstBankBo.peekCacheRegion());
+    EXPECT_EQ(CacheRegion::defaultRegion, secondBankBo.peekCacheRegion());
+}
+
+TEST_F(DrmAllocationClosTests, givenAllocationCreatedInReservedRegionWhenCacheAdviceForDefaultRegionIsSetThenPatIndexFromBeforeReservationIsRestored) {
+    const uint64_t creationPatIndex = closPatIndex + 1;
+    MockBufferObject bo(rootDeviceIndex, drm.get(), creationPatIndex, 0, 0, 1);
+    MockDrmAllocation allocation(rootDeviceIndex, AllocationType::buffer, MemoryPool::localMemory);
+    allocation.bufferObjects[0] = &bo;
+    ASSERT_TRUE(allocation.setCacheRegion(drm.get(), CacheRegion::region1));
+    ASSERT_EQ(closPatIndex, bo.peekPatIndex());
+
+    EXPECT_TRUE(allocation.setCacheAdvice(drm.get(), 0, CacheRegion::defaultRegion, false));
+
     EXPECT_EQ(creationPatIndex, bo.peekPatIndex());
     EXPECT_EQ(CacheRegion::defaultRegion, bo.peekCacheRegion());
 }

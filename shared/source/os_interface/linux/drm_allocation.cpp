@@ -250,22 +250,20 @@ bool DrmAllocation::setCacheRegion(Drm *drm, CacheRegion regionIndex) {
         return false;
     }
     for (auto bo : getCacheAdviceBOs()) {
-        bo->setCacheRegion(regionIndex);
-        bo->setPatIndex(patIndex.value());
+        bo->setCacheRegion(regionIndex, patIndex.value());
     }
     return true;
 }
 
 bool DrmAllocation::setCacheAdvice(Drm *drm, size_t regionSize, CacheRegion regionIndex, bool isSystemMemoryPool) {
-    const auto advisedBos = getCacheAdviceBOs();
-    const auto isInDefaultRegion = [](auto bo) { return bo->peekCacheRegion() == CacheRegion::defaultRegion; };
-    if (regionIndex == CacheRegion::defaultRegion && std::all_of(advisedBos.begin(), advisedBos.end(), isInDefaultRegion)) {
-        return true;
-    }
-
-    const auto patIndex = getClosPatIndexForRegion(drm, regionSize, regionIndex, isSystemMemoryPool);
-    if (false == patIndex.has_value()) {
-        return false;
+    const bool isDefaultRegion = (regionIndex == CacheRegion::defaultRegion);
+    uint64_t closPatIndex = CommonConstants::unsupportedPatIndex;
+    if (false == isDefaultRegion) {
+        const auto patIndex = getClosPatIndexForRegion(drm, regionSize, regionIndex, isSystemMemoryPool);
+        if (false == patIndex.has_value()) {
+            return false;
+        }
+        closPatIndex = patIndex.value();
     }
 
     struct BoCacheAdvice {
@@ -274,8 +272,9 @@ bool DrmAllocation::setCacheAdvice(Drm *drm, size_t regionSize, CacheRegion regi
         uint64_t patIndex;
     };
     StackVec<BoCacheAdvice, EngineLimits::maxHandleCount> previousAdvice;
-    for (auto bo : advisedBos) {
-        if (bo->peekCacheRegion() != regionIndex || bo->peekPatIndex() != patIndex.value()) {
+    for (auto bo : getCacheAdviceBOs()) {
+        const bool isAdviceApplied = (bo->peekCacheRegion() == regionIndex) && (isDefaultRegion || bo->peekPatIndex() == closPatIndex);
+        if (!isAdviceApplied) {
             previousAdvice.push_back({bo, bo->peekCacheRegion(), bo->peekPatIndex()});
         }
     }
@@ -285,14 +284,12 @@ bool DrmAllocation::setCacheAdvice(Drm *drm, size_t regionSize, CacheRegion regi
 
     const auto applyAdvice = [&] {
         for (const auto &advice : previousAdvice) {
-            advice.bo->setCacheRegion(regionIndex);
-            advice.bo->setPatIndex(patIndex.value());
+            advice.bo->setCacheRegion(regionIndex, closPatIndex);
         }
     };
     const auto restorePreviousAdvice = [&previousAdvice] {
         for (const auto &advice : previousAdvice) {
-            advice.bo->setCacheRegion(advice.region);
-            advice.bo->setPatIndex(advice.patIndex);
+            advice.bo->setCacheRegion(advice.region, advice.patIndex);
         }
     };
     auto memoryOperationsHandler = static_cast<DrmMemoryOperationsHandler *>(drm->getRootDeviceEnvironment().memoryOperationsInterface.get());

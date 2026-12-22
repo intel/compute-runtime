@@ -1687,6 +1687,59 @@ TEST_F(DrmMemoryOperationsHandlerBindClosTest, givenResidentAllocationWhenBindWi
     memoryManager->freeGraphicsMemory(allocation);
 }
 
+TEST_F(DrmMemoryOperationsHandlerBindClosTest, givenResidentAllocationNeverAdvisedWhenCacheAdviceForDefaultRegionIsSetThenAllocationIsNotBoundAgain) {
+    auto allocation = allocateResidentAllocation();
+    const auto creationPatIndex = allocation->getBO()->peekPatIndex();
+    auto ioctlHelper = mock->getMockIoctlHelper();
+    const auto vmBindCalledBefore = ioctlHelper->vmBindCalled;
+    const auto vmUnbindCalledBefore = ioctlHelper->vmUnbindCalled;
+
+    EXPECT_TRUE(allocation->setCacheAdvice(mock, cacheRegionSize, CacheRegion::defaultRegion, false));
+
+    EXPECT_EQ(vmBindCalledBefore, ioctlHelper->vmBindCalled);
+    EXPECT_EQ(vmUnbindCalledBefore, ioctlHelper->vmUnbindCalled);
+    EXPECT_EQ(creationPatIndex, allocation->getBO()->peekPatIndex());
+
+    memoryManager->freeGraphicsMemory(allocation);
+}
+
+TEST_F(DrmMemoryOperationsHandlerBindClosTest, givenResidentAllocationAdvisedToReservedRegionWhenCacheAdviceForDefaultRegionIsSetThenAllocationIsBoundAgainWithCreationPatIndex) {
+    auto allocation = allocateResidentAllocation();
+    const auto creationPatIndex = allocation->getBO()->peekPatIndex();
+    ASSERT_NE(getClosPatIndex(CacheRegion::region1), creationPatIndex);
+    EXPECT_TRUE(allocation->setCacheAdvice(mock, cacheRegionSize, CacheRegion::region1, false));
+    auto ioctlHelper = mock->getMockIoctlHelper();
+    ioctlHelper->receivedVmBindPatIndex.reset();
+
+    EXPECT_TRUE(allocation->setCacheAdvice(mock, cacheRegionSize, CacheRegion::defaultRegion, false));
+
+    EXPECT_EQ(creationPatIndex, ioctlHelper->receivedVmBindPatIndex.value());
+    EXPECT_EQ(CacheRegion::defaultRegion, allocation->getBO()->peekCacheRegion());
+
+    memoryManager->freeGraphicsMemory(allocation);
+}
+
+TEST_F(DrmMemoryOperationsHandlerBindClosTest, givenBindFailureWhenAdvisedAllocationIsMovedToDefaultRegionThenItStaysInReservedRegionAndLaterMoveRestoresCreationPatIndex) {
+    constexpr uint32_t bindAttemptsPerFailedBind = 2u;
+    auto allocation = allocateResidentAllocation();
+    auto bo = allocation->getBO();
+    const auto creationPatIndex = bo->peekPatIndex();
+    const auto closPatIndex = getClosPatIndex(CacheRegion::region1);
+    EXPECT_TRUE(allocation->setCacheAdvice(mock, cacheRegionSize, CacheRegion::region1, false));
+    auto ioctlHelper = mock->getMockIoctlHelper();
+    ioctlHelper->vmBindFailuresToInject = bindAttemptsPerFailedBind;
+
+    EXPECT_FALSE(allocation->setCacheAdvice(mock, cacheRegionSize, CacheRegion::defaultRegion, false));
+    EXPECT_EQ(closPatIndex, bo->peekPatIndex());
+    EXPECT_EQ(CacheRegion::region1, bo->peekCacheRegion());
+
+    EXPECT_TRUE(allocation->setCacheAdvice(mock, cacheRegionSize, CacheRegion::defaultRegion, false));
+    EXPECT_EQ(creationPatIndex, bo->peekPatIndex());
+    EXPECT_EQ(CacheRegion::defaultRegion, bo->peekCacheRegion());
+
+    memoryManager->freeGraphicsMemory(allocation);
+}
+
 TEST_F(DrmMemoryOperationsHandlerBindTest, whenIoctlFailDuringLockingThenOutOfMemoryIsThrown) {
     auto allocation = memoryManager->allocateGraphicsMemoryWithProperties(MockAllocationProperties{device->getRootDeviceIndex(), MemoryConstants::pageSize});
 
@@ -2148,6 +2201,31 @@ TEST_F(DrmMemoryOperationsHandlerBindTest, givenCompressedPatWhenDecompressSucce
     EXPECT_EQ(MemoryOperationsStatus::success, operationHandler->makeResident(device, std::span<GraphicsAllocation *>(&allocation, 1), false, false));
     ASSERT_TRUE(mock->getMockIoctlHelper()->receivedVmBind.has_value());
     EXPECT_EQ(noCompressionPat, mock->getMockIoctlHelper()->receivedVmBind->patIndex);
+
+    memoryManager->freeGraphicsMemory(allocation);
+}
+
+TEST_F(DrmMemoryOperationsHandlerBindClosTest, givenAllocationAdvisedToReservedRegionWhenItIsDecompressedThenClosPatIndexIsKeptAndMoveToDefaultRegionBindsNoCompressionPatIndex) {
+    mock->vmBindPatIndexProgrammingSupported = true;
+    auto allocation = allocateResidentAllocation();
+    markCompressed(*allocation, device->getGmmHelper());
+    auto bo = allocation->getBO();
+    const auto closPatIndex = getClosPatIndex(CacheRegion::region1);
+    const auto noCompressionPatIndex = mock->getDecompressPatIndex(*allocation->getDefaultGmm());
+    const auto compressedPatIndex = noCompressionPatIndex + 1;
+    ASSERT_NE(closPatIndex, noCompressionPatIndex);
+    ASSERT_NE(closPatIndex, compressedPatIndex);
+    bo->setPatIndex(compressedPatIndex);
+    EXPECT_TRUE(allocation->setCacheAdvice(mock, cacheRegionSize, CacheRegion::region1, false));
+
+    EXPECT_EQ(MemoryOperationsStatus::success, operationHandler->decompress(device, *allocation));
+    EXPECT_EQ(closPatIndex, bo->peekPatIndex());
+
+    auto ioctlHelper = mock->getMockIoctlHelper();
+    ioctlHelper->receivedVmBindPatIndex.reset();
+    EXPECT_TRUE(allocation->setCacheAdvice(mock, cacheRegionSize, CacheRegion::defaultRegion, false));
+    EXPECT_EQ(noCompressionPatIndex, ioctlHelper->receivedVmBindPatIndex.value());
+    EXPECT_EQ(noCompressionPatIndex, bo->peekPatIndex());
 
     memoryManager->freeGraphicsMemory(allocation);
 }
