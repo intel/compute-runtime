@@ -534,6 +534,8 @@ class CommandStreamReceiver : NEO::NonCopyableAndNonMovableClass {
     MOCKABLE_VIRTUAL bool isGpuHangDetected() const;
     MOCKABLE_VIRTUAL bool checkGpuHangDetected(TimeType currentTime, TimeType &lastHangCheckTime) const;
     bool hasDriverUnloadWaitTimedOut(HostClock::TimestampNs waitStartTimeNs);
+    int64_t getActiveDriverUnloadWaitTimeoutMs() const;
+    void markDriverUnloadWaitTimedOut(int64_t timeoutMs);
 
     uint64_t getCompletionAddress() const;
 

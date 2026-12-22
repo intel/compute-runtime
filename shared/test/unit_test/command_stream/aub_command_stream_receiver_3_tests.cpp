@@ -9,6 +9,7 @@
 #include "shared/source/command_stream/aub_command_stream_receiver.h"
 #include "shared/source/gmm_helper/gmm_resource_usage_type.h"
 #include "shared/source/helpers/hardware_context_controller.h"
+#include "shared/source/utilities/host_clock.h"
 #include "shared/test/common/fixtures/aub_command_stream_receiver_fixture.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/engine_descriptor_helper.h"
@@ -291,6 +292,62 @@ TEST_F(HardwareContextContainerTests, givenMultipleHwContextWhenSingleMethodIsCa
     EXPECT_TRUE(mockHwContext1->writeMemory2Called);
     EXPECT_EQ(1u, mockHwContext0->memoryBanksPassed);
     EXPECT_EQ(2u, mockHwContext1->memoryBanksPassed);
+}
+
+TEST_F(HardwareContextContainerTests, givenMultipleHwContextsWhenPollForCompletionWithTimeoutSucceedsThenAllContextsArePolledWithTimeout) {
+    MockAubManager aubManager;
+    MockOsContext osContext(1, EngineDescriptorHelper::getDefaultDescriptor(0b11));
+    HardwareContextController hwContextContainer(osContext, 0);
+    hwContextContainer.createHardwareContexts(aubManager);
+    auto mockHwContext0 = static_cast<MockHardwareContext *>(hwContextContainer.hardwareContexts[0].get());
+    auto mockHwContext1 = static_cast<MockHardwareContext *>(hwContextContainer.hardwareContexts[1].get());
+
+    EXPECT_TRUE(hwContextContainer.pollForCompletionWithTimeout(7u));
+
+    EXPECT_EQ(1u, mockHwContext0->pollForCompletionWithTimeoutCalled);
+    EXPECT_EQ(1u, mockHwContext1->pollForCompletionWithTimeoutCalled);
+    EXPECT_EQ(7u, mockHwContext0->pollForCompletionTimeoutMsPassed);
+    EXPECT_GE(7u, mockHwContext1->pollForCompletionTimeoutMsPassed);
+}
+
+TEST_F(HardwareContextContainerTests, givenFirstHwContextPollConsumesWholeTimeoutWhenPollForCompletionWithTimeoutIsCalledThenNextContextIsPolledWithoutRemainingTime) {
+    MockAubManager aubManager;
+    MockOsContext osContext(1, EngineDescriptorHelper::getDefaultDescriptor(0b11));
+    HardwareContextController hwContextContainer(osContext, 0);
+    struct TimeoutConsumingHardwareContext : public MockHardwareContext {
+        using MockHardwareContext::MockHardwareContext;
+        bool pollForCompletionWithTimeout(uint32_t timeoutMs) override {
+            const auto pollStartTime = HostClock::getCurrentTimeInNs();
+            while (HostClock::getElapsedTimeInMs(pollStartTime, HostClock::getCurrentTimeInNs()) <= timeoutMs) {
+            }
+            return MockHardwareContext::pollForCompletionWithTimeout(timeoutMs);
+        }
+    };
+    hwContextContainer.createHardwareContexts(aubManager);
+    hwContextContainer.hardwareContexts[0] = std::make_unique<TimeoutConsumingHardwareContext>(0u);
+    auto mockHwContext0 = static_cast<MockHardwareContext *>(hwContextContainer.hardwareContexts[0].get());
+    auto mockHwContext1 = static_cast<MockHardwareContext *>(hwContextContainer.hardwareContexts[1].get());
+
+    EXPECT_TRUE(hwContextContainer.pollForCompletionWithTimeout(1u));
+
+    EXPECT_EQ(1u, mockHwContext0->pollForCompletionTimeoutMsPassed);
+    EXPECT_EQ(1u, mockHwContext1->pollForCompletionWithTimeoutCalled);
+    EXPECT_EQ(0u, mockHwContext1->pollForCompletionTimeoutMsPassed);
+}
+
+TEST_F(HardwareContextContainerTests, givenMultipleHwContextsWhenPollForCompletionWithTimeoutExpiresOnFirstContextThenFalseIsReturnedAndNextContextIsNotPolled) {
+    MockAubManager aubManager;
+    MockOsContext osContext(1, EngineDescriptorHelper::getDefaultDescriptor(0b11));
+    HardwareContextController hwContextContainer(osContext, 0);
+    hwContextContainer.createHardwareContexts(aubManager);
+    auto mockHwContext0 = static_cast<MockHardwareContext *>(hwContextContainer.hardwareContexts[0].get());
+    auto mockHwContext1 = static_cast<MockHardwareContext *>(hwContextContainer.hardwareContexts[1].get());
+    mockHwContext0->pollForCompletionWithTimeoutResult = false;
+
+    EXPECT_FALSE(hwContextContainer.pollForCompletionWithTimeout(7u));
+
+    EXPECT_EQ(1u, mockHwContext0->pollForCompletionWithTimeoutCalled);
+    EXPECT_EQ(0u, mockHwContext1->pollForCompletionWithTimeoutCalled);
 }
 
 TEST_F(HardwareContextContainerTests, givenActiveAndInactiveHwContextsWhenResubmitInactiveContextsIsCalledThenOnlyInactiveContextIsResubmitted) {

@@ -692,9 +692,22 @@ bool CommandStreamReceiver::checkGpuHangDetected(TimeType currentTime, TimeType 
     return false;
 }
 
+int64_t CommandStreamReceiver::getActiveDriverUnloadWaitTimeoutMs() const {
+    if (!this->executionEnvironment.isCleanupInProgress()) {
+        return -1;
+    }
+    return debugManager.flags.DriverUnloadWaitTimeoutMs.get();
+}
+
+void CommandStreamReceiver::markDriverUnloadWaitTimedOut(int64_t timeoutMs) {
+    if (!this->driverUnloadWaitTimedOut.exchange(true)) {
+        PRINT_STRING(true, stderr, "Waiting for completion during driver unload exceeded %lld ms, further waits on this command stream receiver are skipped\n", static_cast<long long>(timeoutMs));
+    }
+}
+
 bool CommandStreamReceiver::hasDriverUnloadWaitTimedOut(HostClock::TimestampNs waitStartTimeNs) {
-    const auto timeoutMs = debugManager.flags.DriverUnloadWaitTimeoutMs.get();
-    if (timeoutMs < 0 || !this->executionEnvironment.isCleanupInProgress()) {
+    const auto timeoutMs = this->getActiveDriverUnloadWaitTimeoutMs();
+    if (timeoutMs < 0) {
         return false;
     }
     if (this->driverUnloadWaitTimedOut) {
@@ -703,9 +716,7 @@ bool CommandStreamReceiver::hasDriverUnloadWaitTimedOut(HostClock::TimestampNs w
     if (HostClock::getElapsedTimeInMs(waitStartTimeNs, HostClock::getCurrentTimeInNs()) < timeoutMs) {
         return false;
     }
-    if (!this->driverUnloadWaitTimedOut.exchange(true)) {
-        PRINT_STRING(true, stderr, "Waiting for completion during driver unload exceeded %lld ms, further waits on this command stream receiver are skipped\n", static_cast<long long>(timeoutMs));
-    }
+    this->markDriverUnloadWaitTimedOut(timeoutMs);
     return true;
 }
 

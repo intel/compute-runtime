@@ -175,3 +175,19 @@ TEST_F(GlobalPlatformTeardownTest, whenCallingDevicesCleanupMultipleTimesAndTerm
     pPlatform->devicesCleanup(true);
     EXPECT_EQ(1u, pPlatform->getNumDevices());
 }
+
+TEST_F(GlobalPlatformTeardownTest, givenProcessTerminationFlagWhenCallingDevicesCleanupThenCleanupInProgressIsMarkedOnlyOnProcessTermination) {
+    for (bool processTermination : ::testing::Bool()) {
+        globalPlatformSetup();
+        platformsImpl->push_back(std::make_unique<MockPlatform>());
+        auto pPlatform = static_cast<MockPlatform *>((*platformsImpl)[0].get());
+        pPlatform->initializeWithNewDevices();
+        auto executionEnvironment = pPlatform->peekExecutionEnvironment();
+        EXPECT_FALSE(executionEnvironment->isCleanupInProgress());
+
+        pPlatform->devicesCleanup(processTermination);
+
+        EXPECT_EQ(processTermination, executionEnvironment->isCleanupInProgress());
+        globalPlatformTeardown(false);
+    }
+}

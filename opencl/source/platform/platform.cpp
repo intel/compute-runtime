@@ -264,6 +264,9 @@ ClDevice **Platform::getClDevices() {
 }
 
 void Platform::devicesCleanup(bool processTermination) {
+    if (processTermination) {
+        this->executionEnvironment.markCleanupInProgress();
+    }
     for (auto clDevice : this->clDevices) {
         clDevice->getDevice().stopDirectSubmissionAndWaitForCompletion();
         clDevice->getDevice().pollForCompletion();

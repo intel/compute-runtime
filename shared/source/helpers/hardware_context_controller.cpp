@@ -10,9 +10,12 @@
 #include "shared/source/aub/aub_helper.h"
 #include "shared/source/helpers/constants.h"
 #include "shared/source/os_interface/os_context.h"
+#include "shared/source/utilities/host_clock.h"
 
 #include "aubstream/allocation_params.h"
 #include "aubstream/aubstream.h"
+
+#include <algorithm>
 using namespace NEO;
 
 HardwareContextController::HardwareContextController(OsContext &osContext, uint32_t flags) : osContext(osContext), flags(flags) {}
@@ -59,6 +62,19 @@ void HardwareContextController::pollForCompletion() {
     for (auto &hardwareContext : hardwareContexts) {
         hardwareContext->pollForCompletion();
     }
+}
+
+bool HardwareContextController::pollForCompletionWithTimeout(uint32_t timeoutMs) {
+    const auto pollStartTime = HostClock::getCurrentTimeInNs();
+    auto remainingMs = timeoutMs;
+    for (auto &hardwareContext : hardwareContexts) {
+        if (!hardwareContext->pollForCompletionWithTimeout(remainingMs)) {
+            return false;
+        }
+        const auto elapsedMs = HostClock::getElapsedTimeInMs(pollStartTime, HostClock::getCurrentTimeInNs());
+        remainingMs = static_cast<uint32_t>(std::clamp<int64_t>(static_cast<int64_t>(timeoutMs) - elapsedMs, 0, timeoutMs));
+    }
+    return true;
 }
 
 void HardwareContextController::resubmitInactiveContexts() {

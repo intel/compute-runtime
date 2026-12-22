@@ -22,6 +22,7 @@ class HardwareContextController {
 
     void initialize();
     void pollForCompletion();
+    bool pollForCompletionWithTimeout(uint32_t timeoutMs);
     void resubmitInactiveContexts();
     void expectMemory(uint64_t gfxAddress, const void *srcAddress, size_t length, uint32_t compareOperation);
     void submit(uint64_t batchBufferGpuAddress, const void *batchBuffer, size_t batchBufferSize, uint32_t memoryBank, uint64_t entryBits, bool overrideRingHead);

@@ -748,16 +748,76 @@ HWTEST_F(TbxDriverUnloadWaitTimeoutTest, givenTimeoutExceededDuringCleanupWhenPo
     tbxCsr.pollForCompletion(false);
 
     EXPECT_FALSE(mockHardwareContext->pollForCompletionCalled);
+    EXPECT_EQ(0u, mockHardwareContext->pollForCompletionWithTimeoutCalled);
 }
 
-HWTEST_F(TbxDriverUnloadWaitTimeoutTest, givenTimeoutNotExceededWhenPollingForCompletionThenHardwareContextIsPolled) {
+HWTEST_F(TbxDriverUnloadWaitTimeoutTest, givenTimeoutSetDuringCleanupWhenPollingForCompletionThenHardwareContextIsPolledWithTimeout) {
     MockTbxCsrRegisterDownloadedAllocations<FamilyType> tbxCsr{*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield()};
     prepareCsrWithNotReachedTag(tbxCsr);
+    debugManager.flags.DriverUnloadWaitTimeoutMs.set(25);
+    auto mockHardwareContext = static_cast<MockHardwareContext *>(tbxCsr.hardwareContextController->hardwareContexts[0].get());
+
+    capture.captureStderr();
+    tbxCsr.pollForCompletion(false);
+    tbxCsr.pollForCompletion(false);
+    const auto output = capture.getCapturedStderr();
+
+    EXPECT_FALSE(mockHardwareContext->pollForCompletionCalled);
+    EXPECT_EQ(2u, mockHardwareContext->pollForCompletionWithTimeoutCalled);
+    EXPECT_EQ(25u, mockHardwareContext->pollForCompletionTimeoutMsPassed);
+    EXPECT_TRUE(output.empty());
+}
+
+HWTEST_F(TbxDriverUnloadWaitTimeoutTest, givenPollWithTimeoutExpiresDuringCleanupWhenPollingForCompletionThenMessageIsPrintedOnceAndNextPollsAreSkipped) {
+    MockTbxCsrRegisterDownloadedAllocations<FamilyType> tbxCsr{*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield()};
+    prepareCsrWithNotReachedTag(tbxCsr);
+    auto mockHardwareContext = static_cast<MockHardwareContext *>(tbxCsr.hardwareContextController->hardwareContexts[0].get());
+    mockHardwareContext->pollForCompletionWithTimeoutResult = false;
+
+    capture.captureStderr();
+    tbxCsr.pollForCompletion(false);
+    tbxCsr.pollForCompletion(false);
+    const auto output = capture.getCapturedStderr();
+
+    EXPECT_EQ(1u, mockHardwareContext->pollForCompletionWithTimeoutCalled);
+    EXPECT_FALSE(mockHardwareContext->pollForCompletionCalled);
+    EXPECT_NE(std::string::npos, output.find("driver unload"));
+    EXPECT_EQ(output.find("driver unload"), output.rfind("driver unload"));
+}
+
+HWTEST_F(TbxDriverUnloadWaitTimeoutTest, givenTimeoutAboveUint32RangeDuringCleanupWhenPollingForCompletionThenPollTimeoutIsClamped) {
+    MockTbxCsrRegisterDownloadedAllocations<FamilyType> tbxCsr{*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield()};
+    prepareCsrWithNotReachedTag(tbxCsr);
+    debugManager.flags.DriverUnloadWaitTimeoutMs.set(static_cast<int64_t>(std::numeric_limits<uint32_t>::max()) + 1);
+    auto mockHardwareContext = static_cast<MockHardwareContext *>(tbxCsr.hardwareContextController->hardwareContexts[0].get());
+
+    tbxCsr.pollForCompletion(false);
+
+    EXPECT_EQ(std::numeric_limits<uint32_t>::max() - 1, mockHardwareContext->pollForCompletionTimeoutMsPassed);
+}
+
+HWTEST_F(TbxDriverUnloadWaitTimeoutTest, givenTimeoutNotSetDuringCleanupWhenPollingForCompletionThenHardwareContextIsPolledWithoutTimeout) {
+    MockTbxCsrRegisterDownloadedAllocations<FamilyType> tbxCsr{*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield()};
+    prepareCsrWithNotReachedTag(tbxCsr);
+    debugManager.flags.DriverUnloadWaitTimeoutMs.set(-1);
     auto mockHardwareContext = static_cast<MockHardwareContext *>(tbxCsr.hardwareContextController->hardwareContexts[0].get());
 
     tbxCsr.pollForCompletion(false);
 
     EXPECT_TRUE(mockHardwareContext->pollForCompletionCalled);
+    EXPECT_EQ(0u, mockHardwareContext->pollForCompletionWithTimeoutCalled);
+}
+
+HWTEST_F(TbxDriverUnloadWaitTimeoutTest, givenTimeoutSetWithoutCleanupWhenPollingForCompletionThenHardwareContextIsPolledWithoutTimeout) {
+    MockTbxCsrRegisterDownloadedAllocations<FamilyType> tbxCsr{*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield()};
+    tbxCsr.setupContext(osContext);
+    debugManager.flags.DriverUnloadWaitTimeoutMs.set(0);
+    auto mockHardwareContext = static_cast<MockHardwareContext *>(tbxCsr.hardwareContextController->hardwareContexts[0].get());
+
+    tbxCsr.pollForCompletion(false);
+
+    EXPECT_TRUE(mockHardwareContext->pollForCompletionCalled);
+    EXPECT_EQ(0u, mockHardwareContext->pollForCompletionWithTimeoutCalled);
 }
 
 HWTEST_F(TbxDriverUnloadWaitTimeoutTest, givenTimeoutExceededDuringCleanupWhenWaitingForTaskCountWithKmdNotifyFallbackThenNotReadyIsReturned) {

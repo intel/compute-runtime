@@ -349,8 +349,18 @@ void TbxCommandStreamReceiverHw<GfxFamily>::submitBatchBufferTbx(uint64_t batchB
 
 template <typename GfxFamily>
 void TbxCommandStreamReceiverHw<GfxFamily>::pollForCompletion(bool skipTaskCountCheck) {
-    if (hardwareContextController && this->pollForCompletionEnabled && !this->driverUnloadWaitTimedOut) {
+    if (!hardwareContextController || !this->pollForCompletionEnabled || this->driverUnloadWaitTimedOut) {
+        return;
+    }
+    const auto timeoutMs = this->getActiveDriverUnloadWaitTimeoutMs();
+    if (timeoutMs < 0) {
         hardwareContextController->pollForCompletion();
+        return;
+    }
+    constexpr uint32_t maxBoundedPollTimeoutMs = std::numeric_limits<uint32_t>::max() - 1;
+    const auto pollTimeoutMs = static_cast<uint32_t>(std::min<int64_t>(timeoutMs, maxBoundedPollTimeoutMs));
+    if (!hardwareContextController->pollForCompletionWithTimeout(pollTimeoutMs)) {
+        this->markDriverUnloadWaitTimedOut(timeoutMs);
     }
 }
 
