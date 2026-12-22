@@ -103,5 +103,7 @@ extern FileLogger<globalDebugFunctionalityLevel> &fileLoggerInstance();
 #define DBG_LOG_LAZY_EVALUATE_ARGS(LOGGER, PREDICATE, LOG_FUNCTION, ...) \
     LOGGER.logLazyEvaluateArgs(PREDICATE, [&] { LOGGER.LOG_FUNCTION(__VA_ARGS__); })
 
-#define DBG_LOG(PREDICATE, ...) \
-    DBG_LOG_LAZY_EVALUATE_ARGS(NEO::fileLoggerInstance(), NEO::debugManager.flags.PREDICATE.get(), log, NEO::debugManager.flags.PREDICATE.get(), __VA_ARGS__)
+#define DBG_LOG(PREDICATE, ...)                                                                                                                                    \
+    if constexpr (NEO::FileLogger<globalDebugFunctionalityLevel>::enabled()) {                                                                                     \
+        DBG_LOG_LAZY_EVALUATE_ARGS(NEO::fileLoggerInstance(), NEO::debugManager.flags.PREDICATE.get(), log, NEO::debugManager.flags.PREDICATE.get(), __VA_ARGS__); \
+    }
