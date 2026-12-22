@@ -30,6 +30,7 @@ int rmdir(const std::string &path);
 int open(const char *file, int flags);
 int openWithMode(const char *file, int flags, int mode);
 int ftruncate(int fd, off_t length);
+int64_t getCurrentTimeInNs();
 void *dlopen(const char *filename, int flag);
 int dlinfo(void *handle, int request, void *info);
 int ioctl(int fileDescriptor, unsigned long int request, void *arg);

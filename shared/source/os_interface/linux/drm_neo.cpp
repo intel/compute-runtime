@@ -116,6 +116,8 @@ int Drm::ioctl(DrmIoctl request, void *arg) {
     auto requestValue = getIoctlRequestValue(request, ioctlHelper.get());
     int ret;
     int returnedErrno = 0;
+    bool busyStreakStarted = false;
+    int64_t busySinceNs = 0;
     SYSTEM_ENTER();
     do {
         auto measureTime = debugManager.flags.PrintKmdTimes.get();
@@ -167,6 +169,19 @@ int Drm::ioctl(DrmIoctl request, void *arg) {
             } else {
                 PRINT_STRING(true, stdout, "IOCTL %s returns %d, errno %d(%s)\n",
                              ioctlName.c_str(), ret, returnedErrno, strerror(returnedErrno));
+            }
+        }
+
+        if (ret == -1 && (returnedErrno == EBUSY || returnedErrno == -EBUSY)) {
+            auto nowNs = SysCalls::getCurrentTimeInNs();
+            auto timeoutMs = debugManager.flags.IoctlEbusyRetryTimeoutMs.get();
+            if (!busyStreakStarted) {
+                busyStreakStarted = true;
+                busySinceNs = nowNs;
+            } else if (timeoutMs > 0 && nowNs - busySinceNs > static_cast<int64_t>(timeoutMs) * 1'000'000) {
+                PRINT_STRING(true, stderr, "ERROR: ioctl 0x%x returned EBUSY for more than %d ms, giving up\n",
+                             requestValue, timeoutMs);
+                break;
             }
         }
 

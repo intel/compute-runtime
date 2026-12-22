@@ -7,6 +7,7 @@
 
 #include "shared/source/os_interface/linux/sys_calls.h"
 
+#include <chrono>
 #include <cstdlib>
 #include <dirent.h>
 #include <dlfcn.h>
@@ -97,6 +98,10 @@ int open(const char *file, int flags) {
 }
 int ftruncate(int fd, off_t length) {
     return ::ftruncate(fd, length);
+}
+
+int64_t getCurrentTimeInNs() {
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
 int openWithMode(const char *file, int flags, int mode) {

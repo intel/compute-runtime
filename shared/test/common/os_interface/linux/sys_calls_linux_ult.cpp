@@ -13,6 +13,7 @@
 #include "shared/source/os_interface/linux/i915.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <dirent.h>
@@ -112,6 +113,7 @@ int (*sysCallsOpen)(const char *pathname, int flags) = nullptr;
 int (*sysCallsClose)(int fileDescriptor) = nullptr;
 int (*sysCallsOpenWithMode)(const char *pathname, int flags, int mode) = nullptr;
 int (*sysCallsFtruncate)(int fd, off_t length) = nullptr;
+int64_t (*sysCallsGetCurrentTimeInNs)() = nullptr;
 int (*sysCallsAccess)(const char *pathname, int mode) = nullptr;
 int (*sysCallsDlinfo)(void *handle, int request, void *info) = nullptr;
 ssize_t (*sysCallsPread)(int fd, void *buf, size_t count, off_t offset) = nullptr;
@@ -241,6 +243,13 @@ int ftruncate(int fd, off_t length) {
         return sysCallsFtruncate(fd, length);
     }
     return 0;
+}
+
+int64_t getCurrentTimeInNs() {
+    if (sysCallsGetCurrentTimeInNs != nullptr) {
+        return sysCallsGetCurrentTimeInNs();
+    }
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
 int openWithMode(const char *file, int flags, int mode) {

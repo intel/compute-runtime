@@ -1722,6 +1722,133 @@ TEST(DrmTest, GivenMinusEbusyIoctlErrorWhenCallingExecbufferThenCallIoctlAgain) 
     EXPECT_EQ(0, drm.Drm::ioctl(DrmIoctl::gemExecbuffer2, nullptr));
 }
 
+namespace {
+int busyIoctlCalls = 0;
+int busyIoctlFailures = 0;
+int busyIoctlErrno = 0;
+int64_t mockClockNs = 0;
+int64_t mockClockStepNs = 0;
+
+int64_t mockGetCurrentTimeInNs() {
+    mockClockNs += mockClockStepNs;
+    return mockClockNs;
+}
+
+int failingIoctl(int fileDescriptor, unsigned long int request, void *arg) {
+    if (++busyIoctlCalls <= busyIoctlFailures) {
+        errno = busyIoctlErrno;
+        return -1;
+    }
+    return 0;
+}
+
+int alternatingEbusyEintrIoctl(int fileDescriptor, unsigned long int request, void *arg) {
+    if (++busyIoctlCalls > busyIoctlFailures) {
+        return 0;
+    }
+    errno = (busyIoctlCalls % 2) ? EBUSY : EINTR;
+    return -1;
+}
+
+struct DrmEbusyRetryTest : public ::testing::Test {
+    void SetUp() override {
+        busyIoctlCalls = 0;
+        busyIoctlFailures = 0;
+        busyIoctlErrno = EBUSY;
+        mockClockNs = 0;
+        mockClockStepNs = 0;
+    }
+
+    DebugManagerStateRestore restore;
+    MockExecutionEnvironment executionEnvironment{};
+    DrmMock drm{*executionEnvironment.rootDeviceEnvironments[0]};
+    VariableBackup<decltype(SysCalls::sysCallsIoctl)> mockIoctl{&SysCalls::sysCallsIoctl, failingIoctl};
+    VariableBackup<decltype(SysCalls::sysCallsGetCurrentTimeInNs)> mockClock{&SysCalls::sysCallsGetCurrentTimeInNs, mockGetCurrentTimeInNs};
+    VariableBackup<int> mockErrno{&errno};
+};
+} // namespace
+
+TEST_F(DrmEbusyRetryTest, GivenIoctlKeepsReturningEbusyWhenCallingIoctlThenGiveUpAfterTimeoutAndPrintError) {
+    debugManager.flags.IoctlEbusyRetryTimeoutMs.set(1);
+    busyIoctlFailures = 1000;
+    mockClockStepNs = 600'000;
+
+    StreamCapture capture;
+    capture.captureStderr();
+    auto ret = drm.Drm::ioctl(DrmIoctl::gemExecbuffer2, nullptr);
+    auto output = capture.getCapturedStderr();
+
+    EXPECT_EQ(-1, ret);
+    EXPECT_EQ(EBUSY, errno);
+    EXPECT_EQ(3, busyIoctlCalls);
+    EXPECT_NE(std::string::npos, output.find("returned EBUSY for more than 1 ms, giving up"));
+}
+
+TEST_F(DrmEbusyRetryTest, GivenIoctlKeepsReturningMinusEbusyWhenCallingIoctlThenGiveUpAfterTimeout) {
+    debugManager.flags.IoctlEbusyRetryTimeoutMs.set(1);
+    busyIoctlErrno = -EBUSY;
+    busyIoctlFailures = 1000;
+    mockClockStepNs = 600'000;
+
+    StreamCapture capture;
+    capture.captureStderr();
+    EXPECT_EQ(-1, drm.Drm::ioctl(DrmIoctl::gemExecbuffer2, nullptr));
+    capture.getCapturedStderr();
+
+    EXPECT_EQ(3, busyIoctlCalls);
+}
+
+TEST_F(DrmEbusyRetryTest, GivenIoctlReturnsEbusyOnlyBrieflyWhenCallingIoctlThenRetryUntilSuccessAndPrintNothing) {
+    busyIoctlFailures = 3;
+    mockClockStepNs = 1'000'000;
+
+    StreamCapture capture;
+    capture.captureStderr();
+    EXPECT_EQ(0, drm.Drm::ioctl(DrmIoctl::gemExecbuffer2, nullptr));
+    auto output = capture.getCapturedStderr();
+
+    EXPECT_EQ(4, busyIoctlCalls);
+    EXPECT_TRUE(output.empty());
+}
+
+TEST_F(DrmEbusyRetryTest, GivenTimeoutSetToZeroWhenIoctlReturnsEbusyThenRetryWithoutLimit) {
+    debugManager.flags.IoctlEbusyRetryTimeoutMs.set(0);
+    busyIoctlFailures = 1000;
+    mockClockStepNs = 1'000'000'000;
+
+    EXPECT_EQ(0, drm.Drm::ioctl(DrmIoctl::gemExecbuffer2, nullptr));
+    EXPECT_EQ(busyIoctlFailures + 1, busyIoctlCalls);
+}
+
+TEST_F(DrmEbusyRetryTest, GivenIoctlKeepsReturningEagainOrEintrWhenCallingIoctlThenRetryPastEbusyTimeout) {
+    debugManager.flags.IoctlEbusyRetryTimeoutMs.set(1);
+
+    for (auto errnoValue : {EAGAIN, EINTR}) {
+        busyIoctlErrno = errnoValue;
+        busyIoctlCalls = 0;
+        busyIoctlFailures = 1000;
+        mockClockNs = 0;
+        mockClockStepNs = 1'000'000;
+
+        EXPECT_EQ(0, drm.Drm::ioctl(DrmIoctl::gemExecbuffer2, nullptr));
+        EXPECT_EQ(busyIoctlFailures + 1, busyIoctlCalls);
+    }
+}
+
+TEST_F(DrmEbusyRetryTest, GivenIoctlAlternatesEbusyAndEintrWhenCallingIoctlThenEbusyTimeoutIsNotRestarted) {
+    debugManager.flags.IoctlEbusyRetryTimeoutMs.set(1);
+    SysCalls::sysCallsIoctl = alternatingEbusyEintrIoctl;
+    busyIoctlFailures = 1000;
+    mockClockStepNs = 600'000;
+
+    StreamCapture capture;
+    capture.captureStderr();
+    EXPECT_EQ(-1, drm.Drm::ioctl(DrmIoctl::gemExecbuffer2, nullptr));
+    capture.getCapturedStderr();
+
+    EXPECT_EQ(5, busyIoctlCalls);
+}
+
 TEST(DrmTest, GivenIoctlErrorWhenIsGpuHangIsCalledThenHangIsReportedAndWarningIsPrinted) {
     MockExecutionEnvironment executionEnvironment{};
 
