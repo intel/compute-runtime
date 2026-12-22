@@ -1896,8 +1896,7 @@ GraphicsAllocation *MemoryManager::getOrImportPeerAllocation(Device *device,
     std::unique_lock<SpinLock> lock(storage.mutex);
 
     auto iter = storage.allocations.find(basePtr);
-    const bool isCachedImport = iter != storage.allocations.end();
-    if (isCachedImport) {
+    if (iter != storage.allocations.end()) {
         peerAllocDataInternal = &iter->second;
         alloc = peerAllocDataInternal->gpuAllocations.getDefaultGraphicsAllocation();
         UNRECOVERABLE_IF(alloc == nullptr);
@@ -2035,14 +2034,6 @@ GraphicsAllocation *MemoryManager::getOrImportPeerAllocation(Device *device,
         storage.allocations.emplace(basePtr, *peerAllocDataInternal);
         if (peerMapAddress) {
             peerAllocDataInternal = &storage.allocations.at(basePtr);
-        }
-    }
-
-    if (isCachedImport && decompressP2PAllocation && deps.decompressP2P) {
-        const auto sourceAlloc = allocData->gpuAllocations.getDefaultGraphicsAllocation();
-        if (sourceAlloc && (sourceAlloc->getRootDeviceIndex() != device->getRootDeviceIndex()) &&
-            !deps.decompressP2P(sourceAlloc)) {
-            return nullptr;
         }
     }
 

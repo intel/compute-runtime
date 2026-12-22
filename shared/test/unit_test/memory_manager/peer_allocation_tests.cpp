@@ -796,44 +796,6 @@ TEST_F(PeerAllocationFdTrackingTest, givenSingleHandleImportFailsWhenGettingPeer
     EXPECT_EQ(0xCAFEBABEull, memoryManager->closeCalls[0].handle);
 }
 
-TEST_F(PeerAllocationTest, givenCachedPeerAllocationWhenDecompressRequestedThenDecompressCalledOnSource) {
-    SVMAllocsManager::MapBasedAllocationTracker storage;
-
-    MockGraphicsAllocation source(0u, nullptr, 0u);
-    SvmAllocationData sourceData(numRootDevices);
-    sourceData.gpuAllocations.addAllocation(&source);
-
-    MockGraphicsAllocation cachedAlloc(1u, nullptr, 0u);
-    cachedAlloc.gpuAddress = 0xCAFECAFEull;
-    SvmAllocationData cachedData(numRootDevices);
-    cachedData.gpuAllocations.addAllocation(&cachedAlloc);
-
-    void *basePtr = reinterpret_cast<void *>(0x8000);
-    storage.allocations.insert(std::make_pair(basePtr, cachedData));
-
-    uint32_t importFdCalls = 0, importFdsCalls = 0, decompressCalls = 0;
-    GraphicsAllocation *decompressedAlloc = nullptr;
-    auto deps = makeCountingDeps(importFdCalls, importFdsCalls, decompressCalls);
-    deps.decompressP2P = [&](GraphicsAllocation *alloc) {
-        ++decompressCalls;
-        decompressedAlloc = alloc;
-        return true;
-    };
-
-    uintptr_t peerGpuAddress = 0;
-    SvmAllocationData *peerData = nullptr;
-
-    auto result = memoryManager->getOrImportPeerAllocation(device1.get(), svmAllocsManager.get(),
-                                                           storage, &sourceData, basePtr,
-                                                           &peerGpuAddress, &peerData, true, deps);
-
-    EXPECT_EQ(&cachedAlloc, result);
-    EXPECT_EQ(1u, decompressCalls);
-    EXPECT_EQ(&source, decompressedAlloc);
-    EXPECT_EQ(0u, importFdCalls);
-    EXPECT_EQ(0u, importFdsCalls);
-}
-
 struct PeerAllocationReservedHandleTest : public ::testing::Test {
     void SetUp() override {
         executionEnvironment = new MockExecutionEnvironment(defaultHwInfo.get(), false, numRootDevices);
@@ -1335,39 +1297,4 @@ TEST_F(PeerAllocationTest, givenDecompressFailsWhenImportingPeerAllocationThenNu
         EXPECT_EQ(0u, importFdsCalls);
         EXPECT_EQ(0u, storage.allocations.count(basePtr));
     }
-}
-
-TEST_F(PeerAllocationTest, givenCachedPeerAllocationAndDecompressFailsWhenDecompressRequestedThenNullptrIsReturned) {
-    SVMAllocsManager::MapBasedAllocationTracker storage;
-
-    MockGraphicsAllocation source(0u, nullptr, 0u);
-    SvmAllocationData sourceData(numRootDevices);
-    sourceData.gpuAllocations.addAllocation(&source);
-
-    MockGraphicsAllocation cachedAlloc(1u, nullptr, 0u);
-    cachedAlloc.gpuAddress = 0xCAFECAFEull;
-    SvmAllocationData cachedData(numRootDevices);
-    cachedData.gpuAllocations.addAllocation(&cachedAlloc);
-
-    void *basePtr = reinterpret_cast<void *>(0x2B000);
-    storage.allocations.insert(std::make_pair(basePtr, cachedData));
-
-    uint32_t importFdCalls = 0, importFdsCalls = 0, decompressCalls = 0;
-    auto deps = makeCountingDeps(importFdCalls, importFdsCalls, decompressCalls);
-    deps.decompressP2P = [&](GraphicsAllocation *) {
-        ++decompressCalls;
-        return false;
-    };
-
-    uintptr_t peerGpuAddress = 0;
-    SvmAllocationData *peerData = nullptr;
-
-    auto result = memoryManager->getOrImportPeerAllocation(device1.get(), svmAllocsManager.get(),
-                                                           storage, &sourceData, basePtr,
-                                                           &peerGpuAddress, &peerData, true, deps);
-
-    EXPECT_EQ(nullptr, result);
-    EXPECT_EQ(1u, decompressCalls);
-    EXPECT_EQ(0u, importFdCalls);
-    EXPECT_EQ(0u, importFdsCalls);
 }
