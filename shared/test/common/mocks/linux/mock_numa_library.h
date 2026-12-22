@@ -33,6 +33,8 @@ class MockNumaLibrary : public Linux::NumaLibrary {
     using NumaLibrary::mpolPreferred;
     using NumaLibrary::mpolPreferredMany;
     using NumaLibrary::nodeOfCpu;
+    using NumaLibrary::numaBitmaskFreeFunction;
+    using NumaLibrary::numaGetRunNodeMaskFunction;
     using NumaLibrary::numaLoaded;
     using NumaLibrary::procNumaAllNodesPtrStr;
     using NumaLibrary::procNumaNodeToCpusStr;
@@ -52,6 +54,9 @@ class MockNumaLibrary : public Linux::NumaLibrary {
         onlineCpusAtInit = mockPossibleCpus;
         nodeToCpusFailingNode = -1;
         nodeToCpusCalled = 0;
+        runNodeMask = {};
+        getRunNodeMaskFails = false;
+        runNodeMaskFreeCalls = 0;
         for (uint32_t fromNode = 0; fromNode < maxMockNodes; fromNode++) {
             for (uint32_t toNode = 0; toNode < maxMockNodes; toNode++) {
                 distances[fromNode][toNode] = (fromNode == toNode) ? localDistance : remoteDistance;
@@ -85,6 +90,8 @@ class MockNumaLibrary : public Linux::NumaLibrary {
         numaNumPossibleNodesFunction = nullptr;
         numaNumPossibleCpusFunction = nullptr;
         numaNodeToCpusFunction = nullptr;
+        numaGetRunNodeMaskFunction = nullptr;
+        numaBitmaskFreeFunction = nullptr;
         allowedNodes = nullptr;
         nodeOfCpu = std::vector<std::atomic<int>>{};
         maxNode = -1;
@@ -97,6 +104,8 @@ class MockNumaLibrary : public Linux::NumaLibrary {
         mockOsLibrary->procMap[std::string(procNumaAvailableStr)] = reinterpret_cast<void *>(&MockNumaLibrary::mockNumaAvailable);
         mockOsLibrary->procMap[std::string(procNumaMaxNodeStr)] = reinterpret_cast<void *>(&MockNumaLibrary::mockNumaMaxNode);
         mockOsLibrary->procMap[std::string(procNumaNumPossibleNodesStr)] = reinterpret_cast<void *>(&MockNumaLibrary::mockNumaNumPossibleNodes);
+        mockOsLibrary->procMap[std::string(procNumaGetRunNodeMaskStr)] = reinterpret_cast<void *>(&MockNumaLibrary::mockNumaGetRunNodeMask);
+        mockOsLibrary->procMap[std::string(procNumaBitmaskFreeStr)] = reinterpret_cast<void *>(&MockNumaLibrary::mockNumaBitmaskFree);
         mockOsLibrary->procMap[std::string(procNumaNumPossibleCpusStr)] = reinterpret_cast<void *>(&MockNumaLibrary::mockNumaNumPossibleCpus);
         mockOsLibrary->procMap[std::string(procNumaNodeToCpusStr)] = reinterpret_cast<void *>(&MockNumaLibrary::mockNumaNodeToCpus);
         mockOsLibrary->procMap[std::string(procNumaAllNodesPtrStr)] = reinterpret_cast<void *>(&MockNumaLibrary::allNodesPtr);
@@ -119,6 +128,10 @@ class MockNumaLibrary : public Linux::NumaLibrary {
         policyNodeMask = createNodeMask(nodes);
     }
 
+    void setRunNodes(const std::vector<uint32_t> &nodes) {
+        runNodeMask = createNodeMask(nodes);
+    }
+
     void setCurrentNode(uint32_t node) {
         currentCpu = static_cast<int>(node * cpusPerMockNode + cpusPerMockNode - 1);
     }
@@ -135,6 +148,10 @@ class MockNumaLibrary : public Linux::NumaLibrary {
     static inline std::array<unsigned long, 2> policyNodeMask{};
     static inline std::array<std::array<int, maxMockNodes>, maxMockNodes> distances{};
     static inline int currentCpu = 0;
+    static inline std::array<unsigned long, 2> runNodeMask{};
+    static inline bool getRunNodeMaskFails = false;
+    static inline uint32_t runNodeMaskFreeCalls = 0;
+    static inline NumaBitmask runNodeBitmask{};
     static inline std::array<unsigned long, 2> allNodesMask{~0ul, ~0ul};
     static inline NumaBitmask allNodes{sizeof(allNodesMask) * CHAR_BIT, allNodesMask.data()};
     static inline NumaBitmask *allNodesPtr = &allNodes;
@@ -168,6 +185,19 @@ class MockNumaLibrary : public Linux::NumaLibrary {
     static int mockNumaAvailable() { return 0; }
     static int mockNumaMaxNode() { return mockMaxNode; }
     static int mockNumaNumPossibleNodes() { return mockPossibleNodes; }
+    static NumaBitmask *mockNumaGetRunNodeMask() {
+        if (getRunNodeMaskFails) {
+            return nullptr;
+        }
+        runNodeBitmask.size = runNodeMask.size() * bitsPerNodeMaskElement;
+        runNodeBitmask.maskp = runNodeMask.data();
+        return &runNodeBitmask;
+    }
+    static void mockNumaBitmaskFree(NumaBitmask *bitmask) {
+        if (bitmask == &runNodeBitmask) {
+            runNodeMaskFreeCalls++;
+        }
+    }
     static int mockNumaNumPossibleCpus() { return possibleCpusRetVal; }
     static int mockNumaNodeToCpus(int node, NumaBitmask *mask) {
         nodeToCpusCalled++;

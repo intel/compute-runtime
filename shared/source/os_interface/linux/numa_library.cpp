@@ -31,6 +31,8 @@ NumaLibrary::NumaAvailablePtr NumaLibrary::numaAvailableFunction(nullptr);
 NumaLibrary::NumaMaxNodePtr NumaLibrary::numaMaxNodeFunction(nullptr);
 NumaLibrary::NumaDistancePtr NumaLibrary::numaDistanceFunction(nullptr);
 NumaLibrary::NumaNumPossibleNodesPtr NumaLibrary::numaNumPossibleNodesFunction(nullptr);
+NumaLibrary::NumaGetRunNodeMaskPtr NumaLibrary::numaGetRunNodeMaskFunction(nullptr);
+NumaLibrary::NumaBitmaskFreePtr NumaLibrary::numaBitmaskFreeFunction(nullptr);
 NumaLibrary::NumaNumPossibleCpusPtr NumaLibrary::numaNumPossibleCpusFunction(nullptr);
 NumaLibrary::NumaNodeToCpusPtr NumaLibrary::numaNodeToCpusFunction(nullptr);
 const NumaLibrary::NumaBitmask *NumaLibrary::allowedNodes(nullptr);
@@ -47,6 +49,8 @@ bool NumaLibrary::init() {
     getMemPolicyFunction = nullptr;
     numaDistanceFunction = nullptr;
     numaNumPossibleNodesFunction = nullptr;
+    numaGetRunNodeMaskFunction = nullptr;
+    numaBitmaskFreeFunction = nullptr;
     numaNumPossibleCpusFunction = nullptr;
     numaNodeToCpusFunction = nullptr;
     allowedNodes = nullptr;
@@ -58,6 +62,8 @@ bool NumaLibrary::init() {
         getMemPolicyFunction = reinterpret_cast<GetMemPolicyPtr>(osLibrary->getProcAddress(std::string(procGetMemPolicyStr)));
         numaDistanceFunction = reinterpret_cast<NumaDistancePtr>(osLibrary->getProcAddress(std::string(procNumaDistanceStr)));
         numaNumPossibleNodesFunction = reinterpret_cast<NumaNumPossibleNodesPtr>(osLibrary->getProcAddress(std::string(procNumaNumPossibleNodesStr)));
+        numaGetRunNodeMaskFunction = reinterpret_cast<NumaGetRunNodeMaskPtr>(osLibrary->getProcAddress(std::string(procNumaGetRunNodeMaskStr)));
+        numaBitmaskFreeFunction = reinterpret_cast<NumaBitmaskFreePtr>(osLibrary->getProcAddress(std::string(procNumaBitmaskFreeStr)));
         numaNumPossibleCpusFunction = reinterpret_cast<NumaNumPossibleCpusPtr>(osLibrary->getProcAddress(std::string(procNumaNumPossibleCpusStr)));
         numaNodeToCpusFunction = reinterpret_cast<NumaNodeToCpusPtr>(osLibrary->getProcAddress(std::string(procNumaNodeToCpusStr)));
         if (numaAvailableFunction && numaMaxNodeFunction && getMemPolicyFunction && numaNumPossibleNodesFunction) {
@@ -125,7 +131,7 @@ bool NumaLibrary::readMemPolicy(int *mode, std::span<unsigned long> nodeMask) {
  *
  * @return NUMA node of the policy, or std::nullopt if the policy does not name exactly one node or cannot be read.
  */
-std::optional<uint32_t> NumaLibrary::getSinglePreferredNode() {
+std::optional<uint32_t> NumaLibrary::getSinglePreferredNode(bool useCurrentCpuNode) {
     if (!numaLoaded) {
         return std::nullopt;
     }
@@ -141,7 +147,7 @@ std::optional<uint32_t> NumaLibrary::getSinglePreferredNode() {
     mode &= ~mpolModeFlags;
     const bool isNodeMaskEmpty = std::all_of(nodeMask.begin(), nodeMask.end(), [](unsigned long element) { return element == 0; });
     if (mode == mpolDefault || mode == mpolLocal || (mode == mpolPreferred && isNodeMaskEmpty)) {
-        return getCurrentCpuNode();
+        return useCurrentCpuNode ? getCurrentCpuNode() : getSingleRunNode();
     }
     if (mode != mpolPreferred && mode != mpolBind && mode != mpolPreferredMany) {
         return std::nullopt;
@@ -163,6 +169,19 @@ std::optional<uint32_t> NumaLibrary::getSingleNodeInMask(std::span<const unsigne
     if (nodesInMask != 1) {
         return std::nullopt;
     }
+    return node;
+}
+
+std::optional<uint32_t> NumaLibrary::getSingleRunNode() {
+    if (!numaGetRunNodeMaskFunction || !numaBitmaskFreeFunction) {
+        return std::nullopt;
+    }
+    auto runNodeMask = (*numaGetRunNodeMaskFunction)();
+    if (!runNodeMask) {
+        return std::nullopt;
+    }
+    const auto node = getSingleNodeInMask({runNodeMask->maskp, Math::divideAndRoundUp(static_cast<size_t>(runNodeMask->size), bitsPerNodeMaskElement)});
+    (*numaBitmaskFreeFunction)(runNodeMask);
     return node;
 }
 

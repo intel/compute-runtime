@@ -2610,7 +2610,7 @@ std::optional<uint32_t> DrmMemoryManager::getRootDeviceIndexClosestToPreferredNu
         return std::nullopt;
     }
 
-    const auto preferredNode = Linux::NumaLibrary::getSinglePreferredNode();
+    const auto preferredNode = Linux::NumaLibrary::getSinglePreferredNode(this->useCurrentCpuNumaNode);
     if (!preferredNode) {
         return std::nullopt;
     }
@@ -2635,7 +2635,9 @@ void DrmMemoryManager::initNumaAwarePlacement() {
     std::optional<int> firstKnownNode;
     bool multipleNodes = false;
     for (uint32_t rootDeviceIndex = 0; rootDeviceIndex < executionEnvironment.rootDeviceEnvironments.size(); rootDeviceIndex++) {
-        const auto deviceNode = getDrm(rootDeviceIndex).getNumaNode();
+        auto &drm = getDrm(rootDeviceIndex);
+        this->useCurrentCpuNumaNode &= drm.getIoctlHelper()->isDmaBufMmapPreferredForImportedHostMemory();
+        const auto deviceNode = drm.getNumaNode();
         if (deviceNode < 0) {
             continue;
         }

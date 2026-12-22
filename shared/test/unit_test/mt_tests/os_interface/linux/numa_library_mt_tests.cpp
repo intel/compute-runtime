@@ -33,7 +33,7 @@ TEST(NumaLibraryMtTest, givenNumaLibraryNotLoadedWhenInitIfNotLoadedIsCalledConc
                 std::this_thread::yield();
             }
             EXPECT_TRUE(MockNumaLibrary::initIfNotLoaded());
-            EXPECT_EQ(std::optional<uint32_t>(1u), MockNumaLibrary::getSinglePreferredNode());
+            EXPECT_EQ(std::optional<uint32_t>(1u), MockNumaLibrary::getSinglePreferredNode(true));
         });
     }
     started = true;

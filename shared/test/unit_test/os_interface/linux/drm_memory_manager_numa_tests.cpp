@@ -10,6 +10,7 @@
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/libult/linux/drm_mock.h"
 #include "shared/test/common/mocks/linux/mock_drm_memory_manager.h"
+#include "shared/test/common/mocks/linux/mock_ioctl_helper_with_capture.h"
 #include "shared/test/common/mocks/linux/mock_numa_library.h"
 #include "shared/test/common/mocks/mock_execution_environment.h"
 #include "shared/test/common/test_macros/test.h"
@@ -25,8 +26,9 @@ class DrmMemoryManagerNumaTest : public ::testing::Test {
         uint32_t rootDeviceIndex = 0u;
         for (auto numaNode : deviceNumaNodes) {
             auto &rootDeviceEnvironment = *executionEnvironment->rootDeviceEnvironments[rootDeviceIndex++];
-            auto drm = new DrmMock(rootDeviceEnvironment);
+            auto drm = new DrmMockWithCaptureHelper(rootDeviceEnvironment);
             drm->numaNode = numaNode;
+            drm->getMockIoctlHelper()->isDmaBufMmapPreferredForImportedHostMemoryResult = dmaBufMmapPreferredForImportedHostMemory;
             rootDeviceEnvironment.osInterface = std::make_unique<OSInterface>();
             rootDeviceEnvironment.osInterface->setDriverModel(std::unique_ptr<DriverModel>(drm));
         }
@@ -34,6 +36,7 @@ class DrmMemoryManagerNumaTest : public ::testing::Test {
     }
 
     DebugManagerStateRestore restorer;
+    bool dmaBufMmapPreferredForImportedHostMemory = true;
     std::unique_ptr<MockExecutionEnvironment> executionEnvironment;
     std::unique_ptr<TestedDrmMemoryManager> memoryManager;
 };
@@ -155,6 +158,20 @@ TEST_F(DrmMemoryManagerNumaTest, givenAllDevicesOnSameNumaNodeWhenGettingRootDev
     RootDeviceIndicesContainer rootDeviceIndices = {0u, 1u, 2u};
     EXPECT_EQ(std::nullopt, memoryManager->getRootDeviceIndexClosestToPreferredNumaNode(rootDeviceIndices));
     EXPECT_FALSE(memoryManager->rootDevicesOnMultipleNumaNodes);
+}
+
+TEST_F(DrmMemoryManagerNumaTest, givenIoctlHelperNotPreferringDmaBufMmapForImportedHostMemoryAndDefaultPolicyWhenGettingRootDeviceIndexClosestToPreferredNumaNodeThenSingleRunNodeSelectsIndex) {
+    MockNumaLibrary numaLibrary(true);
+    dmaBufMmapPreferredForImportedHostMemory = false;
+    createMemoryManager({0, 1});
+    numaLibrary.setPolicy(MockNumaLibrary::mpolDefault, {});
+    numaLibrary.setCurrentNode(1u);
+    RootDeviceIndicesContainer rootDeviceIndices = {0u, 1u};
+
+    numaLibrary.setRunNodes({0u, 1u});
+    EXPECT_EQ(std::nullopt, memoryManager->getRootDeviceIndexClosestToPreferredNumaNode(rootDeviceIndices));
+    numaLibrary.setRunNodes({1u});
+    EXPECT_EQ(std::optional<uint32_t>(1u), memoryManager->getRootDeviceIndexClosestToPreferredNumaNode(rootDeviceIndices));
 }
 
 TEST_F(DrmMemoryManagerNumaTest, givenNumaLibraryNotLoadedButAvailableWhenGettingRootDeviceIndexClosestToPreferredNumaNodeThenLibraryIsLoadedAndIndexIsReturned) {

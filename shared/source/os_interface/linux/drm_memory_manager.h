@@ -280,5 +280,6 @@ class DrmMemoryManager : public MemoryManager {
     std::mutex allocMutex;
     std::once_flag numaAwarePlacementInitFlag;
     bool rootDevicesOnMultipleNumaNodes = false;
+    bool useCurrentCpuNumaNode = true;
 };
 } // namespace NEO

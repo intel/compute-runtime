@@ -179,7 +179,7 @@ TEST(NumaLibraryTests, givenPolicyWithSingleNodeWhenGettingSinglePreferredNodeTh
         {MockNumaLibrary::mpolBind, MockNumaLibrary::bitsPerNodeMaskElement + 1}};
     for (const auto &[mode, expectedNode] : policies) {
         numaLibrary.setPolicy(mode, {expectedNode});
-        EXPECT_EQ(std::optional<uint32_t>(expectedNode), MockNumaLibrary::getSinglePreferredNode()) << mode;
+        EXPECT_EQ(std::optional<uint32_t>(expectedNode), MockNumaLibrary::getSinglePreferredNode(true)) << mode;
     }
 }
 
@@ -195,7 +195,7 @@ TEST(NumaLibraryTests, givenPolicyWithoutSingleNodeWhenGettingSinglePreferredNod
         {MockNumaLibrary::mpolPreferredMany, {0u, MockNumaLibrary::bitsPerNodeMaskElement}}};
     for (const auto &[mode, nodes] : policies) {
         numaLibrary.setPolicy(mode, nodes);
-        EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode()) << mode;
+        EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode(true)) << mode;
     }
 }
 
@@ -211,8 +211,45 @@ TEST(NumaLibraryTests, givenLocalAllocationPolicyWhenGettingSinglePreferredNodeT
     for (const auto &[mode, expectedNode] : policies) {
         numaLibrary.setPolicy(mode, {});
         numaLibrary.setCurrentNode(expectedNode);
-        EXPECT_EQ(std::optional<uint32_t>(expectedNode), MockNumaLibrary::getSinglePreferredNode()) << mode;
+        EXPECT_EQ(std::optional<uint32_t>(expectedNode), MockNumaLibrary::getSinglePreferredNode(true)) << mode;
     }
+}
+
+TEST(NumaLibraryTests, givenLocalAllocationPolicyAndCurrentCpuNodeNotUsedWhenGettingSinglePreferredNodeThenSingleRunNodeIsReturned) {
+    MockNumaLibrary numaLibrary(true);
+    ASSERT_TRUE(MockNumaLibrary::numaLoaded);
+    numaLibrary.setPolicy(MockNumaLibrary::mpolDefault, {});
+    numaLibrary.setCurrentNode(1u);
+    SysCalls::schedGetCpuCalled = 0;
+
+    numaLibrary.setRunNodes({0u, 1u});
+    EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode(false));
+    numaLibrary.setRunNodes({2u});
+    EXPECT_EQ(std::optional<uint32_t>(2u), MockNumaLibrary::getSinglePreferredNode(false));
+    EXPECT_EQ(2u, MockNumaLibrary::runNodeMaskFreeCalls);
+    EXPECT_EQ(0, SysCalls::schedGetCpuCalled);
+}
+
+TEST(NumaLibraryTests, givenLocalAllocationPolicyAndRunNodeMaskUnavailableWhenGettingSinglePreferredNodeWithoutCurrentCpuNodeThenNoNodeIsReturned) {
+    MockNumaLibrary numaLibrary(true);
+    ASSERT_TRUE(MockNumaLibrary::numaLoaded);
+    numaLibrary.setPolicy(MockNumaLibrary::mpolDefault, {});
+    numaLibrary.setRunNodes({1u});
+
+    MockNumaLibrary::getRunNodeMaskFails = true;
+    EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode(false));
+    EXPECT_EQ(0u, MockNumaLibrary::runNodeMaskFreeCalls);
+    MockNumaLibrary::getRunNodeMaskFails = false;
+
+    {
+        VariableBackup<decltype(MockNumaLibrary::numaGetRunNodeMaskFunction)> getRunNodeMaskBackup{&MockNumaLibrary::numaGetRunNodeMaskFunction, nullptr};
+        EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode(false));
+    }
+    {
+        VariableBackup<decltype(MockNumaLibrary::numaBitmaskFreeFunction)> bitmaskFreeBackup{&MockNumaLibrary::numaBitmaskFreeFunction, nullptr};
+        EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode(false));
+    }
+    EXPECT_EQ(std::optional<uint32_t>(1u), MockNumaLibrary::getSinglePreferredNode(false));
 }
 
 TEST(NumaLibraryTests, givenSingleNodePolicyWhenGettingSinglePreferredNodeThenCurrentCpuIsNotQueried) {
@@ -222,7 +259,7 @@ TEST(NumaLibraryTests, givenSingleNodePolicyWhenGettingSinglePreferredNodeThenCu
     numaLibrary.setCurrentNode(0u);
     SysCalls::schedGetCpuCalled = 0;
 
-    EXPECT_EQ(std::optional<uint32_t>(1u), MockNumaLibrary::getSinglePreferredNode());
+    EXPECT_EQ(std::optional<uint32_t>(1u), MockNumaLibrary::getSinglePreferredNode(true));
     EXPECT_EQ(0, SysCalls::schedGetCpuCalled);
 }
 
@@ -234,7 +271,7 @@ TEST(NumaLibraryTests, givenLocalAllocationPolicyAndCurrentCpuWithUnknownNodeWhe
     numaLibrary.setCurrentNode(1u);
     VariableBackup<int (*)(const char *, int)> accessBackup{&SysCalls::sysCallsAccess, [](const char *, int) { return -1; }};
 
-    EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode());
+    EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode(true));
 }
 
 TEST(NumaLibraryTests, givenCpuOnlinedAfterInitWhenGettingSinglePreferredNodeForLocalAllocationPolicyThenItsNodeIsLookedUpOnce) {
@@ -246,14 +283,14 @@ TEST(NumaLibraryTests, givenCpuOnlinedAfterInitWhenGettingSinglePreferredNodeFor
     VariableBackup<decltype(SysCalls::sysCallsAccess)> accessBackup{&SysCalls::sysCallsAccess, &MockNumaLibrary::mockAccess};
     VariableBackup<uint32_t> accessCalledBackup{&SysCalls::accessFuncCalled, 0u};
 
-    EXPECT_EQ(std::optional<uint32_t>(1u), MockNumaLibrary::getSinglePreferredNode());
+    EXPECT_EQ(std::optional<uint32_t>(1u), MockNumaLibrary::getSinglePreferredNode(true));
     const auto accessCalls = SysCalls::accessFuncCalled;
     EXPECT_NE(0u, accessCalls);
-    EXPECT_EQ(std::optional<uint32_t>(1u), MockNumaLibrary::getSinglePreferredNode());
+    EXPECT_EQ(std::optional<uint32_t>(1u), MockNumaLibrary::getSinglePreferredNode(true));
     EXPECT_EQ(accessCalls, SysCalls::accessFuncCalled);
 
     numaLibrary.setCurrentNode(0u);
-    EXPECT_EQ(std::optional<uint32_t>(0u), MockNumaLibrary::getSinglePreferredNode());
+    EXPECT_EQ(std::optional<uint32_t>(0u), MockNumaLibrary::getSinglePreferredNode(true));
     EXPECT_EQ(accessCalls, SysCalls::accessFuncCalled);
 }
 
@@ -264,7 +301,7 @@ TEST(NumaLibraryTests, givenNodeToCpusFailsForNodeAtInitWhenGettingSinglePreferr
     numaLibrary.setPolicy(MockNumaLibrary::mpolDefault, {});
     numaLibrary.setCurrentNode(0u);
 
-    EXPECT_EQ(std::optional<uint32_t>(0u), MockNumaLibrary::getSinglePreferredNode());
+    EXPECT_EQ(std::optional<uint32_t>(0u), MockNumaLibrary::getSinglePreferredNode(true));
 }
 
 TEST(NumaLibraryTests, givenCpusOnNodeNotInAllNodesMaskWhenGettingSinglePreferredNodeForLocalAllocationPolicyThenNoNodeIsReturnedForTheseCpus) {
@@ -277,9 +314,9 @@ TEST(NumaLibraryTests, givenCpusOnNodeNotInAllNodesMaskWhenGettingSinglePreferre
         numaLibrary.setPolicy(MockNumaLibrary::mpolDefault, {});
 
         numaLibrary.setCurrentNode(0u);
-        EXPECT_EQ(std::optional<uint32_t>(0u), MockNumaLibrary::getSinglePreferredNode()) << onlineCpusAtInit;
+        EXPECT_EQ(std::optional<uint32_t>(0u), MockNumaLibrary::getSinglePreferredNode(true)) << onlineCpusAtInit;
         numaLibrary.setCurrentNode(1u);
-        EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode()) << onlineCpusAtInit;
+        EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode(true)) << onlineCpusAtInit;
     }
 }
 
@@ -290,9 +327,9 @@ TEST(NumaLibraryTests, givenNodeBeyondAllNodesMaskSizeWhenGettingSinglePreferred
     numaLibrary.setPolicy(MockNumaLibrary::mpolDefault, {});
 
     numaLibrary.setCurrentNode(0u);
-    EXPECT_EQ(std::optional<uint32_t>(0u), MockNumaLibrary::getSinglePreferredNode());
+    EXPECT_EQ(std::optional<uint32_t>(0u), MockNumaLibrary::getSinglePreferredNode(true));
     numaLibrary.setCurrentNode(1u);
-    EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode());
+    EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode(true));
 }
 
 TEST(NumaLibraryTests, givenCurrentCpuNegativeOrBeyondPossibleCpusWhenGettingSinglePreferredNodeForLocalAllocationPolicyThenNoNodeIsReturned) {
@@ -302,7 +339,7 @@ TEST(NumaLibraryTests, givenCurrentCpuNegativeOrBeyondPossibleCpusWhenGettingSin
 
     for (const auto cpu : {-1, MockNumaLibrary::mockPossibleCpus}) {
         MockNumaLibrary::currentCpu = cpu;
-        EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode()) << cpu;
+        EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode(true)) << cpu;
     }
 }
 
@@ -311,24 +348,24 @@ TEST(NumaLibraryTests, givenNumaLibraryWithoutAllNodesMaskOrWithoutPossibleCpusW
     ASSERT_TRUE(MockNumaLibrary::reinitWithout(MockNumaLibrary::procNumaAllNodesPtrStr));
     numaLibrary.setPolicy(MockNumaLibrary::mpolDefault, {});
     numaLibrary.setCurrentNode(1u);
-    EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode());
+    EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode(true));
 
     MockNumaLibrary::allNodesPtr = nullptr;
     ASSERT_TRUE(MockNumaLibrary::reinit(true));
-    EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode());
+    EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode(true));
 
     MockNumaLibrary::allNodesPtr = &MockNumaLibrary::allNodes;
     MockNumaLibrary::possibleCpusRetVal = 0;
     MockNumaLibrary::nodeToCpusCalled = 0;
     ASSERT_TRUE(MockNumaLibrary::reinit(true));
     EXPECT_EQ(0u, MockNumaLibrary::nodeToCpusCalled);
-    EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode());
+    EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode(true));
 
     MockNumaLibrary::possibleCpusRetVal = MockNumaLibrary::mockPossibleCpus;
     MockNumaLibrary::nodeToCpusCalled = 0;
     ASSERT_TRUE(MockNumaLibrary::reinitWithout(MockNumaLibrary::procNumaNumPossibleCpusStr));
     EXPECT_EQ(0u, MockNumaLibrary::nodeToCpusCalled);
-    EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode());
+    EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode(true));
 }
 
 TEST(NumaLibraryTests, givenNumaLibraryWithoutNodeToCpusFunctionWhenGettingSinglePreferredNodeForLocalAllocationPolicyThenNoNodeIsReturned) {
@@ -337,7 +374,7 @@ TEST(NumaLibraryTests, givenNumaLibraryWithoutNodeToCpusFunctionWhenGettingSingl
     numaLibrary.setPolicy(MockNumaLibrary::mpolDefault, {});
     numaLibrary.setCurrentNode(1u);
 
-    EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode());
+    EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode(true));
 }
 
 TEST(NumaLibraryTests, givenNumaLibraryNotLoadedWhenGettingSinglePreferredNodeThenNoNodeIsReturned) {
@@ -345,7 +382,7 @@ TEST(NumaLibraryTests, givenNumaLibraryNotLoadedWhenGettingSinglePreferredNodeTh
     numaLibrary.setPolicy(MockNumaLibrary::mpolBind, {1u});
     MockNumaLibrary::numaLoaded = false;
 
-    EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode());
+    EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode(true));
 }
 
 TEST(NumaLibraryTests, givenNumaLibraryLoadedWhenInitIfNotLoadedThenLibraryIsNotInitializedAgain) {
@@ -363,7 +400,7 @@ TEST(NumaLibraryTests, givenGetMemPolicyFailsWhenGettingSinglePreferredNodeThenN
     numaLibrary.setPolicy(MockNumaLibrary::mpolBind, {1u});
     MockNumaLibrary::getMemPolicyRetVal = -1;
 
-    EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode());
+    EXPECT_EQ(std::nullopt, MockNumaLibrary::getSinglePreferredNode(true));
 }
 
 TEST(NumaLibraryTests, givenNumaDistanceAvailableWhenGettingDistanceThenDistanceIsReturnedAndZeroIsReportedAsUnknown) {

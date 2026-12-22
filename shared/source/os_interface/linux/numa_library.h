@@ -25,7 +25,7 @@ class NumaLibrary {
   public:
     static bool initIfNotLoaded();
     static bool getMemPolicy(int *mode, std::vector<unsigned long> &nodeMask);
-    static std::optional<uint32_t> getSinglePreferredNode();
+    static std::optional<uint32_t> getSinglePreferredNode(bool useCurrentCpuNode);
     static int getDistance(uint32_t fromNode, uint32_t toNode);
 
     static constexpr int mpolDefault = 0;
@@ -48,6 +48,8 @@ class NumaLibrary {
     static constexpr const char *procNumaMaxNodeStr = "numa_max_node";
     static constexpr const char *procNumaDistanceStr = "numa_distance";
     static constexpr const char *procNumaNumPossibleNodesStr = "numa_num_possible_nodes";
+    static constexpr const char *procNumaGetRunNodeMaskStr = "numa_get_run_node_mask";
+    static constexpr const char *procNumaBitmaskFreeStr = "numa_bitmask_free";
     static constexpr const char *procNumaNumPossibleCpusStr = "numa_num_possible_cpus";
     static constexpr const char *procNumaNodeToCpusStr = "numa_node_to_cpus";
     static constexpr const char *procNumaAllNodesPtrStr = "numa_all_nodes_ptr";
@@ -67,12 +69,15 @@ class NumaLibrary {
     using NumaMaxNodePtr = std::add_pointer<int(void)>::type;
     using NumaDistancePtr = std::add_pointer<int(int, int)>::type;
     using NumaNumPossibleNodesPtr = std::add_pointer<int(void)>::type;
+    using NumaGetRunNodeMaskPtr = std::add_pointer<NumaBitmask *(void)>::type;
+    using NumaBitmaskFreePtr = std::add_pointer<void(NumaBitmask *)>::type;
     using NumaNumPossibleCpusPtr = std::add_pointer<int(void)>::type;
     using NumaNodeToCpusPtr = std::add_pointer<int(int, NumaBitmask *)>::type;
 
     static size_t getNodeMaskElementCount();
     static bool readMemPolicy(int *mode, std::span<unsigned long> nodeMask);
     static std::optional<uint32_t> getSingleNodeInMask(std::span<const unsigned long> nodeMask);
+    static std::optional<uint32_t> getSingleRunNode();
     static std::optional<uint32_t> getCurrentCpuNode();
     static int allowedNodeOrNoNode(int node);
     static int lookUpNodeOfCpu(size_t cpu);
@@ -83,6 +88,8 @@ class NumaLibrary {
     static NumaMaxNodePtr numaMaxNodeFunction;
     static NumaDistancePtr numaDistanceFunction;
     static NumaNumPossibleNodesPtr numaNumPossibleNodesFunction;
+    static NumaGetRunNodeMaskPtr numaGetRunNodeMaskFunction;
+    static NumaBitmaskFreePtr numaBitmaskFreeFunction;
     static NumaNumPossibleCpusPtr numaNumPossibleCpusFunction;
     static NumaNodeToCpusPtr numaNodeToCpusFunction;
     static const NumaBitmask *allowedNodes;
