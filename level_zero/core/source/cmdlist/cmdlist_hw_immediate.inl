@@ -710,6 +710,7 @@ inline ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::executeCommand
         completionStamp = flushBcsTask(*commandStream, commandStreamStart, hasStallingCmds, hasRelaxedOrderingDependencies, requireTaskCountUpdate, appendOperation, csr);
     } else {
         completionStamp = (this->*computeFlushMethod)(*commandStream, commandStreamStart, hasStallingCmds, hasRelaxedOrderingDependencies, appendOperation, requireTaskCountUpdate);
+        this->sharedHeapReservationsValid = false;
     }
 
     if (this->pendingSubmissionPauses.beforeWorkloadProgrammed || this->pendingSubmissionPauses.afterWorkloadCommand) [[unlikely]] {

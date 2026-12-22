@@ -168,12 +168,22 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernelWithParams(K
                     NEO::EncodeDispatchKernel<GfxFamily>::getDefaultDshAlignment()};
             }
 
-            commandContainer.reserveSpaceForDispatch(
-                sshReserveArgs,
-                dshReserveArgs, this->dynamicHeapRequired);
+            const bool heapReservationRequired = !this->heaplessModeEnabled || !this->immediateCmdListHeapSharing || sshReserveArgs.size > 0 ||
+                                                 dshReserveArgs.size > 0 || needScratchSpace || this->device->getL0Debugger() != nullptr;
+            if (heapReservationRequired) {
+                commandContainer.reserveSpaceForDispatch(
+                    sshReserveArgs,
+                    dshReserveArgs, this->dynamicHeapRequired);
 
-            ssh = sshReserveArgs.indirectHeapReservation;
-            dsh = dshReserveArgs.indirectHeapReservation;
+                ssh = sshReserveArgs.indirectHeapReservation;
+                dsh = dshReserveArgs.indirectHeapReservation;
+            } else if (!this->sharedHeapReservationsValid) {
+                for (auto reservation : {sshReserveConfig.indirectHeapReservation, commandContainer.getDynamicStateHeapReserve().indirectHeapReservation}) {
+                    reservation->replaceGraphicsAllocation(nullptr);
+                    reservation->replaceBuffer(nullptr, 0);
+                }
+            }
+            this->sharedHeapReservationsValid = true;
         }
     }
 

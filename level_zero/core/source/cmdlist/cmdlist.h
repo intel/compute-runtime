@@ -990,6 +990,7 @@ struct CommandList : _ze_command_list_handle_t {
     bool commandListSLMEnabled = false;
     bool requiresQueueUncachedMocs = false;
     bool immediateCmdListHeapSharing = false;
+    bool sharedHeapReservationsValid = false;
     bool indirectAllocationsAllowed = false;
     bool internalUsage = false;
     bool containsCooperativeKernelsFlag = false;

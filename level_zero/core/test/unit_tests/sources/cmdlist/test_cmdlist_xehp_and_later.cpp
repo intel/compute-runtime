@@ -2243,6 +2243,97 @@ HWTEST2_F(ImmediateFlushTaskCsrSharedHeapCmdListTest,
 }
 
 HWTEST2_F(ImmediateFlushTaskCsrSharedHeapCmdListTest,
+          givenHeaplessImmediateCmdListWithSharedHeapsWhenAppendingKernelWithoutSurfaceAndSamplerStateThenCsrHeapsAreNotReserved,
+          IsHeaplessRequired) {
+    if (!commandListImmediate->heaplessModeEnabled || neoDevice->getL0Debugger() != nullptr) {
+        GTEST_SKIP();
+    }
+    auto &csrImmediate = neoDevice->getUltCommandStreamReceiver<FamilyType>();
+    csrImmediate.storeMakeResidentAllocations = true;
+
+    mockKernelImmData->kernelDescriptor->payloadMappings.samplerTable.numSamplers = 0;
+    mockKernelImmData->mockKernelInfo->heapInfo.surfaceStateHeapSize = 0;
+    mockKernelImmData->kernelDescriptor->payloadMappings.bindingTable.numEntries = 0;
+    kernel->privateState.surfaceStateHeapData.clear();
+    kernel->privateState.dynamicStateHeapData.clear();
+
+    ze_group_count_t groupCount{1, 1, 1};
+    CmdListKernelLaunchParams launchParams = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, commandListImmediate->appendLaunchKernel(kernel->toHandle(), groupCount, nullptr, 0, nullptr, launchParams));
+
+    EXPECT_EQ(nullptr, csrImmediate.indirectHeap[NEO::HeapType::surfaceState]);
+    EXPECT_EQ(nullptr, csrImmediate.indirectHeap[NEO::HeapType::dynamicState]);
+    EXPECT_EQ(nullptr, commandListImmediate->getCmdContainer().getSurfaceStateHeapReserve().indirectHeapReservation->getGraphicsAllocation());
+    EXPECT_EQ(nullptr, commandListImmediate->getCmdContainer().getDynamicStateHeapReserve().indirectHeapReservation->getGraphicsAllocation());
+
+    auto ioHeap = commandListImmediate->getCmdContainer().getIndirectHeap(NEO::HeapType::indirectObject);
+    EXPECT_TRUE(csrImmediate.isMadeResident(ioHeap->getGraphicsAllocation()));
+}
+
+HWTEST2_F(ImmediateFlushTaskCsrSharedHeapCmdListTest,
+          givenHeaplessImmediateCmdListWithSharedHeapsWhenAppendingKernelWithoutHeapDataAfterKernelWithHeapDataThenPreviousReservationIsNotMadeResident,
+          IsHeaplessRequired) {
+    if (!commandListImmediate->heaplessModeEnabled || neoDevice->getL0Debugger() != nullptr) {
+        GTEST_SKIP();
+    }
+    auto &csrImmediate = neoDevice->getUltCommandStreamReceiver<FamilyType>();
+    csrImmediate.storeMakeResidentAllocations = true;
+
+    ze_group_count_t groupCount{1, 1, 1};
+    CmdListKernelLaunchParams launchParams = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, commandListImmediate->appendLaunchKernel(kernel->toHandle(), groupCount, nullptr, 0, nullptr, launchParams));
+
+    auto csrSurfaceStateHeap = csrImmediate.indirectHeap[NEO::HeapType::surfaceState];
+    ASSERT_NE(nullptr, csrSurfaceStateHeap);
+    EXPECT_TRUE(csrImmediate.isMadeResident(csrSurfaceStateHeap->getGraphicsAllocation()));
+    EXPECT_EQ(csrSurfaceStateHeap->getGraphicsAllocation(), commandListImmediate->getCmdContainer().getSurfaceStateHeapReserve().indirectHeapReservation->getGraphicsAllocation());
+
+    mockKernelImmData->kernelDescriptor->payloadMappings.samplerTable.numSamplers = 0;
+    mockKernelImmData->mockKernelInfo->heapInfo.surfaceStateHeapSize = 0;
+    mockKernelImmData->kernelDescriptor->payloadMappings.bindingTable.numEntries = 0;
+    kernel->privateState.surfaceStateHeapData.clear();
+    kernel->privateState.dynamicStateHeapData.clear();
+    csrImmediate.makeResidentAllocations.clear();
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, commandListImmediate->appendLaunchKernel(kernel->toHandle(), groupCount, nullptr, 0, nullptr, launchParams));
+
+    EXPECT_FALSE(csrImmediate.isMadeResident(csrSurfaceStateHeap->getGraphicsAllocation()));
+    EXPECT_EQ(nullptr, commandListImmediate->getCmdContainer().getSurfaceStateHeapReserve().indirectHeapReservation->getGraphicsAllocation());
+    EXPECT_EQ(nullptr, commandListImmediate->getCmdContainer().getDynamicStateHeapReserve().indirectHeapReservation->getGraphicsAllocation());
+}
+
+HWTEST2_F(ImmediateFlushTaskCsrSharedHeapCmdListTest,
+          givenHeaplessImmediateCmdListWithSharedHeapsWhenKernelWithoutHeapDataFollowsKernelWithHeapDataInSameFlushThenReservationIsKeptAndMadeResident,
+          IsHeaplessRequired) {
+    if (!commandListImmediate->heaplessModeEnabled || neoDevice->getL0Debugger() != nullptr) {
+        GTEST_SKIP();
+    }
+    auto &csrImmediate = neoDevice->getUltCommandStreamReceiver<FamilyType>();
+    csrImmediate.storeMakeResidentAllocations = true;
+
+    auto commandListHw = static_cast<L0::CommandListCoreFamily<FamilyType::gfxCoreFamily> *>(static_cast<L0::CommandList *>(commandListImmediate.get()));
+
+    ze_group_count_t groupCount{1, 1, 1};
+    CmdListKernelLaunchParams launchParams = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, commandListHw->::L0::CommandListCoreFamily<FamilyType::gfxCoreFamily>::appendLaunchKernel(kernel->toHandle(), groupCount, nullptr, 0, nullptr, launchParams));
+
+    auto csrSurfaceStateHeap = csrImmediate.indirectHeap[NEO::HeapType::surfaceState];
+    ASSERT_NE(nullptr, csrSurfaceStateHeap);
+    EXPECT_FALSE(csrImmediate.isMadeResident(csrSurfaceStateHeap->getGraphicsAllocation()));
+
+    mockKernelImmData->kernelDescriptor->payloadMappings.samplerTable.numSamplers = 0;
+    mockKernelImmData->mockKernelInfo->heapInfo.surfaceStateHeapSize = 0;
+    mockKernelImmData->kernelDescriptor->payloadMappings.bindingTable.numEntries = 0;
+    kernel->privateState.surfaceStateHeapData.clear();
+    kernel->privateState.dynamicStateHeapData.clear();
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, commandListImmediate->appendLaunchKernel(kernel->toHandle(), groupCount, nullptr, 0, nullptr, launchParams));
+
+    EXPECT_EQ(csrSurfaceStateHeap->getGraphicsAllocation(), commandListImmediate->getCmdContainer().getSurfaceStateHeapReserve().indirectHeapReservation->getGraphicsAllocation());
+    EXPECT_TRUE(csrImmediate.isMadeResident(csrSurfaceStateHeap->getGraphicsAllocation()));
+}
+
+HWTEST2_F(ImmediateFlushTaskCsrSharedHeapCmdListTest,
           givenImmediateFlushOnCsrSharedHeapsFirstWhenExecuteRegularCommandListSecondAndImmediateThirdThenExpectSharedHeapBaseAddressRestored,
           IsHeapfulRequiredAndAtLeastXeCore) {
     using STATE_BASE_ADDRESS = typename FamilyType::STATE_BASE_ADDRESS;
