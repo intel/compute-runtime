@@ -39,6 +39,7 @@
 #include "level_zero/core/source/fabric/fabric.h"
 #include "level_zero/core/source/gfx_core_helpers/l0_gfx_core_helper.h"
 #include "level_zero/core/source/helpers/default_descriptors.h"
+#include "level_zero/core/source/helpers/properties_parser.h"
 #include "level_zero/core/source/image/image.h"
 #include "level_zero/core/source/image/image_allocation_cache.h"
 #include "level_zero/driver_experimental/zex_common.h"
@@ -959,10 +960,10 @@ NEO::GraphicsAllocation *DriverHandle::resolveMemoryAllocation(Device *device, v
     return this->getPeerAllocation(device, allocData, basePtr, nullptr, nullptr, false);
 }
 
-std::pair<NEO::GraphicsAllocation *, void *> DriverHandle::importNTHandle(ze_device_handle_t hDevice, void *handle, const void *name, NEO::ExternalMemoryType type, size_t size, NEO::AllocationType allocationType, bool isHostIpcAllocation, uint32_t parentProcessId, bool compressedMemory, uint64_t physicalOffset, NEO::SvmAllocationData &importedAllocData) {
+std::pair<NEO::GraphicsAllocation *, void *> DriverHandle::importNTHandle(ze_device_handle_t hDevice, const SharedHandleType &sharedHandle, size_t size, NEO::AllocationType allocationType, bool isHostIpcAllocation, uint32_t parentProcessId, bool compressedMemory, uint64_t physicalOffset, NEO::SvmAllocationData &importedAllocData) {
     auto neoDevice = Device::fromHandle(hDevice)->getNEODevice();
 
-    NEO::MemoryManager::OsHandleData osHandleData{handle};
+    NEO::MemoryManager::OsHandleData osHandleData{sharedHandle.ntHandle};
     osHandleData.parentProcessId = parentProcessId;
     osHandleData.physicalOffset = physicalOffset;
     NEO::AllocationProperties properties{neoDevice->getRootDeviceIndex(),
@@ -971,9 +972,9 @@ std::pair<NEO::GraphicsAllocation *, void *> DriverHandle::importNTHandle(ze_dev
                                          neoDevice->getDeviceBitfield()};
     properties.flags.preferCompressed = compressedMemory;
     NEO::GraphicsAllocation *alloc = nullptr;
-    if (name != nullptr) {
+    if (sharedHandle.ntHandleName != nullptr) {
         NEO::MemoryManager::AllocationStatus status;
-        alloc = this->getMemoryManager()->createGraphicsAllocationFromSharedName(name, type, osHandleData, properties, false, status);
+        alloc = this->getMemoryManager()->createGraphicsAllocationFromSharedName(sharedHandle.ntHandleName, sharedHandle.externalMemoryType, osHandleData, properties, false, status);
     } else {
         alloc = this->getMemoryManager()->createGraphicsAllocationFromSharedHandle(osHandleData, properties, false, false, false, nullptr);
     }

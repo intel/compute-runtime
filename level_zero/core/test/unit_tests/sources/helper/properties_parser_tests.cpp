@@ -89,8 +89,6 @@ TEST(L0StructuresLookupTableTests, givenL0StructuresWithOpaqueFDWhenPrepareLooku
 
     EXPECT_TRUE(l0LookupTable.isSharedHandle);
 
-    EXPECT_TRUE(l0LookupTable.sharedHandleType.isSupportedHandle);
-    EXPECT_TRUE(l0LookupTable.sharedHandleType.isOpaqueFDHandle);
     EXPECT_EQ(l0LookupTable.sharedHandleType.fd, fdStructure.fd);
     EXPECT_EQ(l0LookupTable.sharedHandleType.externalMemoryType, NEO::ExternalMemoryType::opaqueFd);
 
@@ -127,8 +125,6 @@ TEST(L0StructuresLookupTableTests, givenL0StructuresWithDmaBufWhenPrepareLookupT
 
     EXPECT_TRUE(l0LookupTable.isSharedHandle);
 
-    EXPECT_TRUE(l0LookupTable.sharedHandleType.isSupportedHandle);
-    EXPECT_TRUE(l0LookupTable.sharedHandleType.isDMABUFHandle);
     EXPECT_EQ(l0LookupTable.sharedHandleType.fd, fdStructure.fd);
     EXPECT_EQ(l0LookupTable.sharedHandleType.externalMemoryType, NEO::ExternalMemoryType::dmaBuf);
 
@@ -163,8 +159,7 @@ TEST(L0StructuresLookupTableTests, givenL0StructuresWithNTHandleWhenPrepareLooku
     EXPECT_EQ(result, ZE_RESULT_SUCCESS);
 
     EXPECT_TRUE(l0LookupTable.isSharedHandle);
-    EXPECT_TRUE(l0LookupTable.sharedHandleType.isSupportedHandle);
-    EXPECT_TRUE(l0LookupTable.sharedHandleType.isNTHandle);
+    EXPECT_EQ(l0LookupTable.sharedHandleType.externalMemoryType, NEO::ExternalMemoryType::opaqueWin32);
     EXPECT_EQ(l0LookupTable.sharedHandleType.ntHandle, importNTHandle.handle);
     EXPECT_EQ(l0LookupTable.sharedHandleType.ntHandleName, nullptr);
 }
@@ -188,8 +183,6 @@ TEST(L0StructuresLookupTableTests, givenL0StructuresWithNamedNTHandleWhenPrepare
 
         EXPECT_EQ(result, ZE_RESULT_SUCCESS);
         EXPECT_TRUE(l0LookupTable.isSharedHandle);
-        EXPECT_TRUE(l0LookupTable.sharedHandleType.isSupportedHandle);
-        EXPECT_TRUE(l0LookupTable.sharedHandleType.isNTHandle);
         EXPECT_EQ(l0LookupTable.sharedHandleType.ntHandle, nullptr);
         EXPECT_EQ(l0LookupTable.sharedHandleType.ntHandleName, static_cast<const void *>(name));
         EXPECT_EQ(l0LookupTable.sharedHandleType.externalMemoryType, externalMemoryType);
@@ -374,7 +367,7 @@ TEST(L0StructuresLookupTableTests, givenL0StructuresWithUnsupportedOptionsWhenPr
     EXPECT_EQ(result, ZE_RESULT_ERROR_UNSUPPORTED_ENUMERATION);
 
     EXPECT_TRUE(l0LookupTable.isSharedHandle);
-    EXPECT_FALSE(l0LookupTable.sharedHandleType.isSupportedHandle);
+    EXPECT_EQ(l0LookupTable.sharedHandleType.externalMemoryType, NEO::ExternalMemoryType::invalid);
 
     l0LookupTable = {};
     result = prepareL0StructuresLookupTable(l0LookupTable, &importNTHandle);
@@ -382,7 +375,7 @@ TEST(L0StructuresLookupTableTests, givenL0StructuresWithUnsupportedOptionsWhenPr
     EXPECT_EQ(result, ZE_RESULT_ERROR_UNSUPPORTED_ENUMERATION);
 
     EXPECT_TRUE(l0LookupTable.isSharedHandle);
-    EXPECT_FALSE(l0LookupTable.sharedHandleType.isSupportedHandle);
+    EXPECT_EQ(l0LookupTable.sharedHandleType.externalMemoryType, NEO::ExternalMemoryType::invalid);
 
     l0LookupTable = {};
 
@@ -476,7 +469,7 @@ TEST(L0StructuresLookupTableTests, givenExternalD3DTextureExtDescWhenPrepareLook
     EXPECT_TRUE(l0LookupTable.d3dTextureExt.present);
     EXPECT_EQ(3u, l0LookupTable.d3dTextureExt.arrayIndex);
     EXPECT_TRUE(l0LookupTable.isSharedHandle);
-    EXPECT_TRUE(l0LookupTable.sharedHandleType.isNTHandle);
+    EXPECT_EQ(l0LookupTable.sharedHandleType.externalMemoryType, NEO::ExternalMemoryType::opaqueWin32);
 }
 
 TEST(L0StructuresLookupTableTests, givenNoExternalD3DTextureExtDescWhenPrepareLookupTableThenD3DTextureExtNotPresent) {

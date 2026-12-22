@@ -185,7 +185,7 @@ ze_result_t Context::allocHostMem(const ze_host_mem_alloc_desc_t *hostMemDesc,
     }
 
     if (lookupTable.isSharedHandle) {
-        if (lookupTable.sharedHandleType.isOpaqueFDHandle || lookupTable.sharedHandleType.isDMABUFHandle) {
+        if (lookupTable.sharedHandleType.isFdHandle()) {
             ze_ipc_memory_flags_t flags = {};
             if (hostMemDesc->flags & ZE_HOST_MEM_ALLOC_FLAG_BIAS_UNCACHED) {
                 flags |= ZE_IPC_MEMORY_FLAG_BIAS_UNCACHED;
@@ -202,12 +202,9 @@ ze_result_t Context::allocHostMem(const ze_host_mem_alloc_desc_t *hostMemDesc,
                 return ZE_RESULT_ERROR_INVALID_ARGUMENT;
             }
         } else {
-            UNRECOVERABLE_IF(!lookupTable.sharedHandleType.isNTHandle);
             NEO::SvmAllocationData importedAllocData(Device::fromHandle(this->devices.begin()->second)->getRootDeviceIndex());
             auto imported = this->driverHandle->importNTHandle(this->devices.begin()->second,
-                                                               lookupTable.sharedHandleType.ntHandle,
-                                                               lookupTable.sharedHandleType.ntHandleName,
-                                                               lookupTable.sharedHandleType.externalMemoryType,
+                                                               lookupTable.sharedHandleType,
                                                                size,
                                                                NEO::AllocationType::bufferHostMemory, true, 0, false, 0u, importedAllocData);
             *ptr = imported.second;
@@ -385,7 +382,7 @@ ze_result_t Context::allocDeviceMem(ze_device_handle_t hDevice,
     deviceBitfields[rootDeviceIndex] = neoDevice->getDeviceBitfield();
 
     if (lookupTable.isSharedHandle) {
-        if (lookupTable.sharedHandleType.isOpaqueFDHandle || lookupTable.sharedHandleType.isDMABUFHandle) {
+        if (lookupTable.sharedHandleType.isFdHandle()) {
             ze_ipc_memory_flags_t flags = {};
             if (deviceMemDesc->flags & ZE_DEVICE_MEM_ALLOC_FLAG_BIAS_UNCACHED) {
                 flags |= ZE_IPC_MEMORY_FLAG_BIAS_UNCACHED;
@@ -403,12 +400,9 @@ ze_result_t Context::allocDeviceMem(ze_device_handle_t hDevice,
             }
             closeExternalHandle(lookupTable.sharedHandleType.fd);
         } else {
-            UNRECOVERABLE_IF(!lookupTable.sharedHandleType.isNTHandle);
             NEO::SvmAllocationData importedAllocData(rootDeviceIndex);
             auto imported = this->driverHandle->importNTHandle(hDevice,
-                                                               lookupTable.sharedHandleType.ntHandle,
-                                                               lookupTable.sharedHandleType.ntHandleName,
-                                                               lookupTable.sharedHandleType.externalMemoryType,
+                                                               lookupTable.sharedHandleType,
                                                                size,
                                                                NEO::AllocationType::buffer,
                                                                false, 0, false, 0u, importedAllocData);

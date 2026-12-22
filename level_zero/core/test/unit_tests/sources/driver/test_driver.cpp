@@ -43,6 +43,7 @@
 #include "level_zero/core/source/driver/extension_injector.h"
 #include "level_zero/core/source/driver/kernel_dispatch_stats_reporter.h"
 #include "level_zero/core/source/gfx_core_helpers/l0_gfx_core_helper.h"
+#include "level_zero/core/source/helpers/properties_parser.h"
 #include "level_zero/core/test/unit_tests/fixtures/device_fixture_extended.h"
 #include "level_zero/core/test/unit_tests/fixtures/host_pointer_manager_fixture.h"
 #include "level_zero/core/test/unit_tests/mocks/mock_builtin_functions_lib_impl.h"
@@ -588,7 +589,7 @@ HWTEST_F(ImportNTHandleWithMockMemoryManager, givenCallToImportNTHandleWithHostB
     uint64_t imageHandle = 0x1;
     NEO::AllocationType allocationType = NEO::AllocationType::bufferHostMemory;
     NEO::SvmAllocationData importedAllocData(device->getRootDeviceIndex());
-    auto imported = driverHandle->importNTHandle(device->toHandle(), &imageHandle, nullptr, NEO::ExternalMemoryType::opaqueWin32, 0u, allocationType, true, 0u, false, 0u, importedAllocData);
+    auto imported = driverHandle->importNTHandle(device->toHandle(), {.ntHandle = &imageHandle}, 0u, allocationType, true, 0u, false, 0u, importedAllocData);
     ASSERT_NE(nullptr, imported.first);
     EXPECT_NE(nullptr, imported.second);
 
@@ -608,7 +609,7 @@ HWTEST_F(ImportNTHandleWithMockMemoryManager, givenCallToImportNTHandleWithBuffe
     uint64_t imageHandle = 0x1;
     NEO::AllocationType allocationType = NEO::AllocationType::buffer;
     NEO::SvmAllocationData importedAllocData(device->getRootDeviceIndex());
-    auto imported = driverHandle->importNTHandle(device->toHandle(), &imageHandle, nullptr, NEO::ExternalMemoryType::opaqueWin32, 0u, allocationType, false, 0u, false, 0u, importedAllocData);
+    auto imported = driverHandle->importNTHandle(device->toHandle(), {.ntHandle = &imageHandle}, 0u, allocationType, false, 0u, false, 0u, importedAllocData);
     ASSERT_NE(nullptr, imported.first);
     EXPECT_NE(nullptr, imported.second);
 

@@ -25,6 +25,7 @@
 #include "level_zero/core/source/context/context.h"
 #include "level_zero/core/source/device/device.h"
 #include "level_zero/core/source/driver/driver_handle.h"
+#include "level_zero/core/source/helpers/properties_parser.h"
 
 #include <sys/mman.h>
 
@@ -96,10 +97,9 @@ std::pair<NEO::GraphicsAllocation *, void *> Context::importMemHandle(ze_device_
     }
     bool isNTHandle = this->getDriverHandle()->getMemoryManager()->isNTHandle(NEO::toOsHandle(reinterpret_cast<void *>(handle)), device->getNEODevice()->getRootDeviceIndex());
     if (isNTHandle) {
+        SharedHandleType sharedHandle{.ntHandle = reinterpret_cast<void *>(handle), .externalMemoryType = NEO::ExternalMemoryType::opaqueWin32};
         return this->driverHandle->importNTHandle(hDevice,
-                                                  reinterpret_cast<void *>(handle),
-                                                  nullptr,
-                                                  NEO::ExternalMemoryType::opaqueWin32,
+                                                  sharedHandle,
                                                   0u,
                                                   allocationType,
                                                   isHostIpcAllocation,

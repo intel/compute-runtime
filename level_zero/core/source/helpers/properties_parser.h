@@ -82,6 +82,17 @@ inline NEO::ExternalMemoryType toExternalMemoryType(ze_external_memory_type_flag
     }
 }
 
+struct SharedHandleType {
+    void *ntHandle;
+    const void *ntHandleName;
+    int fd;
+    NEO::ExternalMemoryType externalMemoryType = NEO::ExternalMemoryType::invalid;
+
+    bool isFdHandle() const {
+        return externalMemoryType == NEO::ExternalMemoryType::opaqueFd || externalMemoryType == NEO::ExternalMemoryType::dmaBuf;
+    }
+};
+
 struct StructuresLookupTable {
     struct ImageProperties {
         NEO::ImageDescriptor imageDescriptor;
@@ -94,16 +105,7 @@ struct StructuresLookupTable {
         size_t customSlicePitch;
     } imageProperties;
 
-    struct SharedHandleType {
-        void *ntHandle;
-        const void *ntHandleName;
-        int fd;
-        bool isSupportedHandle;
-        bool isOpaqueFDHandle;
-        bool isDMABUFHandle;
-        bool isNTHandle;
-        NEO::ExternalMemoryType externalMemoryType;
-    } sharedHandleType;
+    SharedHandleType sharedHandleType;
 
     struct ExternalMemmapSystem {
         const void *systemMemory;
@@ -166,18 +168,11 @@ inline ze_result_t prepareL0StructuresLookupTable(StructuresLookupTable &lookupT
         } else if (extendedDesc->stype == ZE_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMPORT_FD) {
             lookupTable.isSharedHandle = true;
             const ze_external_memory_import_fd_t *linuxExternalMemoryImportDesc = reinterpret_cast<const ze_external_memory_import_fd_t *>(extendedDesc);
-            if (linuxExternalMemoryImportDesc->flags == ZE_EXTERNAL_MEMORY_TYPE_FLAG_OPAQUE_FD) {
-                lookupTable.sharedHandleType.isSupportedHandle = true;
-                lookupTable.sharedHandleType.isOpaqueFDHandle = true;
-                lookupTable.sharedHandleType.fd = linuxExternalMemoryImportDesc->fd;
-                lookupTable.sharedHandleType.externalMemoryType = toExternalMemoryType(linuxExternalMemoryImportDesc->flags);
-            } else if (linuxExternalMemoryImportDesc->flags == ZE_EXTERNAL_MEMORY_TYPE_FLAG_DMA_BUF) {
-                lookupTable.sharedHandleType.isSupportedHandle = true;
-                lookupTable.sharedHandleType.isDMABUFHandle = true;
+            if ((linuxExternalMemoryImportDesc->flags == ZE_EXTERNAL_MEMORY_TYPE_FLAG_OPAQUE_FD) ||
+                (linuxExternalMemoryImportDesc->flags == ZE_EXTERNAL_MEMORY_TYPE_FLAG_DMA_BUF)) {
                 lookupTable.sharedHandleType.fd = linuxExternalMemoryImportDesc->fd;
                 lookupTable.sharedHandleType.externalMemoryType = toExternalMemoryType(linuxExternalMemoryImportDesc->flags);
             } else {
-                lookupTable.sharedHandleType.isSupportedHandle = false;
                 return ZE_RESULT_ERROR_UNSUPPORTED_ENUMERATION;
             }
         } else if (extendedDesc->stype == ZE_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMPORT_WIN32) {
@@ -190,13 +185,10 @@ inline ze_result_t prepareL0StructuresLookupTable(StructuresLookupTable &lookupT
                 if ((windowsExternalMemoryImportDesc->handle == nullptr) == (windowsExternalMemoryImportDesc->name == nullptr)) {
                     return ZE_RESULT_ERROR_INVALID_ARGUMENT;
                 }
-                lookupTable.sharedHandleType.isSupportedHandle = true;
-                lookupTable.sharedHandleType.isNTHandle = true;
                 lookupTable.sharedHandleType.ntHandle = windowsExternalMemoryImportDesc->handle;
                 lookupTable.sharedHandleType.ntHandleName = windowsExternalMemoryImportDesc->name;
                 lookupTable.sharedHandleType.externalMemoryType = toExternalMemoryType(windowsExternalMemoryImportDesc->flags);
             } else {
-                lookupTable.sharedHandleType.isSupportedHandle = false;
                 return ZE_RESULT_ERROR_UNSUPPORTED_ENUMERATION;
             }
         } else if (extendedDesc->stype == ZE_STRUCTURE_TYPE_IMAGE_VIEW_PLANAR_EXP_DESC) {

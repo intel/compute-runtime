@@ -189,10 +189,7 @@ ze_result_t ImageCoreFamily<gfxCoreFamily>::initialize(Device *device, const ze_
 
     if (!isImageView()) {
         if (lookupTable.isSharedHandle) {
-            if (!lookupTable.sharedHandleType.isSupportedHandle) {
-                return ZE_RESULT_ERROR_UNSUPPORTED_ENUMERATION;
-            }
-            if (lookupTable.sharedHandleType.isOpaqueFDHandle || lookupTable.sharedHandleType.isDMABUFHandle) {
+            if (lookupTable.sharedHandleType.isFdHandle()) {
                 if (lookupTable.imageTilingOverride.present) {
                     imgInfo.linearStorage = lookupTable.imageTilingOverride.linearStorage;
                     if (!lookupTable.imageTilingOverride.linearStorage) {
@@ -206,7 +203,7 @@ ze_result_t ImageCoreFamily<gfxCoreFamily>::initialize(Device *device, const ze_
                     importedSharedHandle = allocation->peekSharedHandle();
                     allocation->setSharedHandle(NEO::Sharing::nonSharedResource);
                 }
-            } else if (lookupTable.sharedHandleType.isNTHandle) {
+            } else {
                 const uint32_t importArrayIndex = lookupTable.d3dTextureExt.present
                                                       ? lookupTable.d3dTextureExt.arrayIndex
                                                       : 0u;
