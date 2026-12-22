@@ -55,6 +55,7 @@ and follows these rules:
 * title and body need to be separated by an empty line
 * avoid Unicode characters in the title and body
 * do not include a "Test plan" section in the commit message; there is no need to document a ULT plan there
+* describe what the change does; you may name what it prepares for, but do not speculate about later changes (e.g. "a follow-up change will ...", "... will follow separately")
 
 ### 5. Initial (cursory) review
 
@@ -142,7 +143,7 @@ Revert "<subject of commit being reverted>"
 
 This reverts commit <ID of commit being reverted>
 ```
-    * Example: 3d3ee8dccb71ddedbc500e3569f024b1775c505a
+    * example: 3d3ee8dccb71ddedbc500e3569f024b1775c505a
 
 1. Use **type** == **documentation** when your commit modifies _only_ the human readable documentation
 	* this is currently applicable to markdown files, including programming guide
@@ -161,9 +162,11 @@ This reverts commit <ID of commit being reverted>
     * when in doubt whether to use fix vs. feature as type, consider whether the feature being modified is enabled by default and already available in a posted release. If it is, use type == fix, otherwise use type == feature
 
 7. Use **type** == **feature** when your commit is intended to add new functionality, 
-    * New functionality means meaningful changes in functional behavior that would be detected by a black-box test in deterministic manner
-	* For features not intended to be eventually enabled by default (e.g. debugability / logging improvements / code only enabled via debug keys) - use **scope** == **internal**
+    * new functionality means meaningful changes in functional behavior that would be detected by a black-box test in a deterministic manner
+	* for features not intended to be eventually enabled by default (e.g. debugability / logging improvements / code only enabled via debug keys) - use **scope** == **internal**
+    * prework for a feature that is not enabled yet is also a feature, even though it does not change behavior, e.g. new code, state or interfaces that nothing uses yet, or code behind a debug key that is disabled by default until the feature is enabled
 
-8. Use **type** == **refactor** for all other cases
+8. Use **type** == **refactor** when your commit only restructures existing code without changing its behavior, e.g. moving, renaming, deduplicating or simplifying code, or when it removes obsolete or unused functionality
+    * a refactor does not add new functionality; when your commit adds code, state or interfaces to prepare a feature that is not enabled yet, use **type** == **feature**
 
 Note: usage of tracker reference with the _Resolves:_ or _Related-To:_ notation is mandatory for **type** == **feature** or **scope** == **wa**, and optional for all other values.
