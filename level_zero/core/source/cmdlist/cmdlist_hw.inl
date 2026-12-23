@@ -284,6 +284,67 @@ void CommandListCoreFamily<gfxCoreFamily>::handleInOrderDependencyCounter(Event 
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
+ze_result_t CommandListCoreFamily<gfxCoreFamily>::prepareAppend(const CmdListPrepareAppendParams &params, CmdListWaitEventParameters &waitEventsParameters) {
+    return prepareAppend(params, waitEventsParameters, [](Event &) {});
+}
+
+template <GFXCORE_FAMILY gfxCoreFamily>
+template <typename SignalEventSetupT>
+    requires std::is_invocable_v<SignalEventSetupT, Event &>
+ze_result_t CommandListCoreFamily<gfxCoreFamily>::prepareAppend(const CmdListPrepareAppendParams &params, CmdListWaitEventParameters &waitEventsParameters, SignalEventSetupT &&setupSignalEvent) {
+    const auto ret = addEventsToCmdList(params.numWaitEvents, params.phWaitEvents, waitEventsParameters);
+    if (ret != ZE_RESULT_SUCCESS) {
+        return ret;
+    }
+
+    return prepareAppendAfterWaitEvents(params, std::forward<SignalEventSetupT>(setupSignalEvent));
+}
+
+template <GFXCORE_FAMILY gfxCoreFamily>
+template <typename SignalEventSetupT>
+    requires std::is_invocable_v<SignalEventSetupT, Event &>
+ze_result_t CommandListCoreFamily<gfxCoreFamily>::prepareAppendAfterWaitEvents(const CmdListPrepareAppendParams &params, SignalEventSetupT &&setupSignalEvent) {
+    if (params.requestFullSynchronizedDispatch) {
+        enableSynchronizedDispatch(NEO::SynchronizedDispatchMode::full);
+    }
+
+    if (params.synchronizedDispatch) {
+        appendSynchronizedDispatchInitializationSection();
+    }
+
+    if (params.signalEvent) {
+        setupSignalEvent(*params.signalEvent);
+    }
+
+    if (!handleCounterBasedEventOperations(params.signalEvent, params.skipAddingSignalEventToResidency)) {
+        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+    }
+
+    return ZE_RESULT_SUCCESS;
+}
+
+template <GFXCORE_FAMILY gfxCoreFamily>
+void CommandListCoreFamily<gfxCoreFamily>::finalizeInOrderOperation(Event *signalEvent, const CmdListInOrderOperationParams &params) {
+    if (params.signalInOrderCounter && isInOrderExecutionEnabled()) {
+        appendSignalInOrderDependencyCounter(signalEvent, params.copyOffloadOperation, params.stall, false, params.skipAggregatedEventSignaling);
+    }
+
+    CmdListHandleInOrderDependencyParams inOrderDependencyParams{
+        .nonWalkerInOrderCmdsChaining = params.nonWalkerInOrderCmdsChaining,
+        .copyOffloadOperation = params.copyOffloadOperation,
+        .apiRequiredExternalGraphEvent = params.apiRequiredExternalGraphEvent,
+        .userKernelOperation = params.userKernelOperation};
+    handleInOrderDependencyCounter(signalEvent, inOrderDependencyParams);
+}
+
+template <GFXCORE_FAMILY gfxCoreFamily>
+void CommandListCoreFamily<gfxCoreFamily>::finalizeAppend(Event *signalEvent, const CmdListInOrderOperationParams &params) {
+    addToMappedEventList(signalEvent);
+    finalizeInOrderOperation(signalEvent, params);
+    appendSynchronizedDispatchCleanupSection();
+}
+
+template <GFXCORE_FAMILY gfxCoreFamily>
 void CommandListCoreFamily<gfxCoreFamily>::handleInOrderCounterOverflow(bool copyOffloadOperation) {
     if (!isQwordInOrderCounter() && ((inOrderExecInfo->getCounterValue() + 1) == std::numeric_limits<uint32_t>::max())) {
         CommandListCoreFamily<gfxCoreFamily>::appendWaitOnInOrderDependency(inOrderExecInfo->getDeviceCounterAllocation(), inOrderExecInfo->getBaseDeviceAddress(), inOrderExecInfo->getNumDevicePartitionsToWait(),
@@ -672,9 +733,9 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernel(ze_kernel_h
         .keepInOrderEventWaits = skipImplicitDependency,
     };
 
-    ze_result_t ret = addEventsToCmdList(numWaitEvents, phWaitEvents, waitEventsParameters);
-    if (ret) {
-        return ret;
+    result = addEventsToCmdList(numWaitEvents, phWaitEvents, waitEventsParameters);
+    if (result != ZE_RESULT_SUCCESS) {
+        return result;
     }
 
     std::optional<std::pair<uint64_t, uint32_t>> programmaticWaitCounter;
@@ -689,40 +750,25 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernel(ze_kernel_h
         }
     }
 
-    if (launchParams.isCooperative && this->implicitSynchronizedDispatchForCooperativeKernelsAllowed) {
-        enableSynchronizedDispatch(NEO::SynchronizedDispatchMode::full);
-    }
-
-    appendSynchronizedDispatchInitializationSection();
-
-    Event *event = nullptr;
-    if (hEvent) {
-        event = Event::fromHandle(hEvent);
-        event->resetPacketsUsedCount();
-
-        registerWalkerWithProfilingEnqueued(event);
-        launchParams.isHostSignalScopeEvent = event->isSignalScope(ZE_EVENT_SCOPE_FLAG_HOST);
-    }
-
-    if (!handleCounterBasedEventOperations(event, launchParams.omitAddingEventResidency)) {
-        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+    auto event = Event::fromHandle(hEvent);
+    result = prepareAppendAfterWaitEvents({.signalEvent = event,
+                                           .requestFullSynchronizedDispatch = launchParams.isCooperative && this->implicitSynchronizedDispatchForCooperativeKernelsAllowed,
+                                           .skipAddingSignalEventToResidency = launchParams.omitAddingEventResidency},
+                                          [&](Event &signalEvent) {
+                                              signalEvent.resetPacketsUsedCount();
+                                              registerWalkerWithProfilingEnqueued(&signalEvent);
+                                              launchParams.isHostSignalScopeEvent = signalEvent.isSignalScope(ZE_EVENT_SCOPE_FLAG_HOST);
+                                          });
+    if (result != ZE_RESULT_SUCCESS) {
+        return result;
     }
 
     auto res = appendLaunchKernelWithParams(kernel, threadGroupDimensions, event, launchParams);
 
-    CmdListHandleInOrderDependencyParams inOrderDependencyParams{
-        .nonWalkerInOrderCmdsChaining = launchParams.inOrderNonWalkerSignalingRequired && event && !event->isCounterBased() && !this->latestOperationSignaledOutsideInOrderCounter,
-        .copyOffloadOperation = false,
-        .apiRequiredExternalGraphEvent = false,
-        .userKernelOperation = !launchParams.isBuiltInKernel};
-    handleInOrderDependencyCounter(event, inOrderDependencyParams);
+    finalizeAppend(event, {.signalInOrderCounter = false,
+                           .nonWalkerInOrderCmdsChaining = launchParams.inOrderNonWalkerSignalingRequired && event && !event->isCounterBased() && !this->latestOperationSignaledOutsideInOrderCounter,
+                           .userKernelOperation = !launchParams.isBuiltInKernel});
     this->latestOperationProgrammaticWaitCounter = programmaticWaitCounter;
-
-    if (this->synchronizedDispatchMode != NEO::SynchronizedDispatchMode::disabled) {
-        appendSynchronizedDispatchCleanupSection();
-    }
-
-    addToMappedEventList(event);
 
     return res;
 }
@@ -750,28 +796,19 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernelIndirect(ze_
         .skipAddingWaitEventsToResidency = false,
         .dualStreamCopyOffloadOperation = false,
     };
-    ret = addEventsToCmdList(numWaitEvents, phWaitEvents, waitEventsParameters);
-    if (ret) {
-        return ret;
-    }
-
-    appendSynchronizedDispatchInitializationSection();
-
-    Event *event = nullptr;
-    if (hEvent) {
-        event = Event::fromHandle(hEvent);
+    auto event = Event::fromHandle(hEvent);
+    ret = prepareAppend({.signalEvent = event, .numWaitEvents = numWaitEvents, .phWaitEvents = phWaitEvents}, waitEventsParameters, [&](Event &signalEvent) {
         if (Kernel::fromHandle(kernelHandle)->getPrintfBufferAllocation() != nullptr) {
             Kernel *kernel = Kernel::fromHandle(kernelHandle);
             auto module = static_cast<const ModuleImp *>(&static_cast<KernelImp *>(kernel)->getParentModule());
-            event->setKernelForPrintf(module->getPrintfKernelWeakPtr(kernelHandle));
-            event->setKernelWithPrintfDeviceMutex(kernel->getDevicePrintfKernelMutex());
+            signalEvent.setKernelForPrintf(module->getPrintfKernelWeakPtr(kernelHandle));
+            signalEvent.setKernelWithPrintfDeviceMutex(kernel->getDevicePrintfKernelMutex());
         }
-        launchParams.isHostSignalScopeEvent = event->isSignalScope(ZE_EVENT_SCOPE_FLAG_HOST);
-        registerWalkerWithProfilingEnqueued(event);
-    }
-
-    if (!handleCounterBasedEventOperations(event, false)) {
-        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+        launchParams.isHostSignalScopeEvent = signalEvent.isSignalScope(ZE_EVENT_SCOPE_FLAG_HOST);
+        registerWalkerWithProfilingEnqueued(&signalEvent);
+    });
+    if (ret != ZE_RESULT_SUCCESS) {
+        return ret;
     }
 
     appendEventForProfiling(event, nullptr, true, false, false, false);
@@ -779,17 +816,10 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernelIndirect(ze_
     launchParams.relaxedOrderingDispatch = relaxedOrderingDispatch;
     ret = appendLaunchKernelWithParams(Kernel::fromHandle(kernelHandle), pDispatchArgumentsBuffer,
                                        nullptr, launchParams);
-    addToMappedEventList(event);
     appendSignalEventPostWalker(event, nullptr, nullptr, false, false, false);
 
-    CmdListHandleInOrderDependencyParams inOrderDependencyParams{
-        .nonWalkerInOrderCmdsChaining = isInOrderNonWalkerSignalingRequired(event) && !this->latestOperationSignaledOutsideInOrderCounter,
-        .copyOffloadOperation = false,
-        .apiRequiredExternalGraphEvent = false};
-
-    handleInOrderDependencyCounter(event, inOrderDependencyParams);
-
-    appendSynchronizedDispatchCleanupSection();
+    finalizeAppend(event, {.signalInOrderCounter = false,
+                           .nonWalkerInOrderCmdsChaining = isInOrderNonWalkerSignalingRequired(event) && !this->latestOperationSignaledOutsideInOrderCounter});
 
     return ret;
 }
@@ -865,15 +895,9 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernelNonUniform(z
         .skipAddingWaitEventsToResidency = false,
         .dualStreamCopyOffloadOperation = false,
     };
-    ze_result_t ret = addEventsToCmdList(numWaitEvents, phWaitEvents, waitEventsParameters);
-    if (ret) {
+    ze_result_t ret = prepareAppend({.signalEvent = event, .numWaitEvents = numWaitEvents, .phWaitEvents = phWaitEvents}, waitEventsParameters);
+    if (ret != ZE_RESULT_SUCCESS) {
         return ret;
-    }
-
-    appendSynchronizedDispatchInitializationSection();
-
-    if (!handleCounterBasedEventOperations(event, false)) {
-        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
 
     launchParams.pipeControlSignalling = (event != nullptr);
@@ -904,20 +928,12 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernelNonUniform(z
         appendPerfCountersCommands(*perfCounters, *perfCounterNode, false);
     }
 
-    addToMappedEventList(event);
     appendEventForProfilingAllWalkers(event, nullptr, nullptr, false, true, false, false);
 
     if (this->isInOrderExecutionEnabled()) {
         dispatchInOrderPostOperationBarrier(event, dcFlush, false);
-        appendSignalInOrderDependencyCounter(event, false, false, false, false);
     }
-    CmdListHandleInOrderDependencyParams inOrderDependencyParams{
-        .nonWalkerInOrderCmdsChaining = false,
-        .copyOffloadOperation = false,
-        .apiRequiredExternalGraphEvent = false};
-    handleInOrderDependencyCounter(event, inOrderDependencyParams);
-
-    appendSynchronizedDispatchCleanupSection();
+    finalizeAppend(event, {});
 
     return ZE_RESULT_SUCCESS;
 }
@@ -955,22 +971,13 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchMultipleKernelsInd
         .skipAddingWaitEventsToResidency = false,
         .dualStreamCopyOffloadOperation = false,
     };
-    ze_result_t ret = addEventsToCmdList(numWaitEvents, phWaitEvents, waitEventsParameters);
-    if (ret) {
+    auto event = Event::fromHandle(hEvent);
+    ze_result_t ret = prepareAppend({.signalEvent = event, .numWaitEvents = numWaitEvents, .phWaitEvents = phWaitEvents}, waitEventsParameters, [&](Event &signalEvent) {
+        launchParams.isHostSignalScopeEvent = signalEvent.isSignalScope(ZE_EVENT_SCOPE_FLAG_HOST);
+        registerWalkerWithProfilingEnqueued(&signalEvent);
+    });
+    if (ret != ZE_RESULT_SUCCESS) {
         return ret;
-    }
-
-    appendSynchronizedDispatchInitializationSection();
-
-    Event *event = nullptr;
-    if (hEvent) {
-        event = Event::fromHandle(hEvent);
-        launchParams.isHostSignalScopeEvent = event->isSignalScope(ZE_EVENT_SCOPE_FLAG_HOST);
-        registerWalkerWithProfilingEnqueued(event);
-    }
-
-    if (!handleCounterBasedEventOperations(event, false)) {
-        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
 
     appendEventForProfiling(event, nullptr, true, false, false, false);
@@ -1090,14 +1097,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendEventReset(ze_event_hand
         }
     }
 
-    if (this->isInOrderExecutionEnabled()) {
-        appendSignalInOrderDependencyCounter(event, false, false, false, false);
-    }
-    CmdListHandleInOrderDependencyParams inOrderDependencyParams{
-        .nonWalkerInOrderCmdsChaining = false,
-        .copyOffloadOperation = false,
-        .apiRequiredExternalGraphEvent = false};
-    handleInOrderDependencyCounter(event, inOrderDependencyParams);
+    finalizeInOrderOperation(event, {});
     event->unsetInOrderExecInfo();
 
     appendSynchronizedDispatchCleanupSection();
@@ -1113,37 +1113,16 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryRangesBarrier(uint
                                                                             uint32_t numWaitEvents,
                                                                             ze_event_handle_t *phWaitEvents,
                                                                             CmdListWaitEventParameters &waitEventParams) {
-    ze_result_t ret = addEventsToCmdList(numWaitEvents, phWaitEvents, waitEventParams);
-    if (ret) {
+    auto signalEvent = Event::fromHandle(hSignalEvent);
+    ze_result_t ret = prepareAppend({.signalEvent = signalEvent, .numWaitEvents = numWaitEvents, .phWaitEvents = phWaitEvents}, waitEventParams);
+    if (ret != ZE_RESULT_SUCCESS) {
         return ret;
-    }
-
-    appendSynchronizedDispatchInitializationSection();
-
-    Event *signalEvent = nullptr;
-    if (hSignalEvent) {
-        signalEvent = Event::fromHandle(hSignalEvent);
-    }
-
-    if (!handleCounterBasedEventOperations(signalEvent, false)) {
-        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
 
     appendEventForProfiling(signalEvent, nullptr, true, false, false, isCopyOnly(false));
     applyMemoryRangesBarrier(numRanges, pRangeSizes, pRanges);
     appendSignalEventPostWalker(signalEvent, nullptr, nullptr, false, false, isCopyOnly(false));
-    addToMappedEventList(signalEvent);
-
-    if (this->isInOrderExecutionEnabled()) {
-        appendSignalInOrderDependencyCounter(signalEvent, false, false, false, false);
-    }
-    CmdListHandleInOrderDependencyParams inOrderDependencyParams{
-        .nonWalkerInOrderCmdsChaining = false,
-        .copyOffloadOperation = false,
-        .apiRequiredExternalGraphEvent = false};
-    handleInOrderDependencyCounter(signalEvent, inOrderDependencyParams);
-
-    appendSynchronizedDispatchCleanupSection();
+    finalizeAppend(signalEvent, {});
 
     return ZE_RESULT_SUCCESS;
 }
@@ -2286,13 +2265,9 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopyBlitRegion(Ali
     blitProperties.srcSize = srcSize;
     blitProperties.dstSize = dstSize;
     memoryCopyParams.waitEventsParameters.waitForImplicitInOrderDependency = true;
-    ze_result_t ret = addEventsToCmdList(numWaitEvents, phWaitEvents, memoryCopyParams.waitEventsParameters);
-    if (ret) {
+    ze_result_t ret = prepareAppend({.signalEvent = signalEvent, .numWaitEvents = numWaitEvents, .phWaitEvents = phWaitEvents, .synchronizedDispatch = false}, memoryCopyParams.waitEventsParameters);
+    if (ret != ZE_RESULT_SUCCESS) {
         return ret;
-    }
-
-    if (!handleCounterBasedEventOperations(signalEvent, false)) {
-        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
 
     auto &rootDeviceEnvironment = device->getNEODevice()->getRootDeviceEnvironmentRef();
@@ -2350,13 +2325,9 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendCopyImageBlit(uintptr_t 
     memoryCopyParams.waitEventsParameters.relaxedOrderingAllowed = memoryCopyParams.relaxedOrderingDispatch;
     memoryCopyParams.waitEventsParameters.waitForImplicitInOrderDependency = true;
     memoryCopyParams.waitEventsParameters.dualStreamCopyOffloadOperation = dualStreamCopyOffloadOperation;
-    auto ret = addEventsToCmdList(numWaitEvents, phWaitEvents, memoryCopyParams.waitEventsParameters);
+    auto ret = prepareAppend({.signalEvent = signalEvent, .numWaitEvents = numWaitEvents, .phWaitEvents = phWaitEvents, .synchronizedDispatch = false}, memoryCopyParams.waitEventsParameters);
     if (ret != ZE_RESULT_SUCCESS) {
         return ret;
-    }
-
-    if (!handleCounterBasedEventOperations(signalEvent, false)) {
-        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
 
     auto clearColorAllocation = device->getNEODevice()->getDefaultEngine().commandStreamReceiver->getClearColorAllocation();
@@ -2404,17 +2375,10 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendCopyImageBlit(uintptr_t 
 
     if (!useAdditionalBlitProperties) {
         appendSignalEventPostWalker(signalEvent, nullptr, nullptr, false, false, true);
-        if (this->isInOrderExecutionEnabled()) {
-            appendSignalInOrderDependencyCounter(signalEvent, memoryCopyParams.copyOffloadAllowed, false, false, false);
-        }
     } else if (signalEvent && signalEvent->isSignalWithUserInterrupt()) {
         NEO::EncodeUserInterrupt<GfxFamily>::encode(*commandContainer.getCommandStream());
     }
-    CmdListHandleInOrderDependencyParams inOrderDependencyParams{
-        .nonWalkerInOrderCmdsChaining = false,
-        .copyOffloadOperation = memoryCopyParams.copyOffloadAllowed,
-        .apiRequiredExternalGraphEvent = false};
-    handleInOrderDependencyCounter(signalEvent, inOrderDependencyParams);
+    finalizeInOrderOperation(signalEvent, {.signalInOrderCounter = !useAdditionalBlitProperties, .copyOffloadOperation = memoryCopyParams.copyOffloadAllowed});
 
     return ZE_RESULT_SUCCESS;
 }
@@ -2477,13 +2441,8 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendPageFaultCopy(NEO::Graph
         if (this->isInOrderExecutionEnabled()) {
             if (launchParams.isKernelSplitOperation) {
                 dispatchInOrderPostOperationBarrier(nullptr, false, false);
-                appendSignalInOrderDependencyCounter(nullptr, false, false, false, false);
             }
-            CmdListHandleInOrderDependencyParams inOrderDependencyParams{
-                .nonWalkerInOrderCmdsChaining = false,
-                .copyOffloadOperation = false,
-                .apiRequiredExternalGraphEvent = false};
-            handleInOrderDependencyCounter(nullptr, inOrderDependencyParams);
+            finalizeInOrderOperation(nullptr, {.signalInOrderCounter = launchParams.isKernelSplitOperation});
         }
     }
     return ret;
@@ -2591,22 +2550,20 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendHostFunction(
     parameters.waitEventParams.waitForImplicitInOrderDependency = waitForImplicitInOrderDependency;
     parameters.waitEventParams.dualStreamCopyOffloadOperation = dualStreamCopyOffloadOperation;
 
-    ze_result_t ret = addEventsToCmdList(numWaitEvents, phWaitEvents, parameters.waitEventParams);
-    if (ret) {
+    auto signalEvent = Event::fromHandle(hSignalEvent);
+    ze_result_t ret = prepareAppend({.signalEvent = signalEvent,
+                                     .numWaitEvents = numWaitEvents,
+                                     .phWaitEvents = phWaitEvents,
+                                     .skipAddingSignalEventToResidency = skipAddingSignalEventsToResidency},
+                                    parameters.waitEventParams);
+    if (ret != ZE_RESULT_SUCCESS) {
         return ret;
     }
 
-    appendSynchronizedDispatchInitializationSection();
-
-    auto signalEvent = Event::fromHandle(hSignalEvent);
     const bool beforeWalker = true;
     const bool skipBarrierForEndProfiling = true;
     const bool copyOffload = false;
     const bool copyQueue = isCopyOnly(copyOffload);
-
-    if (!handleCounterBasedEventOperations(signalEvent, skipAddingSignalEventsToResidency)) {
-        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
-    }
 
     appendEventForProfiling(signalEvent, nullptr, beforeWalker, skipBarrierForEndProfiling, skipAddingSignalEventsToResidency, copyQueue);
 
@@ -2615,23 +2572,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendHostFunction(
 
     appendSignalEventPostWalker(signalEvent, nullptr, nullptr, skipBarrierForEndProfiling, skipAddingSignalEventsToResidency, copyQueue);
 
-    addToMappedEventList(signalEvent);
-
-    if (isInOrderExecutionEnabled()) {
-        const bool stallRequired = false;
-        const bool textureFlushRequired = false;
-        const bool skipAggregatedEventSignaling = false;
-        appendSignalInOrderDependencyCounter(signalEvent, copyOffload, stallRequired, textureFlushRequired, skipAggregatedEventSignaling);
-    }
-
-    const bool nonWalkerInOrderCmdsChaining = false;
-    CmdListHandleInOrderDependencyParams inOrderDependencyParams{
-        .nonWalkerInOrderCmdsChaining = nonWalkerInOrderCmdsChaining,
-        .copyOffloadOperation = copyOffload,
-        .apiRequiredExternalGraphEvent = false};
-    handleInOrderDependencyCounter(signalEvent, inOrderDependencyParams);
-
-    appendSynchronizedDispatchCleanupSection();
+    finalizeAppend(signalEvent, {.copyOffloadOperation = copyOffload});
 
     return ZE_RESULT_SUCCESS;
 }
@@ -2883,26 +2824,17 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopy(void *dstptr,
     memoryCopyParams.waitEventsParameters.relaxedOrderingAllowed = memoryCopyParams.relaxedOrderingDispatch;
     memoryCopyParams.waitEventsParameters.waitForImplicitInOrderDependency = waitForImplicitInOrderDependency;
     memoryCopyParams.waitEventsParameters.dualStreamCopyOffloadOperation = isDualStreamCopyOffloadOperation(memoryCopyParams.copyOffloadAllowed);
-    ze_result_t ret = addEventsToCmdList(numWaitEvents, phWaitEvents, memoryCopyParams.waitEventsParameters);
-
-    if (ret) {
-        return ret;
-    }
-
-    appendSynchronizedDispatchInitializationSection();
 
     bool dcFlush = false;
-    Event *signalEvent = nullptr;
+    auto signalEvent = Event::fromHandle(hSignalEvent);
     CmdListKernelLaunchParams launchParams = {};
 
-    if (hSignalEvent) {
-        signalEvent = Event::fromHandle(hSignalEvent);
-        launchParams.isHostSignalScopeEvent = signalEvent->isSignalScope(ZE_EVENT_SCOPE_FLAG_HOST);
-        dcFlush = getDcFlushRequired(signalEvent->isFlushRequiredForSignal());
-    }
-
-    if (!handleCounterBasedEventOperations(signalEvent, false)) {
-        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+    ze_result_t ret = prepareAppend({.signalEvent = signalEvent, .numWaitEvents = numWaitEvents, .phWaitEvents = phWaitEvents}, memoryCopyParams.waitEventsParameters, [&](Event &event) {
+        launchParams.isHostSignalScopeEvent = event.isSignalScope(ZE_EVENT_SCOPE_FLAG_HOST);
+        dcFlush = getDcFlushRequired(event.isFlushRequiredForSignal());
+    });
+    if (ret != ZE_RESULT_SUCCESS) {
+        return ret;
     }
 
     bool isSplitOperation = kernelCounter > 1;
@@ -3477,15 +3409,9 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryFill(void *ptr,
     }
 
     memoryCopyParams.waitEventsParameters.waitForImplicitInOrderDependency = true;
-    ze_result_t res = addEventsToCmdList(numWaitEvents, phWaitEvents, memoryCopyParams.waitEventsParameters);
-    if (res) {
+    ze_result_t res = prepareAppend({.signalEvent = signalEvent, .numWaitEvents = numWaitEvents, .phWaitEvents = phWaitEvents}, memoryCopyParams.waitEventsParameters);
+    if (res != ZE_RESULT_SUCCESS) {
         return res;
-    }
-
-    appendSynchronizedDispatchInitializationSection();
-
-    if (!handleCounterBasedEventOperations(signalEvent, false)) {
-        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
 
     bool hostPointerNeedsFlush = false;
@@ -3712,25 +3638,18 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryFill(void *ptr,
         }
     }
 
-    addToMappedEventList(signalEvent);
     appendEventForProfilingAllWalkers(signalEvent, nullptr, nullptr, false, singlePipeControlPacket, false, isCopyOnly(false));
 
+    const bool inOrderSignalingAfterWalker = launchParams.isKernelSplitOperation || launchParams.pipeControlSignalling;
     bool nonWalkerInOrderCmdChaining = false;
     if (this->isInOrderExecutionEnabled()) {
-        if (launchParams.isKernelSplitOperation || launchParams.pipeControlSignalling) {
+        if (inOrderSignalingAfterWalker) {
             dispatchInOrderPostOperationBarrier(signalEvent, dcFlush, isCopyOnly(false));
-            appendSignalInOrderDependencyCounter(signalEvent, false, false, false, false);
         } else {
             nonWalkerInOrderCmdChaining = isInOrderNonWalkerSignalingRequired(signalEvent) && !this->latestOperationSignaledOutsideInOrderCounter;
         }
     }
-    CmdListHandleInOrderDependencyParams inOrderDependencyParams{
-        .nonWalkerInOrderCmdsChaining = nonWalkerInOrderCmdChaining,
-        .copyOffloadOperation = false,
-        .apiRequiredExternalGraphEvent = false};
-    handleInOrderDependencyCounter(signalEvent, inOrderDependencyParams);
-
-    appendSynchronizedDispatchCleanupSection();
+    finalizeAppend(signalEvent, {.signalInOrderCounter = inOrderSignalingAfterWalker, .nonWalkerInOrderCmdsChaining = nonWalkerInOrderCmdChaining});
 
     return res;
 }
@@ -3768,13 +3687,9 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendBlitFill(void *ptr, cons
         const bool isCopyOnlySignaling = isCopyOnly(dualStreamCopyOffloadOperation) && (!useAdditionalBlitProperties || size == 0);
         memoryCopyParams.waitEventsParameters.waitForImplicitInOrderDependency = true;
         memoryCopyParams.waitEventsParameters.dualStreamCopyOffloadOperation = dualStreamCopyOffloadOperation;
-        ze_result_t ret = addEventsToCmdList(numWaitEvents, phWaitEvents, memoryCopyParams.waitEventsParameters);
-        if (ret) {
+        ze_result_t ret = prepareAppend({.signalEvent = signalEvent, .numWaitEvents = numWaitEvents, .phWaitEvents = phWaitEvents, .synchronizedDispatch = false}, memoryCopyParams.waitEventsParameters);
+        if (ret != ZE_RESULT_SUCCESS) {
             return ret;
-        }
-
-        if (!handleCounterBasedEventOperations(signalEvent, false)) {
-            return ZE_RESULT_ERROR_INVALID_ARGUMENT;
         }
 
         if (isCopyOnlySignaling) {
@@ -3861,14 +3776,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendBlitFill(void *ptr, cons
             NEO::EncodeUserInterrupt<GfxFamily>::encode(*commandContainer.getCommandStream());
         }
 
-        if (isInOrderExecutionEnabled() && isCopyOnlySignaling) {
-            appendSignalInOrderDependencyCounter(signalEvent, memoryCopyParams.copyOffloadAllowed, false, false, false);
-        }
-        CmdListHandleInOrderDependencyParams inOrderDependencyParams{
-            .nonWalkerInOrderCmdsChaining = false,
-            .copyOffloadOperation = memoryCopyParams.copyOffloadAllowed,
-            .apiRequiredExternalGraphEvent = false};
-        handleInOrderDependencyCounter(signalEvent, inOrderDependencyParams);
+        finalizeInOrderOperation(signalEvent, {.signalInOrderCounter = isCopyOnlySignaling, .copyOffloadOperation = memoryCopyParams.copyOffloadAllowed});
     }
     return ZE_RESULT_SUCCESS;
 }
@@ -4230,14 +4138,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendSignalEvent(ze_event_han
         NEO::MemorySynchronizationCommands<GfxFamily>::addSingleBarrier(*commandContainer.getCommandStream(), pipeControlArgs);
     }
 
-    if (this->isInOrderExecutionEnabled()) {
-        appendSignalInOrderDependencyCounter(event, false, false, false, false);
-    }
-    CmdListHandleInOrderDependencyParams inOrderDependencyParams{
-        .nonWalkerInOrderCmdsChaining = false,
-        .copyOffloadOperation = false,
-        .apiRequiredExternalGraphEvent = signalEventParameters.apiRequestForGraphExternal};
-    handleInOrderDependencyCounter(event, inOrderDependencyParams);
+    finalizeInOrderOperation(event, {.apiRequiredExternalGraphEvent = signalEventParameters.apiRequestForGraphExternal});
 
     return ZE_RESULT_SUCCESS;
 }
@@ -4547,14 +4448,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendWaitOnEvents(uint32_t nu
     }
 
     if (waitEventParams.apiRequest) {
-        if (this->isInOrderExecutionEnabled()) {
-            appendSignalInOrderDependencyCounter(nullptr, false, false, false, false);
-        }
-        CmdListHandleInOrderDependencyParams inOrderDependencyParams{
-            .nonWalkerInOrderCmdsChaining = false,
-            .copyOffloadOperation = false,
-            .apiRequiredExternalGraphEvent = false};
-        handleInOrderDependencyCounter(nullptr, inOrderDependencyParams);
+        finalizeInOrderOperation(nullptr, {});
     }
 
     return ZE_RESULT_SUCCESS;
@@ -4790,20 +4684,10 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendWriteGlobalTimestamp(
     uint64_t *dstptr, ze_event_handle_t hSignalEvent,
     uint32_t numWaitEvents, ze_event_handle_t *phWaitEvents,
     CmdListWaitEventParameters &waitEventParams) {
-    ze_result_t ret = addEventsToCmdList(numWaitEvents, phWaitEvents, waitEventParams);
+    auto signalEvent = Event::fromHandle(hSignalEvent);
+    ze_result_t ret = prepareAppend({.signalEvent = signalEvent, .numWaitEvents = numWaitEvents, .phWaitEvents = phWaitEvents}, waitEventParams);
     if (ret != ZE_RESULT_SUCCESS) {
         return ret;
-    }
-
-    appendSynchronizedDispatchInitializationSection();
-
-    Event *signalEvent = nullptr;
-    if (hSignalEvent) {
-        signalEvent = Event::fromHandle(hSignalEvent);
-    }
-
-    if (!handleCounterBasedEventOperations(signalEvent, false)) {
-        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
 
     appendEventForProfiling(signalEvent, nullptr, true, false, false, isCopyOnly(false));
@@ -4835,18 +4719,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendWriteGlobalTimestamp(
 
     appendSignalEventPostWalker(signalEvent, nullptr, nullptr, false, false, isCopyOnly(false));
 
-    if (this->isInOrderExecutionEnabled()) {
-        appendSignalInOrderDependencyCounter(signalEvent, false, false, false, false);
-    }
-    CmdListHandleInOrderDependencyParams inOrderDependencyParams{
-        .nonWalkerInOrderCmdsChaining = false,
-        .copyOffloadOperation = false,
-        .apiRequiredExternalGraphEvent = false};
-    handleInOrderDependencyCounter(signalEvent, inOrderDependencyParams);
-
-    appendSynchronizedDispatchCleanupSection();
-
-    addToMappedEventList(signalEvent);
+    finalizeAppend(signalEvent, {});
 
     return ZE_RESULT_SUCCESS;
 }
@@ -5017,20 +4890,10 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendQueryKernelTimestampsBli
     }
 
     waitEventsParameters.waitForImplicitInOrderDependency = true;
-    ze_result_t ret = this->addEventsToCmdList(numWaitEvents, phWaitEvents, waitEventsParameters);
+    auto signalEvent = Event::fromHandle(hSignalEvent);
+    ze_result_t ret = this->prepareAppend({.signalEvent = signalEvent, .numWaitEvents = numWaitEvents, .phWaitEvents = phWaitEvents}, waitEventsParameters);
     if (ret != ZE_RESULT_SUCCESS) {
         return ret;
-    }
-
-    this->appendSynchronizedDispatchInitializationSection();
-
-    Event *signalEvent = nullptr;
-    if (hSignalEvent) {
-        signalEvent = Event::fromHandle(hSignalEvent);
-    }
-
-    if (!this->handleCounterBasedEventOperations(signalEvent, false)) {
-        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
 
     this->appendEventForProfiling(signalEvent, nullptr, true, false, false, true);
@@ -5058,18 +4921,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendQueryKernelTimestampsBli
 
     this->appendSignalEventPostWalker(signalEvent, nullptr, nullptr, false, false, true);
 
-    if (this->isInOrderExecutionEnabled()) {
-        this->appendSignalInOrderDependencyCounter(signalEvent, false, false, false, false);
-    }
-    CmdListHandleInOrderDependencyParams inOrderDependencyParams{
-        .nonWalkerInOrderCmdsChaining = false,
-        .copyOffloadOperation = false,
-        .apiRequiredExternalGraphEvent = false};
-    this->handleInOrderDependencyCounter(signalEvent, inOrderDependencyParams);
-
-    this->appendSynchronizedDispatchCleanupSection();
-
-    this->addToMappedEventList(signalEvent);
+    this->finalizeAppend(signalEvent, {});
 
     return ZE_RESULT_SUCCESS;
 }
@@ -5572,24 +5424,13 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendBarrier(ze_event_handle_
 
     auto swTagScope = emplaceSWTagScope("zeCommandListAppendBarrier", NEO::SWTags::CounterType::flush);
 
-    ze_result_t ret = addEventsToCmdList(numWaitEvents, phWaitEvents, waitEventsParameters);
-    if (ret) {
+    auto signalEvent = Event::fromHandle(hSignalEvent);
+    ze_result_t ret = prepareAppend({.signalEvent = signalEvent, .numWaitEvents = numWaitEvents, .phWaitEvents = phWaitEvents}, waitEventsParameters);
+    if (ret != ZE_RESULT_SUCCESS) {
         return ret;
     }
 
-    appendSynchronizedDispatchInitializationSection();
-
-    Event *signalEvent = nullptr;
-    bool hostVisibleEvent = false;
-    if (hSignalEvent) {
-        signalEvent = Event::fromHandle(hSignalEvent);
-        hostVisibleEvent = signalEvent->isSignalScope(ZE_EVENT_SCOPE_FLAG_HOST);
-    }
-
-    if (!handleCounterBasedEventOperations(signalEvent, false)) {
-        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
-    }
-
+    const bool hostVisibleEvent = signalEvent && signalEvent->isSignalScope(ZE_EVENT_SCOPE_FLAG_HOST);
     const bool profiledComputeBarrier = signalEvent && signalEvent->isEventTimestampFlagSet() && !isCopyOnly(false) &&
                                         !this->isInOrderExecutionEnabled() && this->partitionCount == 1;
     if (profiledComputeBarrier) {
@@ -5619,22 +5460,11 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendBarrier(ze_event_handle_
         }
     }
 
-    addToMappedEventList(signalEvent);
-
     bool skipPipeControl = (this->isInOrderExecutionEnabled() && !getDcFlushRequired(hostVisibleEvent)) || profiledComputeBarrier;
 
     appendSignalEventPostWalker(signalEvent, nullptr, nullptr, skipPipeControl, false, isCopyOnly(false));
 
-    if (isInOrderExecutionEnabled()) {
-        appendSignalInOrderDependencyCounter(signalEvent, false, hostVisibleEvent, false, false);
-    }
-    CmdListHandleInOrderDependencyParams inOrderDependencyParams{
-        .nonWalkerInOrderCmdsChaining = false,
-        .copyOffloadOperation = false,
-        .apiRequiredExternalGraphEvent = signalEventParameters.apiRequestForGraphExternal};
-    handleInOrderDependencyCounter(signalEvent, inOrderDependencyParams);
-
-    appendSynchronizedDispatchCleanupSection();
+    finalizeAppend(signalEvent, {.stall = hostVisibleEvent, .apiRequiredExternalGraphEvent = signalEventParameters.apiRequestForGraphExternal});
 
     return ZE_RESULT_SUCCESS;
 }
@@ -5790,14 +5620,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendWaitOnMemory(void *desc,
 
     appendSignalEventPostWalker(signalEvent, nullptr, nullptr, false, false, isCopyOnly(false));
 
-    if (this->isInOrderExecutionEnabled()) {
-        appendSignalInOrderDependencyCounter(signalEvent, false, false, false, false);
-    }
-    CmdListHandleInOrderDependencyParams inOrderDependencyParams{
-        .nonWalkerInOrderCmdsChaining = false,
-        .copyOffloadOperation = false,
-        .apiRequiredExternalGraphEvent = false};
-    handleInOrderDependencyCounter(signalEvent, inOrderDependencyParams);
+    finalizeInOrderOperation(signalEvent, {});
 
     return ZE_RESULT_SUCCESS;
 }
@@ -5856,14 +5679,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendWriteToMemory(void *desc
             args);
     }
 
-    if (this->isInOrderExecutionEnabled()) {
-        appendSignalInOrderDependencyCounter(nullptr, false, false, false, false);
-    }
-    CmdListHandleInOrderDependencyParams inOrderDependencyParams{
-        .nonWalkerInOrderCmdsChaining = false,
-        .copyOffloadOperation = false,
-        .apiRequiredExternalGraphEvent = false};
-    handleInOrderDependencyCounter(nullptr, inOrderDependencyParams);
+    finalizeInOrderOperation(nullptr, {});
 
     return ZE_RESULT_SUCCESS;
 }

@@ -17,6 +17,8 @@
 
 #include "level_zero/core/source/cmdlist/cmdlist.h"
 
+#include <type_traits>
+
 namespace NEO {
 enum class ImageType;
 enum class MemoryPool;
@@ -97,6 +99,25 @@ struct CmdListEventOperation {
 struct CmdListHandleInOrderDependencyParams {
     bool nonWalkerInOrderCmdsChaining = false;
     bool copyOffloadOperation = false;
+    bool apiRequiredExternalGraphEvent = false;
+    bool userKernelOperation = false;
+};
+
+struct CmdListPrepareAppendParams {
+    Event *signalEvent = nullptr;
+    uint32_t numWaitEvents = 0;
+    ze_event_handle_t *phWaitEvents = nullptr;
+    bool synchronizedDispatch = true;
+    bool requestFullSynchronizedDispatch = false;
+    bool skipAddingSignalEventToResidency = false;
+};
+
+struct CmdListInOrderOperationParams {
+    bool signalInOrderCounter = true;
+    bool copyOffloadOperation = false;
+    bool stall = false;
+    bool skipAggregatedEventSignaling = false;
+    bool nonWalkerInOrderCmdsChaining = false;
     bool apiRequiredExternalGraphEvent = false;
     bool userKernelOperation = false;
 };
@@ -274,6 +295,15 @@ struct CommandListCoreFamily : public CommandList {
     MOCKABLE_VIRTUAL void appendSignalInOrderDependencyCounter(Event *signalEvent, bool copyOffloadOperation, bool stall, bool textureFlushRequired, bool skipAggregatedEventSignaling);
     void handleInOrderDependencyCounter(Event *signalEvent, CmdListHandleInOrderDependencyParams &params);
     void handleInOrderCounterOverflow(bool copyOffloadOperation);
+    ze_result_t prepareAppend(const CmdListPrepareAppendParams &params, CmdListWaitEventParameters &waitEventsParameters);
+    template <typename SignalEventSetupT>
+        requires std::is_invocable_v<SignalEventSetupT, Event &>
+    ze_result_t prepareAppend(const CmdListPrepareAppendParams &params, CmdListWaitEventParameters &waitEventsParameters, SignalEventSetupT &&setupSignalEvent);
+    template <typename SignalEventSetupT>
+        requires std::is_invocable_v<SignalEventSetupT, Event &>
+    ze_result_t prepareAppendAfterWaitEvents(const CmdListPrepareAppendParams &params, SignalEventSetupT &&setupSignalEvent);
+    void finalizeInOrderOperation(Event *signalEvent, const CmdListInOrderOperationParams &params);
+    void finalizeAppend(Event *signalEvent, const CmdListInOrderOperationParams &params);
 
     ze_result_t appendWriteGlobalTimestamp(uint64_t *dstptr, ze_event_handle_t hSignalEvent,
                                            uint32_t numWaitEvents, ze_event_handle_t *phWaitEvents,

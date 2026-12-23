@@ -165,14 +165,7 @@ ze_result_t BcsSplit::appendPostSubCopySync(CommandListCoreFamily<gfxCoreFamily>
         mainCmdList->appendSignalEventPostWalker(markerEvent, nullptr, nullptr, !isCopyCmdList, false, isCopyCmdList);
     }
 
-    if (mainCmdList->isInOrderExecutionEnabled()) {
-        mainCmdList->appendSignalInOrderDependencyCounter(signalEvent, dualStreamCopyOffload, false, false, useSignalEventForSubCopy);
-    }
-    CmdListHandleInOrderDependencyParams inOrderDependencyParams{
-        .nonWalkerInOrderCmdsChaining = false,
-        .copyOffloadOperation = dualStreamCopyOffload,
-        .apiRequiredExternalGraphEvent = false};
-    mainCmdList->handleInOrderDependencyCounter(signalEvent, inOrderDependencyParams);
+    mainCmdList->finalizeInOrderOperation(signalEvent, {.copyOffloadOperation = dualStreamCopyOffload, .skipAggregatedEventSignaling = useSignalEventForSubCopy});
 
     if (events.isAggregatedEventMode() && !useSignalEventForSubCopy) {
         auto lock = events.obtainLock();

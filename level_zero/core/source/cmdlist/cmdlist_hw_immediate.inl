@@ -1294,14 +1294,22 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendSignalEvent(ze_
 
 template <GFXCORE_FAMILY gfxCoreFamily>
 ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendEventReset(ze_event_handle_t hSignalEvent) {
-    ze_result_t ret = ZE_RESULT_SUCCESS;
+    return appendAndFlush({.hSignalEvent = hSignalEvent}, [&] {
+        return CommandListCoreFamily<gfxCoreFamily>::appendEventReset(hSignalEvent);
+    });
+}
 
-    auto spaceCheckStatus = checkAvailableSpace(0, false, commonImmediateCommandSize, false);
-    if (spaceCheckStatus != ZE_RESULT_SUCCESS) {
-        return spaceCheckStatus;
+template <GFXCORE_FAMILY gfxCoreFamily>
+template <typename AppendFunctionT>
+    requires std::is_invocable_r_v<ze_result_t, AppendFunctionT>
+ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendAndFlush(const CmdListImmediateAppendParams &params, AppendFunctionT &&append) {
+    auto ret = checkAvailableSpace(params.numWaitEvents, false, commonImmediateCommandSize, false);
+    if (ret != ZE_RESULT_SUCCESS) {
+        return ret;
     }
-    ret = CommandListCoreFamily<gfxCoreFamily>::appendEventReset(hSignalEvent);
-    return flushImmediate(ret, true, true, false, NEO::AppendOperations::nonKernel, false, hSignalEvent, false, nullptr, nullptr);
+
+    ret = append();
+    return flushImmediate(ret, true, params.hasStallingCmds, false, NEO::AppendOperations::nonKernel, false, params.hSignalEvent, false, nullptr, nullptr);
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
@@ -1336,14 +1344,7 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendMetricCommandsA
         commandStream->reclaimSpace(commandStream->getUsed() - this->cmdListCurrentStartOffset);
         return ret;
     }
-    if (this->isInOrderExecutionEnabled()) {
-        this->appendSignalInOrderDependencyCounter(nullptr, false, true, false, false);
-        CmdListHandleInOrderDependencyParams inOrderDependencyParams{
-            .nonWalkerInOrderCmdsChaining = false,
-            .copyOffloadOperation = false,
-            .apiRequiredExternalGraphEvent = false};
-        this->handleInOrderDependencyCounter(nullptr, inOrderDependencyParams);
-    }
+    this->finalizeInOrderOperation(nullptr, {.stall = true});
     if (hSignalEvent) {
         CmdListSignalEventParameters signalEventParameters = {
             .relaxedOrderingDispatch = false,
@@ -1447,15 +1448,11 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendWaitOnEvents(ui
         return ZE_RESULT_SUCCESS;
     }
 
-    auto spaceCheckStatus = checkAvailableSpace(numEvents, false, commonImmediateCommandSize, false);
-    if (spaceCheckStatus != ZE_RESULT_SUCCESS) {
-        return spaceCheckStatus;
-    }
-
-    auto ret = CommandListCoreFamily<gfxCoreFamily>::appendWaitOnEvents(numEvents, phWaitEvents, waitEventParams);
-    this->dependenciesPresent = true;
-
-    return flushImmediate(ret, true, true, false, NEO::AppendOperations::nonKernel, false, nullptr, false, nullptr, nullptr);
+    return appendAndFlush({.numWaitEvents = numEvents}, [&] {
+        auto ret = CommandListCoreFamily<gfxCoreFamily>::appendWaitOnEvents(numEvents, phWaitEvents, waitEventParams);
+        this->dependenciesPresent = true;
+        return ret;
+    });
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
@@ -1463,14 +1460,9 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendWriteGlobalTime
     uint64_t *dstptr, ze_event_handle_t hSignalEvent,
     uint32_t numWaitEvents, ze_event_handle_t *phWaitEvents,
     CmdListWaitEventParameters &waitEventParams) {
-    auto spaceCheckStatus = checkAvailableSpace(numWaitEvents, false, commonImmediateCommandSize, false);
-    if (spaceCheckStatus != ZE_RESULT_SUCCESS) {
-        return spaceCheckStatus;
-    }
-
-    auto ret = CommandListCoreFamily<gfxCoreFamily>::appendWriteGlobalTimestamp(dstptr, hSignalEvent, numWaitEvents, phWaitEvents, waitEventParams);
-
-    return flushImmediate(ret, true, true, false, NEO::AppendOperations::nonKernel, false, hSignalEvent, false, nullptr, nullptr);
+    return appendAndFlush({.hSignalEvent = hSignalEvent, .numWaitEvents = numWaitEvents}, [&] {
+        return CommandListCoreFamily<gfxCoreFamily>::appendWriteGlobalTimestamp(dstptr, hSignalEvent, numWaitEvents, phWaitEvents, waitEventParams);
+    });
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
@@ -1650,23 +1642,16 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendMemoryRangesBar
                                                                                      uint32_t numWaitEvents,
                                                                                      ze_event_handle_t *phWaitEvents,
                                                                                      CmdListWaitEventParameters &waitEventParams) {
-    auto spaceCheckStatus = checkAvailableSpace(numWaitEvents, false, commonImmediateCommandSize, false);
-    if (spaceCheckStatus != ZE_RESULT_SUCCESS) {
-        return spaceCheckStatus;
-    }
-
-    auto ret = CommandListCoreFamily<gfxCoreFamily>::appendMemoryRangesBarrier(numRanges, pRangeSizes, pRanges, hSignalEvent, numWaitEvents, phWaitEvents, waitEventParams);
-    return flushImmediate(ret, true, true, false, NEO::AppendOperations::nonKernel, false, hSignalEvent, false, nullptr, nullptr);
+    return appendAndFlush({.hSignalEvent = hSignalEvent, .numWaitEvents = numWaitEvents}, [&] {
+        return CommandListCoreFamily<gfxCoreFamily>::appendMemoryRangesBarrier(numRanges, pRangeSizes, pRanges, hSignalEvent, numWaitEvents, phWaitEvents, waitEventParams);
+    });
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
 ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendWaitOnMemory(void *desc, void *ptr, uint64_t data, ze_event_handle_t signalEventHandle, bool useQwordData) {
-    auto spaceCheckStatus = checkAvailableSpace(0, false, commonImmediateCommandSize, false);
-    if (spaceCheckStatus != ZE_RESULT_SUCCESS) {
-        return spaceCheckStatus;
-    }
-    auto ret = CommandListCoreFamily<gfxCoreFamily>::appendWaitOnMemory(desc, ptr, data, signalEventHandle, useQwordData);
-    return flushImmediate(ret, true, false, false, NEO::AppendOperations::nonKernel, false, signalEventHandle, false, nullptr, nullptr);
+    return appendAndFlush({.hSignalEvent = signalEventHandle, .hasStallingCmds = false}, [&] {
+        return CommandListCoreFamily<gfxCoreFamily>::appendWaitOnMemory(desc, ptr, data, signalEventHandle, useQwordData);
+    });
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
@@ -1766,19 +1751,7 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendWaitExternalSem
 
     this->appendEventForProfiling(signalEvent, nullptr, true, skipBarrierForEndProfiling, skipAddingSignalEventsToResidency, copyQueue);
     this->appendSignalEventPostWalker(signalEvent, nullptr, nullptr, skipBarrierForEndProfiling, skipAddingSignalEventsToResidency, copyQueue);
-    this->addToMappedEventList(signalEvent);
-
-    if (this->isInOrderExecutionEnabled()) {
-        this->appendSignalInOrderDependencyCounter(signalEvent, copyOffload, false, false, false);
-    }
-
-    CmdListHandleInOrderDependencyParams inOrderDependencyParams{
-        .nonWalkerInOrderCmdsChaining = false,
-        .copyOffloadOperation = copyOffload,
-        .apiRequiredExternalGraphEvent = false};
-    this->handleInOrderDependencyCounter(signalEvent, inOrderDependencyParams);
-
-    this->appendSynchronizedDispatchCleanupSection();
+    this->finalizeAppend(signalEvent, {.copyOffloadOperation = copyOffload});
 
     const bool hasRelaxedOrderingDependencies = false;
     const bool hasStallingCmds = hasStallingCmdsForRelaxedOrdering(numWaitEvents, hasRelaxedOrderingDependencies);
@@ -2747,18 +2720,8 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendCommandLists(ui
         CommandListCoreFamily<gfxCoreFamily>::dispatchInOrderPostOperationBarrier(signalEvent,
                                                                                   dcFlush,
                                                                                   copyEngineExecution);
-        CommandListCoreFamily<gfxCoreFamily>::appendSignalInOrderDependencyCounter(signalEvent,
-                                                                                   copyOffloadOperation,
-                                                                                   false,
-                                                                                   false,
-                                                                                   false);
     }
-
-    CmdListHandleInOrderDependencyParams inOrderDependencyParams{
-        .nonWalkerInOrderCmdsChaining = false,
-        .copyOffloadOperation = copyOffloadOperation,
-        .apiRequiredExternalGraphEvent = false};
-    CommandListCoreFamily<gfxCoreFamily>::handleInOrderDependencyCounter(signalEvent, inOrderDependencyParams);
+    this->finalizeInOrderOperation(signalEvent, {.copyOffloadOperation = copyOffloadOperation});
 
     auto retCode = flushImmediate(ret,
                                   true,

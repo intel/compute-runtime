@@ -20,6 +20,7 @@
 #include <limits>
 #include <mutex>
 #include <optional>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -37,6 +38,12 @@ using MutexLock = std::unique_lock<CsrMutex>;
 struct EventPool;
 struct Event;
 inline constexpr size_t commonImmediateCommandSize = 4 * MemoryConstants::kiloByte;
+
+struct CmdListImmediateAppendParams {
+    ze_event_handle_t hSignalEvent = nullptr;
+    uint32_t numWaitEvents = 0;
+    bool hasStallingCmds = true;
+};
 
 struct CpuMemCopyInfo {
     void *const dstPtr;
@@ -243,6 +250,9 @@ struct CommandListCoreFamilyImmediate : public CommandListCoreFamily<gfxCoreFami
         return this->checkAvailableSpace(numEvents, hasRelaxedOrderingDependencies, commandSize, requestCommandBufferInLocalMem, false);
     }
     MOCKABLE_VIRTUAL ze_result_t checkAvailableSpace(uint32_t numEvents, bool hasRelaxedOrderingDependencies, size_t commandSize, bool requestCommandBufferInLocalMem, bool copyOperation);
+    template <typename AppendFunctionT>
+        requires std::is_invocable_r_v<ze_result_t, AppendFunctionT>
+    ze_result_t appendAndFlush(const CmdListImmediateAppendParams &params, AppendFunctionT &&append);
     template <typename AppendMetricCommandsFunctionT>
     ze_result_t appendMetricCommandsAndFlush(AppendMetricCommandsFunctionT &&appendMetricCommands, ze_event_handle_t hSignalEvent,
                                              uint32_t numWaitEvents, ze_event_handle_t *phWaitEvents);
