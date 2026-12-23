@@ -310,16 +310,16 @@ class GraphicsAllocation : NEO::NonCopyableAndNonMovableClass {
         return registeredContextsNum.load();
     }
     MOCKABLE_VIRTUAL void updateTaskCount(TaskCountType newTaskCount, uint32_t contextId) {
-        if (parentAllocation) {
+        if (parentAllocation) [[unlikely]] {
             parentAllocation->updateTaskCount(newTaskCount, contextId);
             return;
         }
         OPTIONAL_UNRECOVERABLE_IF(contextId >= usageInfos.size());
         auto &usageInfo = usageInfos[contextId];
-        if (usageInfo.taskCount == objectNotUsed) {
+        if (usageInfo.taskCount == objectNotUsed) [[unlikely]] {
             registeredContextsNum++;
         }
-        if (newTaskCount == objectNotUsed) {
+        if (newTaskCount == objectNotUsed) [[unlikely]] {
             registeredContextsNum--;
         }
         usageInfo.taskCount = newTaskCount;
@@ -352,7 +352,7 @@ class GraphicsAllocation : NEO::NonCopyableAndNonMovableClass {
     MOCKABLE_VIRTUAL bool isResident(uint32_t contextId) const { return GraphicsAllocation::objectNotResident != getResidencyTaskCount(contextId); }
     bool isAlwaysResident(uint32_t contextId) const { return GraphicsAllocation::objectAlwaysResident == getResidencyTaskCount(contextId); }
     void updateResidencyTaskCount(TaskCountType newTaskCount, uint32_t contextId) {
-        if (contextId >= usageInfos.size()) {
+        if (contextId >= usageInfos.size()) [[unlikely]] {
             DEBUG_BREAK_IF(true);
             return;
         }
@@ -491,7 +491,7 @@ class GraphicsAllocation : NEO::NonCopyableAndNonMovableClass {
     }
 
     void prepareHostPtrForResidency(CommandStreamReceiver *csr) {
-        if (this->getHostPtrTaskCountAssignment() > 0) {
+        if (this->getHostPtrTaskCountAssignment() > 0) [[unlikely]] {
             this->updateHostPtrTaskCountForResidency(csr);
         }
     }

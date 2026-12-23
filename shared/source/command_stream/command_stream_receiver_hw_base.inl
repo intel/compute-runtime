@@ -2479,7 +2479,7 @@ void CommandStreamReceiverHw<GfxFamily>::dispatchImmediateFlushOneTimeContextIni
 
 template <typename GfxFamily>
 void CommandStreamReceiverHw<GfxFamily>::dispatchImmediateFlushSWTagsCommands(LinearStream &csrStream) {
-    if (debugManager.flags.EnableSWTags.get()) {
+    if (debugManager.flags.EnableSWTags.get()) [[unlikely]] {
         SWTagsManager *tagsManager = peekRootDeviceEnvironment().tagsManager.get();
         UNRECOVERABLE_IF(tagsManager == nullptr);
         this->makeResident(*tagsManager->getBXMLHeapAllocation());

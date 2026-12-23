@@ -250,7 +250,7 @@ CompletionStamp CommandStreamReceiverHw<GfxFamily>::flushImmediateTaskHeapless(
             flushData.estimatedSize += this->getCmdSizeForActivePartitionConfig();
         }
 
-        if (debugManager.flags.EnableSWTags.get()) {
+        if (debugManager.flags.EnableSWTags.get()) [[unlikely]] {
             flushData.estimatedSize += SWTagsManager::estimateSpaceForSWTags<GfxFamily>();
         }
     }

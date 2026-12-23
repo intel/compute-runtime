@@ -67,7 +67,7 @@ void makeKernelArgsResident(Kernel &kernel, CommandQueue &commandQueue, EventHan
     for (const auto &[argIndex, pImage] : kernel.getImageArgs()) {
         migrateToQueue(*pImage, commandQueue, waitEvents);
     }
-    if (kernel.hasExecInfoAllocations()) {
+    if (kernel.hasExecInfoAllocations()) [[unlikely]] {
         kernel.addExecInfoAllocationsToResidency(commandQueue.getL0Handle(), commandQueue.getDevice()->getRootDeviceIndex());
     }
 }
@@ -195,13 +195,13 @@ cl_int enqueueNDRangeKernel(CommandQueue &commandQueue,
         return CL_INVALID_KERNEL;
     }
 
-    if (kernel.isUsingSharedObjArgs()) {
+    if (kernel.isUsingSharedObjArgs()) [[unlikely]] {
         kernel.resetSharedObjectsPatchAddresses();
     }
 
     auto cmdlistHandle = commandQueue.getL0Handle();
 
-    if (!globalWorkSize || globalWorkSize[0] == 0) {
+    if (!globalWorkSize || globalWorkSize[0] == 0) [[unlikely]] {
         return Event::appendWithEvents(numEventsInWaitList, eventWaitList, event, commandType, &commandQueue, [&](std::unique_lock<std::recursive_mutex> &, EventHandleSpan &waitEvents, ze_event_handle_t hSignalEvent) -> cl_int {
             kernelLock.unlock();
             return appendBarrier(commandQueue, hSignalEvent, waitEvents);
@@ -213,13 +213,13 @@ cl_int enqueueNDRangeKernel(CommandQueue &commandQueue,
     ze_group_count_t wgc{};
     std::optional<L0::CmdListNonUniformLaunchArgs> nonUniformLaunchArgs;
     cl_int setupRetVal = kernel.setupDispatch(*commandQueue.getDevice(), workDim, globalWorkOffset, globalWorkSize, localWorkSize, wgc, &nonUniformLaunchArgs);
-    if (setupRetVal != CL_SUCCESS) {
+    if (setupRetVal != CL_SUCCESS) [[unlikely]] {
         return setupRetVal;
     }
 
     Event::WithoutTracingScope withoutTracingScope;
     return Event::appendWithEvents(withoutTracingScope, lock, numEventsInWaitList, eventWaitList, event, commandType, &commandQueue, [&](std::unique_lock<std::recursive_mutex> &, EventHandleSpan &waitEvents, ze_event_handle_t hSignalEvent) -> cl_int {
-        if (commandQueue.isPerfCountersEnabled() && event) {
+        if (commandQueue.isPerfCountersEnabled() && event) [[unlikely]] {
             auto pEvent = castToObject<Event>(*event);
             auto perfCounterNode = pEvent->getHwPerfCounterNode();
             auto perfCounters = commandQueue.getPerfCounters();

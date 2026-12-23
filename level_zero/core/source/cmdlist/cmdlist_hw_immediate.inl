@@ -129,7 +129,7 @@ bool CommandListCoreFamilyImmediate<gfxCoreFamily>::isCsrReassignmentSafe() cons
 template <GFXCORE_FAMILY gfxCoreFamily>
 ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::checkAvailableSpace(uint32_t numEvents, bool hasRelaxedOrderingDependencies, size_t commandSize, bool requestCommandBufferInLocalMem, bool copyOperation) {
     auto immediateInitStatus = this->ensureImmediateResourcesInitialized();
-    if (immediateInitStatus != ZE_RESULT_SUCCESS) {
+    if (immediateInitStatus != ZE_RESULT_SUCCESS) [[unlikely]] {
         return immediateInitStatus;
     }
 
@@ -138,7 +138,7 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::checkAvailableSpace(u
     // Dual-stream copies select their CSR after resolving the allocations.
     if (!copyOperation || !isDualStreamCopyOffloadOperation(true) || this->frontEndControllerEnabled) {
         auto stateInitStatus = this->getCsr(false)->ensureStateInitSubmitted();
-        if (stateInitStatus != NEO::SubmissionStatus::success) {
+        if (stateInitStatus != NEO::SubmissionStatus::success) [[unlikely]] {
             return getErrorCodeForSubmissionStatus(stateInitStatus);
         }
     }
@@ -179,7 +179,7 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::checkAvailableSpace(u
         waitEventsSize = devicePartitionCount * semaphoreWaitSize * numEvents;
     }
     const size_t requiredSize = commandSize + waitEventsSize;
-    if (this->commandContainer.getCommandStream()->getAvailableSpace() < requiredSize) {
+    if (this->commandContainer.getCommandStream()->getAvailableSpace() < requiredSize) [[unlikely]] {
         bool requireSystemMemoryCommandBuffer = !hasRelaxedOrderingDependencies && !requestCommandBufferInLocalMem;
 
         for (size_t queueIndex = 0; queueIndex < this->cmdQImmediateCopyOffload.size(); queueIndex++) {
@@ -809,17 +809,17 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendLaunchKernel(
     size_t perfCountersCommandsSize = 0;
     if (!launchParams.makeKernelCommandView) {
         auto perfCountersStatus = estimatePerfCountersCommandsSize(hSignalEvent ? Event::fromHandle(hSignalEvent) : nullptr, perfCountersCommandsSize);
-        if (perfCountersStatus != ZE_RESULT_SUCCESS) {
+        if (perfCountersStatus != ZE_RESULT_SUCCESS) [[unlikely]] {
             return perfCountersStatus;
         }
     }
 
     auto spaceCheckStatus = checkAvailableSpace(numWaitEvents, relaxedOrderingDispatch, commonImmediateCommandSize + perfCountersCommandsSize, false);
-    if (spaceCheckStatus != ZE_RESULT_SUCCESS) {
+    if (spaceCheckStatus != ZE_RESULT_SUCCESS) [[unlikely]] {
         return spaceCheckStatus;
     }
     auto scratchReservationStatus = reserveScratchSpaceForKernel(kernelHandle, launchParams.externalPerThreadScratchSize[0], launchParams.externalPerThreadScratchSize[1]);
-    if (scratchReservationStatus != ZE_RESULT_SUCCESS) {
+    if (scratchReservationStatus != ZE_RESULT_SUCCESS) [[unlikely]] {
         return scratchReservationStatus;
     }
     launchParams.relaxedOrderingDispatch = relaxedOrderingDispatch;

@@ -74,7 +74,7 @@ inline void LinearStream::setGpuBase(uint64_t gpuAddress) {
 }
 
 inline void LinearStream::ensureContinuousSpace(size_t size) {
-    if (cmdContainer && (getAvailableSpace() < (batchBufferEndSize + size))) {
+    if (cmdContainer && (getAvailableSpace() < (batchBufferEndSize + size))) [[unlikely]] {
         allocateNextCommandBuffer();
     }
 }

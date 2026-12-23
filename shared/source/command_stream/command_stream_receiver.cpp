@@ -218,7 +218,7 @@ void CommandStreamReceiver::makeResident(GraphicsAllocation &gfxAllocation) {
     if (gfxAllocation.isResidencyTaskCountBelow(submissionTaskCount, contextId)) {
         auto pushAllocations = this->pushAllocationsForMakeResident;
 
-        if (const auto makeEachAllocationResident = debugManager.flags.MakeEachAllocationResident.get(); makeEachAllocationResident != -1) {
+        if (const auto makeEachAllocationResident = debugManager.flags.MakeEachAllocationResident.get(); makeEachAllocationResident != -1) [[unlikely]] {
             pushAllocations = !makeEachAllocationResident;
         }
 

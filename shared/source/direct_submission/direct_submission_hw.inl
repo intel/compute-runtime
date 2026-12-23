@@ -203,7 +203,7 @@ inline void DirectSubmissionHw<GfxFamily, Dispatcher>::updateMemoryFenceOverPciB
     this->memoryFenceOverPciBarrier = this->pciBarrierPtr &&
                                       this->asyncNewRingBufferAllocation.valid() &&
                                       this->asyncNewRingBufferAllocation.wait_for(std::chrono::microseconds(0)) == std::future_status::timeout;
-    if (debugManager.flags.DirectSubmissionMemoryFenceOverPciBarrier.get() != -1) {
+    if (debugManager.flags.DirectSubmissionMemoryFenceOverPciBarrier.get() != -1) [[unlikely]] {
         this->memoryFenceOverPciBarrier = !!debugManager.flags.DirectSubmissionMemoryFenceOverPciBarrier.get();
     }
 }
@@ -436,7 +436,7 @@ template <typename GfxFamily, typename Dispatcher>
 void *DirectSubmissionHw<GfxFamily, Dispatcher>::dispatchWorkloadSection(BatchBuffer &batchBuffer, bool dispatchMonitorFence, bool copyCmdBuffer) {
     void *currentPosition = ringCommandStream.getSpace(0);
 
-    if (debugManager.flags.DirectSubmissionPrintBuffers.get()) {
+    if (debugManager.flags.DirectSubmissionPrintBuffers.get()) [[unlikely]] {
         std::ostringstream ss;
         // clang-format off
         ss << std::showbase
@@ -560,7 +560,7 @@ bool DirectSubmissionHw<GfxFamily, Dispatcher>::copyCommandBufferIntoRing(BatchB
                MemoryPoolHelper::isSystemMemoryPool(batchBuffer.commandBufferAllocation->getMemoryPool()) &&
                !batchBuffer.hasRelaxedOrderingDependencies;
 
-    if (debugManager.flags.DirectSubmissionFlatRingBuffer.get() != -1) {
+    if (debugManager.flags.DirectSubmissionFlatRingBuffer.get() != -1) [[unlikely]] {
         ret &= !!debugManager.flags.DirectSubmissionFlatRingBuffer.get();
     }
 
@@ -774,7 +774,7 @@ template <typename GfxFamily, typename Dispatcher>
 bool DirectSubmissionHw<GfxFamily, Dispatcher>::isNewResourceHandleNeeded() {
     auto newResourcesBound = this->osContext.isTlbFlushRequired();
 
-    if (debugManager.flags.DirectSubmissionNewResourceTlbFlush.get() != -1) {
+    if (debugManager.flags.DirectSubmissionNewResourceTlbFlush.get() != -1) [[unlikely]] {
         newResourcesBound = debugManager.flags.DirectSubmissionNewResourceTlbFlush.get();
     }
 

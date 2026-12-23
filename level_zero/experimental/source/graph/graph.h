@@ -818,11 +818,11 @@ bool waitsOnCbEventSignalledOutsideGraph(std::span<ze_event_handle_t> waitEvents
 
 template <CaptureApi api, typename... TArgs>
 ze_result_t captureCommand(L0::CommandList &srcCmdList, Graph *&graphCaptureTarget, RecordedApiCommands *flatCaptureTarget, TArgs... apiArgs) {
-    if (flatCaptureTarget) {
+    if (flatCaptureTarget) [[unlikely]] {
         flatCaptureTarget->capture<api>(apiArgs...);
     }
 
-    if (false == areGraphsEnabled()) {
+    if (false == areGraphsEnabled()) [[likely]] {
         return ZE_RESULT_ERROR_NOT_AVAILABLE;
     }
 

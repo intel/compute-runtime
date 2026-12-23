@@ -316,7 +316,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::prepareAppendAfterWaitEvents(c
         setupSignalEvent(*params.signalEvent);
     }
 
-    if (!handleCounterBasedEventOperations(params.signalEvent, params.skipAddingSignalEventToResidency)) {
+    if (!handleCounterBasedEventOperations(params.signalEvent, params.skipAddingSignalEventToResidency)) [[unlikely]] {
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
 
@@ -699,7 +699,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernel(ze_kernel_h
     auto kernel = Kernel::fromHandle(kernelHandle);
 
     auto result = validateLaunchParams(*kernel, launchParams, threadGroupDimensions);
-    if (result != ZE_RESULT_SUCCESS) {
+    if (result != ZE_RESULT_SUCCESS) [[unlikely]] {
         return result;
     }
     const bool skipImplicitDependency = canSkipImplicitInOrderDependency(launchParams, *kernel);
@@ -710,7 +710,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernel(ze_kernel_h
         const bool isThreadDataMapAllowed = commandContainer.getIOHCacheEnabled() && (kernel->getIndirectSize() != 0u) && (kernel->getImplicitArgs() == nullptr);
         if (isThreadDataMapAllowed) {
             result = this->patchKernelProperties(launchParams, *kernel, threadGroupDimensions);
-            if (result != ZE_RESULT_SUCCESS) {
+            if (result != ZE_RESULT_SUCCESS) [[unlikely]] {
                 return result;
             }
         }
@@ -735,7 +735,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernel(ze_kernel_h
     };
 
     result = addEventsToCmdList(numWaitEvents, phWaitEvents, waitEventsParameters);
-    if (result != ZE_RESULT_SUCCESS) {
+    if (result != ZE_RESULT_SUCCESS) [[unlikely]] {
         return result;
     }
 

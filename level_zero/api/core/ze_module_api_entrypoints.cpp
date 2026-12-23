@@ -161,7 +161,7 @@ ze_result_t ZE_APICALL zeCommandListAppendLaunchKernel(
 
     auto cmdList = L0::CommandList::fromHandle(hCommandList);
     auto ret = cmdList->capture<CaptureApi::zeCommandListAppendLaunchKernel>(hCommandList, kernelHandle, launchKernelArgs, hSignalEvent, numWaitEvents, phWaitEvents);
-    if (ret != ZE_RESULT_ERROR_NOT_AVAILABLE) {
+    if (ret != ZE_RESULT_ERROR_NOT_AVAILABLE) [[unlikely]] {
         return ret;
     }
 

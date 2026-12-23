@@ -27,7 +27,7 @@ template <typename Family>
 void appendTdlRowArbitrationPolicy(typename Family::STATE_COMPUTE_MODE &stateComputeMode, uint32_t &maskBits2) {
     using TDL_ROW_ARBITRATION_POLICY = typename Family::STATE_COMPUTE_MODE::TDL_ROW_ARBITRATION_POLICY;
 
-    if (debugManager.flags.ScmTdlRowArbitrationPolicyOverride.get() != -1) {
+    if (debugManager.flags.ScmTdlRowArbitrationPolicyOverride.get() != -1) [[unlikely]] {
         stateComputeMode.setTdlRowArbitrationPolicy(static_cast<TDL_ROW_ARBITRATION_POLICY>(debugManager.flags.ScmTdlRowArbitrationPolicyOverride.get()));
         maskBits2 |= Family::stateComputeModeTdlRowArbitrationPolicyMask;
     }
@@ -96,7 +96,7 @@ void EncodeDispatchKernel<Family>::encodeEuSchedulingPolicy(InterfaceDescriptorT
         pipelinedThreadArbitrationPolicy = static_cast<ThreadArbitrationPolicy>(defaultPipelinedThreadArbitrationPolicy);
     }
 
-    if (debugManager.flags.OverrideThreadArbitrationPolicy.get() != -1) {
+    if (debugManager.flags.OverrideThreadArbitrationPolicy.get() != -1) [[unlikely]] {
         pipelinedThreadArbitrationPolicy = static_cast<ThreadArbitrationPolicy>(debugManager.flags.OverrideThreadArbitrationPolicy.get());
     }
 
@@ -119,7 +119,7 @@ void EncodeDispatchKernel<Family>::encodeEuSchedulingPolicy(InterfaceDescriptorT
 
 template <typename Family>
 bool EncodeDispatchKernel<Family>::singleTileExecImplicitScalingRequired(bool cooperativeKernel) {
-    if (debugManager.flags.SingleTileExecutionForCooperativeKernels.get() == 1) {
+    if (debugManager.flags.SingleTileExecutionForCooperativeKernels.get() == 1) [[unlikely]] {
         return cooperativeKernel;
     }
 
@@ -146,7 +146,7 @@ void EncodePostSync<Family>::setupPostSyncForInOrderExec(CommandType &cmd, const
     using POSTSYNC_DATA_TYPE = decltype(Family::template getPostSyncType<CommandType>());
     auto gmmHelper = args.device->getGmmHelper();
     uint32_t mocs = args.dcFlushEnable ? gmmHelper->getUncachedMOCS() : gmmHelper->getL3EnabledMOCS();
-    if (debugManager.flags.OverridePostSyncMocs.get() != -1) {
+    if (debugManager.flags.OverridePostSyncMocs.get() != -1) [[unlikely]] {
         mocs = debugManager.flags.OverridePostSyncMocs.get();
     }
 
@@ -205,7 +205,7 @@ template <typename Family>
 template <typename CmdType>
 void EncodeCommandLevelMocs<Family>::apply(CmdType &cmd) {
     if constexpr (requires { cmd.setMocsIndex(0); }) {
-        if (debugManager.flags.OverrideCommandLevelMocsIndex.get() >= 0) {
+        if (debugManager.flags.OverrideCommandLevelMocsIndex.get() >= 0) [[unlikely]] {
             cmd.setMocsIndex(static_cast<uint32_t>(debugManager.flags.OverrideCommandLevelMocsIndex.get()));
             return;
         }
@@ -227,7 +227,7 @@ void EncodeSemaphore<Family>::programMiSemaphoreWait(MI_SEMAPHORE_WAIT *cmd,
                                                      bool indirect,
                                                      bool switchOnUnsuccessful,
                                                      bool native64bCmd) {
-    if (debugManager.flags.ForceSwitchQueueOnUnsuccessful.get() != -1) {
+    if (debugManager.flags.ForceSwitchQueueOnUnsuccessful.get() != -1) [[unlikely]] {
         switchOnUnsuccessful = debugManager.flags.ForceSwitchQueueOnUnsuccessful.get() == 1;
     }
 
@@ -243,19 +243,19 @@ void EncodeSemaphore<Family>::programMiSemaphoreWait(MI_SEMAPHORE_WAIT *cmd,
         localCmd.set64BCompareDisable(useQwordData ? MI_SEMAPHORE_WAIT::_64B_COMPARE_DISABLE::_64B_COMPARE_DISABLE_64B_COMPARE : MI_SEMAPHORE_WAIT::_64B_COMPARE_DISABLE::_64B_COMPARE_DISABLE_32B_COMPARE);
 
         bool commandControlledInhibitContextSwitch = true;
-        if (debugManager.flags.OverrideCommandControlledInhibitContextSwitch.get() != -1) {
+        if (debugManager.flags.OverrideCommandControlledInhibitContextSwitch.get() != -1) [[unlikely]] {
             commandControlledInhibitContextSwitch = debugManager.flags.OverrideCommandControlledInhibitContextSwitch.get() == 1;
         }
         localCmd.setCommandControlledInhibitContextSwitch(commandControlledInhibitContextSwitch);
 
         bool semaphoreInterrupt = true;
-        if (debugManager.flags.OverrideSemaphoreInterrupt.get() != -1) {
+        if (debugManager.flags.OverrideSemaphoreInterrupt.get() != -1) [[unlikely]] {
             semaphoreInterrupt = debugManager.flags.OverrideSemaphoreInterrupt.get() == 1;
         }
         localCmd.setSemaphoreInterrupt(semaphoreInterrupt);
 
         bool fastModePoll = false;
-        if (debugManager.flags.OverrideFastModePoll.get() != -1) {
+        if (debugManager.flags.OverrideFastModePoll.get() != -1) [[unlikely]] {
             fastModePoll = debugManager.flags.OverrideFastModePoll.get() == 1;
         }
         localCmd.setFastModePoll(fastModePoll);

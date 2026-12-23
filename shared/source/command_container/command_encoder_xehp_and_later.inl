@@ -443,7 +443,7 @@ bool EncodeDispatchKernel<Family>::encode(CommandContainer &container, EncodeDis
         EncodeDispatchKernel<Family>::forceComputeWalkerPostSyncFlushWithWrite(walkerCmd);
     }
 
-    if (debugManager.flags.ForceComputeWalkerPostSyncFlush.get() == 1) {
+    if (debugManager.flags.ForceComputeWalkerPostSyncFlush.get() == 1) [[unlikely]] {
         auto &postSync = walkerCmd.getPostSync();
         postSync.setDataportPipelineFlush(true);
         postSync.setDataportSubsliceCacheFlush(true);
@@ -472,7 +472,7 @@ bool EncodeDispatchKernel<Family>::encode(CommandContainer &container, EncodeDis
                  walkerCmd.getThreadGroupIdZDimension(),
                  idd.getThreadGroupDispatchSize());
 
-    if (debugManager.flags.LogKernelDispatchStats.get() && !args.makeCommandView) {
+    if (debugManager.flags.LogKernelDispatchStats.get() && !args.makeCommandView) [[unlikely]] {
         container.trackKernelDispatchStats(kernelDescriptor, args.dispatchInterface->getGroupSize(),
                                            walkerCmd.getThreadGroupIdXDimension(), walkerCmd.getThreadGroupIdYDimension(), walkerCmd.getThreadGroupIdZDimension(),
                                            slmTotalSizePerThreadGroup, threadsPerThreadGroup, threadGroupCount,
@@ -607,7 +607,7 @@ template <typename Family>
 inline uint32_t EncodePostSync<Family>::getPostSyncMocs(const RootDeviceEnvironment &rootDeviceEnvironment, bool dcFlush) {
     auto gmmHelper = rootDeviceEnvironment.getGmmHelper();
 
-    if (debugManager.flags.OverridePostSyncMocs.get() != -1) {
+    if (debugManager.flags.OverridePostSyncMocs.get() != -1) [[unlikely]] {
         return debugManager.flags.OverridePostSyncMocs.get();
     }
 
@@ -722,7 +722,7 @@ void EncodeDispatchKernel<Family>::encodeThreadData(WalkerType &walkerCmd,
 
     walkerCmd.setMessageSimd(walkerCmd.getSimdSize());
 
-    if (debugManager.flags.ForceSimdMessageSizeInWalker.get() != -1) {
+    if (debugManager.flags.ForceSimdMessageSizeInWalker.get() != -1) [[unlikely]] {
         walkerCmd.setMessageSimd(debugManager.flags.ForceSimdMessageSizeInWalker.get());
     }
 
@@ -981,7 +981,7 @@ void EncodeDispatchKernel<Family>::forceComputeWalkerPostSyncFlushWithWrite(Walk
     using POSTSYNC_DATA = decltype(Family::template getPostSyncType<WalkerType>());
     using OperationType = typename POSTSYNC_DATA::OPERATION;
 
-    if (debugManager.flags.ForceComputeWalkerPostSyncFlushWithWrite.get() != -1) {
+    if (debugManager.flags.ForceComputeWalkerPostSyncFlushWithWrite.get() != -1) [[unlikely]] {
         auto &postSync = walkerCmd.getPostSync();
         postSync.setDataportPipelineFlush(true);
         postSync.setDataportSubsliceCacheFlush(true);
@@ -1028,7 +1028,7 @@ uint32_t EncodeDispatchKernel<Family>::calculateThreadGroupCountSharingSubsliceS
     const uint32_t workloadThreadGroupCountPerSubslice = EncodeDispatchKernel<Family>::calculateThreadGroupCountPerSubslice(hwInfo, slmArgs.workloadThreadGroupCount);
 
     uint32_t threadGroupHeadroom = hwInfo.caps.preferredSlmThreadGroupHeadroom;
-    if (debugManager.flags.OverridePreferredSlmThreadGroupHeadroom.get() != -1) {
+    if (debugManager.flags.OverridePreferredSlmThreadGroupHeadroom.get() != -1) [[unlikely]] {
         threadGroupHeadroom = static_cast<uint32_t>(debugManager.flags.OverridePreferredSlmThreadGroupHeadroom.get());
     }
     const uint32_t cappedThreadGroupCountWithHeadroom = std::min(maxConcurrentThreadGroupCountPerSubslice + threadGroupHeadroom, threadGroupCountPerSubsliceWithoutGrfLimit);
@@ -1072,7 +1072,7 @@ void EncodeDispatchKernel<Family>::encodeSlmSizePerSubSlice(InterfaceDescriptorT
         }
     }
 
-    if (debugManager.flags.OverridePreferredSlmAllocationSizePerDss.get() != -1) {
+    if (debugManager.flags.OverridePreferredSlmAllocationSizePerDss.get() != -1) [[unlikely]] {
         programmableIdPreferredSlmSize = static_cast<uint32_t>(debugManager.flags.OverridePreferredSlmAllocationSizePerDss.get());
     }
 
@@ -1161,7 +1161,7 @@ void EncodeDispatchKernel<Family>::encodeSlmSizePerThreadGroup(InterfaceDescript
 
     auto programmableSlmSizePerThreadGroup = EncodeDispatchKernel<Family>::computeSlmValues(hwInfo, slmTotalSizePerThreadGroup, releaseHelper);
 
-    if (debugManager.flags.OverrideSlmAllocationSize.get() != -1) {
+    if (debugManager.flags.OverrideSlmAllocationSize.get() != -1) [[unlikely]] {
         programmableSlmSizePerThreadGroup = static_cast<uint32_t>(debugManager.flags.OverrideSlmAllocationSize.get());
     }
     pInterfaceDescriptor->setSharedLocalMemorySize(programmableSlmSizePerThreadGroup);
@@ -1199,12 +1199,12 @@ void EncodeDispatchKernel<Family>::encodeThreadGroupDispatch(InterfaceDescriptor
         interfaceDescriptor.setThreadGroupDispatchSize(InterfaceDescriptorType::THREAD_GROUP_DISPATCH_SIZE_TG_SIZE_1);
 
         bool adjustTGDispatchSize = true;
-        if (debugManager.flags.AdjustThreadGroupDispatchSize.get() != -1) {
+        if (debugManager.flags.AdjustThreadGroupDispatchSize.get() != -1) [[unlikely]] {
             adjustTGDispatchSize = !!debugManager.flags.AdjustThreadGroupDispatchSize.get();
         }
         // apply v2 algorithm only for parts where MaxSubSlicesSupported is equal to SubSliceCount
         auto algorithmVersion = hwInfo.gtSystemInfo.MaxSubSlicesSupported == hwInfo.gtSystemInfo.SubSliceCount ? 2 : 1;
-        if (debugManager.flags.ForceThreadGroupDispatchSizeAlgorithm.get() != -1) {
+        if (debugManager.flags.ForceThreadGroupDispatchSizeAlgorithm.get() != -1) [[unlikely]] {
             algorithmVersion = debugManager.flags.ForceThreadGroupDispatchSizeAlgorithm.get();
         }
 
@@ -1296,7 +1296,7 @@ void EncodeDispatchKernel<Family>::encodeThreadGroupDispatch(InterfaceDescriptor
         }
     }
 
-    if (debugManager.flags.ForceThreadGroupDispatchSize.get() != -1) {
+    if (debugManager.flags.ForceThreadGroupDispatchSize.get() != -1) [[unlikely]] {
         interfaceDescriptor.setThreadGroupDispatchSize(static_cast<typename InterfaceDescriptorType::THREAD_GROUP_DISPATCH_SIZE>(
             debugManager.flags.ForceThreadGroupDispatchSize.get()));
     }

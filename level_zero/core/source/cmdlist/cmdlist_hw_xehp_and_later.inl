@@ -69,7 +69,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernelWithParams(K
 
     launchParams.inOrderNonWalkerSignalingRequired = isInOrderNonWalkerSignalingRequired(event) || signalEventAfterPerfCountersQueryEnd;
 
-    if (!launchParams.makeKernelCommandView && NEO::debugManager.flags.ForcePipeControlPriorToWalker.get()) {
+    if (!launchParams.makeKernelCommandView && NEO::debugManager.flags.ForcePipeControlPriorToWalker.get()) [[unlikely]] {
         NEO::PipeControlArgs args;
         NEO::MemorySynchronizationCommands<GfxFamily>::addSingleBarrier(*commandContainer.getCommandStream(), args);
     }
@@ -92,7 +92,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernelWithParams(K
     }
 
     const bool kernelUsesRayTracing = kernelImp->usesRayTracing();
-    if (kernelUsesRayTracing) {
+    if (kernelUsesRayTracing) [[unlikely]] {
         NEO::GraphicsAllocation *memoryBackedBuffer = device->getNEODevice()->getRTMemoryBackedBuffer();
         if (memoryBackedBuffer == nullptr) {
             return ZE_RESULT_ERROR_UNINITIALIZED;
@@ -267,7 +267,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernelWithParams(K
         this->indirectAllocationsAllowed = true;
     }
 
-    if (!launchParams.makeKernelCommandView && this->swTagsEnabled) {
+    if (!launchParams.makeKernelCommandView && this->swTagsEnabled) [[unlikely]] {
         neoDevice->getRootDeviceEnvironment().tagsManager->insertTag<GfxFamily, NEO::SWTags::KernelNameTag>(
             *commandContainer.getCommandStream(),
             *neoDevice,
@@ -304,7 +304,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernelWithParams(K
     const auto slmTotalSizePerThreadGroup = kernelImp->getSlmTotalSizePerThreadGroup();
     if (slmTotalSizePerThreadGroup > 0) {
         const auto localMemSize = static_cast<uint32_t>(neoDevice->getDeviceInfo().localMemSize);
-        if (localMemSize < slmTotalSizePerThreadGroup) {
+        if (localMemSize < slmTotalSizePerThreadGroup) [[unlikely]] {
             CREATE_DEBUG_STRING(str, "Size of SLM (%u) larger than available (%u)\n", slmTotalSizePerThreadGroup, localMemSize);
             deviceHandle->setErrorDescription(std::string(str.get()));
             PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Size of SLM (%u) larger than available (%u)\n", slmTotalSizePerThreadGroup, localMemSize);

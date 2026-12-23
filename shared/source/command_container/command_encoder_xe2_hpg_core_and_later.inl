@@ -13,7 +13,7 @@ namespace NEO {
 template <typename Family>
 size_t EncodeDispatchKernel<Family>::getDefaultIOHAlignment() {
     size_t alignment = Family::cacheLineSize;
-    if (NEO::debugManager.flags.ForceIOHAlignment.get() != -1) {
+    if (NEO::debugManager.flags.ForceIOHAlignment.get() != -1) [[unlikely]] {
         alignment = static_cast<size_t>(debugManager.flags.ForceIOHAlignment.get());
     }
     return alignment;

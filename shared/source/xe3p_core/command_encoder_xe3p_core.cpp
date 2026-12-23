@@ -156,7 +156,7 @@ void EncodeDispatchKernel<Family>::encodeAdditionalWalkerFields(const RootDevice
 
     auto maxNumberOfThreads = walkerArgs.maxFrontEndThreads;
     maxNumberOfThreads = std::max(64U, maxNumberOfThreads);
-    if (debugManager.flags.MaximumNumberOfThreads.get() != -1) {
+    if (debugManager.flags.MaximumNumberOfThreads.get() != -1) [[unlikely]] {
         maxNumberOfThreads = static_cast<uint32_t>(debugManager.flags.MaximumNumberOfThreads.get());
     }
     walkerCmd.setMaximumNumberOfThreads(maxNumberOfThreads);
@@ -182,18 +182,18 @@ void EncodeDispatchKernel<Family>::overrideDefaultValues(WalkerType &walkerCmd, 
 
     auto dynamicPerfSlmSizeCtrl = DYNAMIC_PREF_SLM_INCREASE::DYNAMIC_PREF_SLM_INCREASE_MAX_FULL;
 
-    if (debugManager.flags.OverrideDynamicPrefSlmIncrease.get() != -1) {
+    if (debugManager.flags.OverrideDynamicPrefSlmIncrease.get() != -1) [[unlikely]] {
         dynamicPerfSlmSizeCtrl = static_cast<DYNAMIC_PREF_SLM_INCREASE>(debugManager.flags.OverrideDynamicPrefSlmIncrease.get());
     }
 
     interfaceDescriptor.setDynamicPrefSlmIncrease(dynamicPerfSlmSizeCtrl);
 
-    if (debugManager.flags.OverDispatchControl.get() != -1) {
+    if (debugManager.flags.OverDispatchControl.get() != -1) [[unlikely]] {
         walkerCmd.setOverDispatchControl(static_cast<typename WalkerType::OVER_DISPATCH_CONTROL>(debugManager.flags.OverDispatchControl.get()));
     }
 
     bool disableOverdispatch = true;
-    if (debugManager.flags.ComputeOverdispatchDisable.get() != -1) {
+    if (debugManager.flags.ComputeOverdispatchDisable.get() != -1) [[unlikely]] {
         disableOverdispatch = static_cast<bool>(debugManager.flags.ComputeOverdispatchDisable.get());
     }
     walkerCmd.setComputeOverdispatchDisable(disableOverdispatch);

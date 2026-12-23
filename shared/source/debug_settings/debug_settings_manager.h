@@ -412,7 +412,7 @@ void printStringForMacroUseOnly(FileLoggerProxy<useRealFile> &loggerProvider, FI
 }
 
 #define PRINT_STRING(flag, stream, ...)                                   \
-    if (flag) {                                                           \
+    if (flag) [[unlikely]] {                                              \
         auto fileLogger = NEO::FileLoggerProxy{};                         \
         NEO::printStringForMacroUseOnly(fileLogger, stream, __VA_ARGS__); \
     }
