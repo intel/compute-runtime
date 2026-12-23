@@ -1869,9 +1869,9 @@ KernelExt *KernelImp::getExtension(uint32_t extensionType) {
 }
 
 uint32_t KernelImp::getIndirectSize() const {
-    uint32_t totalPayloadSize = getCrossThreadDataSize() + getPerThreadDataSizeForWholeThreadGroup();
+    uint32_t totalPayloadSize = this->getCrossThreadDataSize() + this->getPerThreadDataSizeForWholeThreadGroup();
 
-    if (getKernelDescriptor().kernelAttributes.flags.passInlineData) {
+    if (this->getImmutableData()->getDescriptor().kernelAttributes.flags.passInlineData) {
         if (totalPayloadSize > this->sharedState->walkerInlineDataSize) {
             totalPayloadSize -= this->sharedState->walkerInlineDataSize;
         } else {

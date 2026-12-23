@@ -315,13 +315,14 @@ class GraphicsAllocation : NEO::NonCopyableAndNonMovableClass {
             return;
         }
         OPTIONAL_UNRECOVERABLE_IF(contextId >= usageInfos.size());
-        if (usageInfos[contextId].taskCount == objectNotUsed) {
+        auto &usageInfo = usageInfos[contextId];
+        if (usageInfo.taskCount == objectNotUsed) {
             registeredContextsNum++;
         }
         if (newTaskCount == objectNotUsed) {
             registeredContextsNum--;
         }
-        usageInfos[contextId].taskCount = newTaskCount;
+        usageInfo.taskCount = newTaskCount;
     }
     MOCKABLE_VIRTUAL TaskCountType getTaskCount(uint32_t contextId) const {
         if (parentAllocation) {
@@ -355,8 +356,9 @@ class GraphicsAllocation : NEO::NonCopyableAndNonMovableClass {
             DEBUG_BREAK_IF(true);
             return;
         }
-        if (usageInfos[contextId].residencyTaskCount != GraphicsAllocation::objectAlwaysResident || newTaskCount == GraphicsAllocation::objectNotResident) {
-            usageInfos[contextId].residencyTaskCount = newTaskCount;
+        auto &usageInfo = usageInfos[contextId];
+        if (usageInfo.residencyTaskCount != GraphicsAllocation::objectAlwaysResident || newTaskCount == GraphicsAllocation::objectNotResident) {
+            usageInfo.residencyTaskCount = newTaskCount;
         }
     }
     TaskCountType getResidencyTaskCount(uint32_t contextId) const {
@@ -488,7 +490,11 @@ class GraphicsAllocation : NEO::NonCopyableAndNonMovableClass {
         this->reservedAddressRangeInfo.rangeSize = size;
     }
 
-    void prepareHostPtrForResidency(CommandStreamReceiver *csr);
+    void prepareHostPtrForResidency(CommandStreamReceiver *csr) {
+        if (this->getHostPtrTaskCountAssignment() > 0) {
+            this->updateHostPtrTaskCountForResidency(csr);
+        }
+    }
 
     Gmm *getDefaultGmm() const {
         return getGmm(0u);
@@ -649,6 +655,8 @@ class GraphicsAllocation : NEO::NonCopyableAndNonMovableClass {
     }
 
   protected:
+    void updateHostPtrTaskCountForResidency(CommandStreamReceiver *csr);
+
     const GraphicsAllocation &getGmmOwner() const {
         if (this->parentAllocation) {
             return this->parentAllocation->getGmmOwner();

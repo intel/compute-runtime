@@ -1428,6 +1428,17 @@ HWTEST2_F(ImmediateCommandListTest, givenCopyEngineAsyncCmdListWhenAppendingRegu
     EXPECT_TRUE(ultCsr->latestFlushedBatchBuffer.hasStallingCmds);
 }
 
+HWTEST_F(ImmediateCommandListTest, givenImmediateCmdListWithPendingCommandToPatchWhenAppendingKernelThenCommandIsPatchedAtFlush) {
+    uint64_t patchedSpace = std::numeric_limits<uint64_t>::max();
+    commandListImmediate->commandsToPatch.push_back(PatchNoopSpace{.pDestination = &patchedSpace, .patchSize = sizeof(patchedSpace)});
+
+    const ze_group_count_t groupCount{1, 1, 1};
+    CmdListKernelLaunchParams launchParams = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, commandListImmediate->appendLaunchKernel(kernel->toHandle(), groupCount, nullptr, 0, nullptr, launchParams));
+
+    EXPECT_EQ(0u, patchedSpace);
+}
+
 HWTEST_F(CommandListCreateTests, givenDeviceWhenCreatingCommandListForNotInternalUsageThenInternalEngineGroupIsNotUsed) {
     ze_command_list_handle_t commandList = nullptr;
     ze_command_list_desc_t desc = {ZE_STRUCTURE_TYPE_COMMAND_LIST_DESC};

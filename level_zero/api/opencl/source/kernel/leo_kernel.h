@@ -77,6 +77,7 @@ class Kernel : public BaseObject<_cl_kernel> {
     cl_int setIndirectAccess(cl_kernel_exec_info flag, cl_bool val);
     void setExecInfoAllocations(cl_kernel_exec_info paramName, void *const *pointers, size_t numPointers);
     void addExecInfoAllocationsToResidency(ze_command_list_handle_t commandList, uint32_t rootDeviceIndex) const;
+    bool hasExecInfoAllocations() const { return !this->svmExecInfoAllocations.empty() || !this->usmExecInfoAllocations.empty(); }
     cl_int setThreadArbitrationPolicy(uint32_t flag);
     cl_int setKernelExecutionType(cl_execution_info_kernel_type_intel type);
     NEO::KernelExecutionType getExecutionType() const { return this->executionType; }

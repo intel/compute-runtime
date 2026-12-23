@@ -210,15 +210,16 @@ void CommandStreamReceiver::makeResident(MultiGraphicsAllocation &gfxAllocation)
 }
 
 void CommandStreamReceiver::makeResident(GraphicsAllocation &gfxAllocation) {
-    auto submissionTaskCount = this->taskCount + 1;
+    const auto submissionTaskCount = this->taskCount + 1;
+    const auto contextId = this->osContext->getContextId();
 
-    gfxAllocation.updateTaskCount(submissionTaskCount, osContext->getContextId());
+    gfxAllocation.updateTaskCount(submissionTaskCount, contextId);
 
-    if (gfxAllocation.isResidencyTaskCountBelow(submissionTaskCount, osContext->getContextId())) {
+    if (gfxAllocation.isResidencyTaskCountBelow(submissionTaskCount, contextId)) {
         auto pushAllocations = this->pushAllocationsForMakeResident;
 
-        if (debugManager.flags.MakeEachAllocationResident.get() != -1) {
-            pushAllocations = !debugManager.flags.MakeEachAllocationResident.get();
+        if (const auto makeEachAllocationResident = debugManager.flags.MakeEachAllocationResident.get(); makeEachAllocationResident != -1) {
+            pushAllocations = !makeEachAllocationResident;
         }
 
         if (pushAllocations) {
@@ -226,29 +227,30 @@ void CommandStreamReceiver::makeResident(GraphicsAllocation &gfxAllocation) {
         }
 
         if (this->dispatchMode == DispatchMode::batchedDispatch) {
-            checkForNewResources(submissionTaskCount, gfxAllocation.getTaskCount(osContext->getContextId()), gfxAllocation);
-            if (!gfxAllocation.isResident(osContext->getContextId())) {
+            checkForNewResources(submissionTaskCount, gfxAllocation.getTaskCount(contextId), gfxAllocation);
+            if (!gfxAllocation.isResident(contextId)) {
                 this->totalMemoryUsed += gfxAllocation.getUnderlyingBufferSize();
             }
         }
     }
 
-    gfxAllocation.updateResidencyTaskCount(submissionTaskCount, osContext->getContextId());
+    gfxAllocation.updateResidencyTaskCount(submissionTaskCount, contextId);
 }
 
 void CommandStreamReceiver::processEviction() {}
 
 void CommandStreamReceiver::makeNonResident(GraphicsAllocation &gfxAllocation) {
-    if (gfxAllocation.isResident(osContext->getContextId())) {
-        if (gfxAllocation.peekEvictable() && !gfxAllocation.isAlwaysResident(osContext->getContextId())) {
+    const auto contextId = this->osContext->getContextId();
+    if (gfxAllocation.isResident(contextId)) {
+        if (gfxAllocation.peekEvictable() && !gfxAllocation.isAlwaysResident(contextId)) {
             this->addToEvictionContainer(gfxAllocation);
         } else {
             gfxAllocation.setEvictable(true);
         }
     }
 
-    if (!gfxAllocation.isAlwaysResident(this->osContext->getContextId())) {
-        gfxAllocation.releaseResidencyInOsContext(this->osContext->getContextId());
+    if (!gfxAllocation.isAlwaysResident(contextId)) {
+        gfxAllocation.releaseResidencyInOsContext(contextId);
     }
 }
 

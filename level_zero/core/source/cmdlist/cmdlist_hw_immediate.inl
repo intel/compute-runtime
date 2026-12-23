@@ -169,12 +169,15 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::checkAvailableSpace(u
         commandSize += NEO::BlitCommandsHelper<GfxFamily>::getSizeForDebugPauseCommands(rootDeviceEnvironment);
     }
 
-    size_t semaphoreWaitSize = NEO::EncodeSemaphore<GfxFamily>::getSizeMiSemaphoreWait();
-    if (NEO::InOrderProgrammingHelpers::isLriFor64bDataProgrammingRequired(this->isQwordInOrderCounter(), this->device->getDeviceInfo().semaphore64bCmdSupport)) {
-        semaphoreWaitSize += 2 * NEO::EncodeSetMMIO<GfxFamily>::sizeIMM;
+    size_t waitEventsSize = 0;
+    if (numEvents > 0) {
+        size_t semaphoreWaitSize = NEO::EncodeSemaphore<GfxFamily>::getSizeMiSemaphoreWait();
+        if (NEO::InOrderProgrammingHelpers::isLriFor64bDataProgrammingRequired(this->isQwordInOrderCounter(), this->device->getDeviceInfo().semaphore64bCmdSupport)) {
+            semaphoreWaitSize += 2 * NEO::EncodeSetMMIO<GfxFamily>::sizeIMM;
+        }
+        const size_t devicePartitionCount = this->inOrderAtomicSignalingEnabled ? 1 : this->device->getNEODevice()->getDeviceBitfield().count();
+        waitEventsSize = devicePartitionCount * semaphoreWaitSize * numEvents;
     }
-    const size_t devicePartitionCount = this->inOrderAtomicSignalingEnabled ? 1 : this->device->getNEODevice()->getDeviceBitfield().count();
-    const size_t waitEventsSize = devicePartitionCount * semaphoreWaitSize * numEvents;
     const size_t requiredSize = commandSize + waitEventsSize;
     if (this->commandContainer.getCommandStream()->getAvailableSpace() < requiredSize) {
         bool requireSystemMemoryCommandBuffer = !hasRelaxedOrderingDependencies && !requestCommandBufferInLocalMem;
@@ -335,8 +338,7 @@ void CommandListCoreFamilyImmediate<gfxCoreFamily>::handleHeapsAndResidencyForIm
     NEO::IndirectHeap *ioh = this->commandContainer.getIndirectHeap(NEO::IndirectHeap::Type::indirectObject);
     NEO::IndirectHeap *ssh = nullptr;
 
-    const auto bindlessHeapsHelper = this->device->getNEODevice()->getBindlessHeapsHelper();
-    const bool useGlobalHeaps = bindlessHeapsHelper != nullptr;
+    const bool useGlobalHeaps = streamStatesSupported && this->device->getNEODevice()->getBindlessHeapsHelper() != nullptr;
     auto csr = getCsr(false);
 
     csr->makeResident(*ioh->getGraphicsAllocation());
@@ -405,7 +407,7 @@ void CommandListCoreFamilyImmediate<gfxCoreFamily>::handleHeapsAndResidencyForIm
             csr->makeResident(*debugger->getSbaTrackingBuffer(csr->getOsContext().getContextId()));
         }
         csr->makeResident(*this->device->getDebugSurface());
-        if (bindlessHeapsHelper) {
+        if (const auto bindlessHeapsHelper = this->device->getNEODevice()->getBindlessHeapsHelper(); bindlessHeapsHelper != nullptr) {
             auto specialSsh = bindlessHeapsHelper->getHeap(NEO::BindlessHeapsHelper::specialSsh);
             UNRECOVERABLE_IF(specialSsh == nullptr);
             csr->makeResident(*specialSsh->getGraphicsAllocation());
@@ -693,7 +695,9 @@ inline ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::executeCommand
             this->removeMemoryPrefetchAllocations();
         }
 
-        static_cast<CommandQueueHw<gfxCoreFamily> *>(this->cmdQImmediate)->patchCommands(*this, 0u, false, false, nullptr);
+        if (!this->commandsToPatch.empty()) {
+            static_cast<CommandQueueHw<gfxCoreFamily> *>(this->cmdQImmediate)->patchCommands(*this, 0u, false, false, nullptr);
+        }
     } else {
         lockForIndirect = std::move(*outerLockForIndirect);
         cmdQ->makeResidentForResidencyContainer(this->commandContainer.getResidencyContainer());

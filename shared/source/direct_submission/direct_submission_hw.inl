@@ -709,7 +709,8 @@ bool DirectSubmissionHw<GfxFamily, Dispatcher>::dispatchCommandBuffer(BatchBuffe
 
 template <typename GfxFamily, typename Dispatcher>
 bool DirectSubmissionHw<GfxFamily, Dispatcher>::submitCommandBufferToGpu(bool needStart, uint64_t gpuAddress, size_t size, bool needWait, const ResidencyContainer *allocationsForResidency) {
-    if (this->isAubWritingDirectSubmission()) {
+    const bool aubWritingDirectSubmission = this->isAubWritingDirectSubmission();
+    if (aubWritingDirectSubmission) {
         size = alignUp(static_cast<size_t>(this->ringCommandStream.getCurrentGpuAddressPosition() - gpuAddress), MemoryConstants::cacheLineSize);
     }
     if (needStart) {
@@ -723,13 +724,13 @@ bool DirectSubmissionHw<GfxFamily, Dispatcher>::submitCommandBufferToGpu(bool ne
     if (needWait) {
         handleResidency(nullptr);
     }
-    if (!this->csr.isHardwareMode() && !this->isAubWritingDirectSubmission()) {
+    if (!this->csr.isHardwareMode() && !aubWritingDirectSubmission) {
         handleResidency(allocationsForResidency);
     }
 
     this->unblockGpu();
 
-    if (this->isAubWritingDirectSubmission()) {
+    if (aubWritingDirectSubmission) {
         this->submit(gpuAddress, size, allocationsForResidency);
     }
     return true;

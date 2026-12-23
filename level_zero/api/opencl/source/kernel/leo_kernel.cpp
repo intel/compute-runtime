@@ -539,7 +539,7 @@ void Kernel::setExecInfoAllocations(cl_kernel_exec_info paramName, void *const *
 }
 
 void Kernel::addExecInfoAllocationsToResidency(ze_command_list_handle_t commandList, uint32_t rootDeviceIndex) const {
-    if (this->svmExecInfoAllocations.empty() && this->usmExecInfoAllocations.empty()) [[likely]] {
+    if (!this->hasExecInfoAllocations()) [[likely]] {
         return;
     }
     auto &commandContainer = L0::CommandList::fromHandle(commandList)->getCmdContainer();

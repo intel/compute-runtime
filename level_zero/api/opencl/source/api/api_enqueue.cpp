@@ -67,7 +67,9 @@ void makeKernelArgsResident(Kernel &kernel, CommandQueue &commandQueue, EventHan
     for (const auto &[argIndex, pImage] : kernel.getImageArgs()) {
         migrateToQueue(*pImage, commandQueue, waitEvents);
     }
-    kernel.addExecInfoAllocationsToResidency(commandQueue.getL0Handle(), commandQueue.getDevice()->getRootDeviceIndex());
+    if (kernel.hasExecInfoAllocations()) {
+        kernel.addExecInfoAllocationsToResidency(commandQueue.getL0Handle(), commandQueue.getDevice()->getRootDeviceIndex());
+    }
 }
 
 bool hasSvmDeviceStorage(const SvmAllocationData *svmData) {

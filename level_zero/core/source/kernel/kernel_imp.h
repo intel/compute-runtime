@@ -93,7 +93,7 @@ struct KernelImp : Kernel {
     uint32_t suggestMaxCooperativeGroupCount(NEO::EngineGroupType engineGroupType, uint32_t *groupSize, bool forceSingleTileQuery);
 
     const uint8_t *getCrossThreadData() const override { return privateState.crossThreadData.data(); }
-    uint32_t getCrossThreadDataSize() const override { return static_cast<uint32_t>(privateState.crossThreadData.size()); }
+    uint32_t getCrossThreadDataSize() const final { return static_cast<uint32_t>(privateState.crossThreadData.size()); }
 
     const std::vector<NEO::GraphicsAllocation *> &getArgumentsResidencyContainer() const override {
         return privateState.argumentsResidencyContainer;
@@ -128,7 +128,7 @@ struct KernelImp : Kernel {
     ze_result_t initialize(const ze_kernel_desc_t *desc);
 
     const uint8_t *getPerThreadData() const override { return privateState.perThreadDataForWholeThreadGroup; }
-    uint32_t getPerThreadDataSizeForWholeThreadGroup() const override { return privateState.perThreadDataSizeForWholeThreadGroup; }
+    uint32_t getPerThreadDataSizeForWholeThreadGroup() const final { return privateState.perThreadDataSizeForWholeThreadGroup; }
 
     uint32_t getPerThreadDataSize() const override { return privateState.perThreadDataSize; }
     uint32_t getNumThreadsPerThreadGroup() const override { return privateState.numThreadsPerThreadGroup; }
@@ -151,7 +151,7 @@ struct KernelImp : Kernel {
 
     const uint8_t *getDynamicStateHeapData() const override { return privateState.dynamicStateHeapData.data(); }
 
-    const KernelImmutableData *getImmutableData() const override { return sharedState->kernelImmData; }
+    const KernelImmutableData *getImmutableData() const final { return sharedState->kernelImmData; }
 
     UnifiedMemoryControls getUnifiedMemoryControls() const override { return privateState.unifiedMemoryControls; }
     bool hasIndirectAllocationsAllowed() const override;

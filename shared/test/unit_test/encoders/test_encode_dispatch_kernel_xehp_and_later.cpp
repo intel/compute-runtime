@@ -15,6 +15,7 @@
 #include "shared/source/helpers/ptr_math.h"
 #include "shared/source/helpers/simd_helper.h"
 #include "shared/source/indirect_heap/heap_size.h"
+#include "shared/source/kernel/implicit_args_helper.h"
 #include "shared/source/os_interface/os_interface.h"
 #include "shared/source/os_interface/product_helper.h"
 #include "shared/source/release_helpers/release_helper/release_helper.h"
@@ -684,6 +685,31 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, CommandEncodeStatesTest, givenInlineDataRequiredIsF
 
     size_t expectedSizeIOH = alignUp(dispatchInterface->getCrossThreadDataSize() +
                                          dispatchInterface->getPerThreadDataSizeForWholeThreadGroup(),
+                                     NEO::EncodeDispatchKernel<FamilyType>::getDefaultIOHAlignment());
+    auto heap = cmdContainer->getIndirectHeap(HeapType::indirectObject);
+    EXPECT_EQ(expectedSizeIOH, heap->getUsed());
+}
+
+HWCMDTEST_F(IGFX_XE_HP_CORE, CommandEncodeStatesTest, givenImplicitArgsWhenEncodingWalkerThenImplicitArgsArePatchedInIndirectHeap) {
+    using DefaultWalkerType = typename FamilyType::DefaultWalkerType;
+    uint32_t dims[] = {1, 1, 1};
+    std::unique_ptr<MockDispatchKernelEncoder> dispatchInterface(new MockDispatchKernelEncoder());
+    dispatchInterface->kernelDescriptor.kernelAttributes.flags.passInlineData = false;
+
+    ImplicitArgs implicitArgs{};
+    implicitArgs.initializeHeader(1);
+    implicitArgs.setLocalSize(1, 1, 1);
+    dispatchInterface->implicitArgsPtr = &implicitArgs;
+
+    EncodeDispatchKernelArgs dispatchArgs = createDefaultDispatchKernelArgs(pDevice, dispatchInterface.get(), dims, false);
+    EncodeDispatchKernel<FamilyType>::template encode<DefaultWalkerType>(*cmdContainer.get(), dispatchArgs);
+
+    ASSERT_NE(nullptr, dispatchArgs.outImplicitArgsPtr);
+    EXPECT_EQ(0, memcmp(dispatchArgs.outImplicitArgsPtr, &implicitArgs, implicitArgs.v0.header.structSize));
+
+    size_t expectedSizeIOH = alignUp(dispatchInterface->getCrossThreadDataSize() +
+                                         dispatchInterface->getPerThreadDataSizeForWholeThreadGroup() +
+                                         ImplicitArgsHelper::getSizeForImplicitArgsPatching(&implicitArgs, dispatchInterface->getKernelDescriptor(), false, pDevice->getRootDeviceEnvironment()),
                                      NEO::EncodeDispatchKernel<FamilyType>::getDefaultIOHAlignment());
     auto heap = cmdContainer->getIndirectHeap(HeapType::indirectObject);
     EXPECT_EQ(expectedSizeIOH, heap->getUsed());

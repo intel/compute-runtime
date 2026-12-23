@@ -319,14 +319,15 @@ void DrmCommandStreamReceiver<GfxFamily>::makeNonResident(GraphicsAllocation &gf
     // Vector is moved to command buffer inside flush.
     // If flush wasn't called we need to make all objects non-resident.
     // If makeNonResident is called before flush, vector will be cleared.
-    if (gfxAllocation.isResident(this->osContext->getContextId())) {
+    const auto contextId = this->osContext->getContextId();
+    if (gfxAllocation.isResident(contextId)) {
         if (this->residency.size() != 0) {
             this->residency.clear();
         }
     }
 
-    if (!gfxAllocation.isAlwaysResident(this->osContext->getContextId())) {
-        gfxAllocation.releaseResidencyInOsContext(this->osContext->getContextId());
+    if (!gfxAllocation.isAlwaysResident(contextId)) {
+        gfxAllocation.releaseResidencyInOsContext(contextId);
     }
 }
 

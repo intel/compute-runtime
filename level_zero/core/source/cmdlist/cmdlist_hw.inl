@@ -613,9 +613,10 @@ void CommandListCoreFamily<gfxCoreFamily>::prefetchKernelMemory(NEO::LinearStrea
     NEO::EncodeMemoryPrefetch<GfxFamily>::programAdditionalMemoryPrefetch(cmdStream, *iohAllocation, indirectSize, iohOffset, rootExecEnv);
     NEO::EncodeMemoryPrefetch<GfxFamily>::programMemoryPrefetch(cmdStream, *iohAllocation, indirectSize, iohOffset, rootExecEnv);
 
-    auto isaSizeToPrefetch = rootExecEnv.getHelper<NEO::ProductHelper>().getIsaPrefetchSize(kernel.getImmutableData()->getIsaSizeWithoutPadding());
-    const auto &isaAllocation = *kernel.getIsaAllocation();
-    const auto isaOffset = kernel.getIsaOffsetInParentAllocation();
+    const auto kernelImmutableData = kernel.getImmutableData();
+    auto isaSizeToPrefetch = rootExecEnv.getHelper<NEO::ProductHelper>().getIsaPrefetchSize(kernelImmutableData->getIsaSizeWithoutPadding());
+    const auto &isaAllocation = *kernelImmutableData->getIsaGraphicsAllocation();
+    const auto isaOffset = static_cast<uint64_t>(kernelImmutableData->getIsaOffsetInParentAllocation());
     NEO::EncodeMemoryPrefetch<GfxFamily>::programAdditionalMemoryPrefetch(cmdStream, isaAllocation, isaSizeToPrefetch, isaOffset, rootExecEnv);
     NEO::EncodeMemoryPrefetch<GfxFamily>::programMemoryPrefetch(cmdStream, isaAllocation, isaSizeToPrefetch, isaOffset, rootExecEnv);
 
@@ -4147,7 +4148,7 @@ template <GFXCORE_FAMILY gfxCoreFamily>
 NEO::GraphicsAllocation *CommandListCoreFamily<gfxCoreFamily>::getDeviceCounterAllocForResidency(NEO::GraphicsAllocation *counterDeviceAlloc) {
     NEO::GraphicsAllocation *counterDeviceAllocForResidency = counterDeviceAlloc;
 
-    if (counterDeviceAllocForResidency && (counterDeviceAllocForResidency->getRootDeviceIndex() != device->getRootDeviceIndex())) {
+    if (counterDeviceAllocForResidency && (counterDeviceAllocForResidency->getRootDeviceIndex() != device->getNEODevice()->getRootDeviceIndex())) {
         DriverHandle *driverHandle = device->getDriverHandle();
 
         counterDeviceAllocForResidency = driverHandle->getCounterPeerAllocation(device, *counterDeviceAllocForResidency);
@@ -4269,7 +4270,7 @@ void CommandListCoreFamily<gfxCoreFamily>::appendWaitOnInOrderDependency(NEO::Gr
 
     uint64_t gpuAddress = deviceBaseCounterGpuVa + offset;
 
-    const uint32_t immWriteOffset = device->getL0GfxCoreHelper().getImmediateWritePostSyncOffset();
+    const uint32_t immWriteOffset = (deviceCounterPartitionCount > 1) ? device->getL0GfxCoreHelper().getImmediateWritePostSyncOffset() : 0u;
     const bool copyOnlyWait = isCopyOnly(dualStreamCopyOffloadOperation);
 
     for (uint32_t i = 0; i < deviceCounterPartitionCount; i++) {

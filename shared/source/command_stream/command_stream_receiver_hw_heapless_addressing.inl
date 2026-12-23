@@ -128,7 +128,8 @@ CompletionStamp CommandStreamReceiverHw<GfxFamily>::flushTaskHeapless(
 
     auto estimatedSize = getRequiredCmdStreamHeaplessSizeAligned(dispatchFlags, device);
 
-    bool stateCacheFlushRequired = device.getBindlessHeapsHelper() ? device.getBindlessHeapsHelper()->getStateDirtyForContext(getOsContext().getContextId()) : false;
+    const auto bindlessHeapsHelper = device.getBindlessHeapsHelper();
+    bool stateCacheFlushRequired = bindlessHeapsHelper ? bindlessHeapsHelper->getStateDirtyForContext(getOsContext().getContextId()) : false;
     if (stateCacheFlushRequired) {
         estimatedSize += MemorySynchronizationCommands<GfxFamily>::getSizeForSingleBarrier();
     }
@@ -149,7 +150,7 @@ CompletionStamp CommandStreamReceiverHw<GfxFamily>::flushTaskHeapless(
     }
 
     if (stateCacheFlushRequired) {
-        device.getBindlessHeapsHelper()->clearStateDirtyForContext(getOsContext().getContextId());
+        bindlessHeapsHelper->clearStateDirtyForContext(getOsContext().getContextId());
         MemorySynchronizationCommands<GfxFamily>::addStateCacheFlush(commandStreamCSR, device.getRootDeviceEnvironment());
     }
 
@@ -235,7 +236,8 @@ CompletionStamp CommandStreamReceiverHw<GfxFamily>::flushImmediateTaskHeapless(
         if (isHeaplessPrologRequired) {
             flushData.estimatedSize += getCmdSizeForHeaplessPrologue(device);
         }
-        flushData.stateCacheFlushRequired = device.getBindlessHeapsHelper() ? device.getBindlessHeapsHelper()->getStateDirtyForContext(getOsContext().getContextId()) : false;
+        const auto bindlessHeapsHelper = device.getBindlessHeapsHelper();
+        flushData.stateCacheFlushRequired = bindlessHeapsHelper ? bindlessHeapsHelper->getStateDirtyForContext(getOsContext().getContextId()) : false;
         if (flushData.stateCacheFlushRequired) {
             flushData.estimatedSize += MemorySynchronizationCommands<GfxFamily>::getSizeForSingleBarrier();
         }

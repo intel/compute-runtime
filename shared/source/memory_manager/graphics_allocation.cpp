@@ -161,14 +161,12 @@ bool GraphicsAllocation::isTbxWritable(uint32_t banks) const {
     return isAnyBitSet(aubInfo.tbxWritable, banks);
 }
 
-void GraphicsAllocation::prepareHostPtrForResidency(CommandStreamReceiver *csr) {
-    if (getHostPtrTaskCountAssignment() > 0) {
-        auto allocTaskCount = getTaskCount(csr->getOsContext().getContextId());
-        auto currentTaskCount = csr->peekTaskCount() + 1;
-        if (currentTaskCount > allocTaskCount || allocTaskCount == GraphicsAllocation::objectNotResident) {
-            updateTaskCount(currentTaskCount, csr->getOsContext().getContextId());
-            decrementHostPtrTaskCountAssignment();
-        }
+void GraphicsAllocation::updateHostPtrTaskCountForResidency(CommandStreamReceiver *csr) {
+    auto allocTaskCount = getTaskCount(csr->getOsContext().getContextId());
+    auto currentTaskCount = csr->peekTaskCount() + 1;
+    if (currentTaskCount > allocTaskCount || allocTaskCount == GraphicsAllocation::objectNotResident) {
+        updateTaskCount(currentTaskCount, csr->getOsContext().getContextId());
+        decrementHostPtrTaskCountAssignment();
     }
 }
 

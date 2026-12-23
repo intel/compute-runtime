@@ -91,7 +91,8 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernelWithParams(K
         }
     }
 
-    if (kernelImp->usesRayTracing()) {
+    const bool kernelUsesRayTracing = kernelImp->usesRayTracing();
+    if (kernelUsesRayTracing) {
         NEO::GraphicsAllocation *memoryBackedBuffer = device->getNEODevice()->getRTMemoryBackedBuffer();
         if (memoryBackedBuffer == nullptr) {
             return ZE_RESULT_ERROR_UNINITIALIZED;
@@ -155,7 +156,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernelWithParams(K
                                                         NEO::EncodeDispatchKernel<GfxFamily>::getDefaultSshAlignment()};
 
             // update SSH size - when global bindless addressing is used, kernel args may not require ssh space
-            if (kernel->getSurfaceStateHeapDataSize() == 0) {
+            if (requiredSshSize == 0) {
                 sshReserveArgs.size = 0;
             }
 
@@ -300,13 +301,15 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernelWithParams(K
         }
     }
 
-    auto localMemSize = static_cast<uint32_t>(neoDevice->getDeviceInfo().localMemSize);
-    auto slmTotalSizePerThreadGroup = kernelImp->getSlmTotalSizePerThreadGroup();
-    if (slmTotalSizePerThreadGroup > 0 && localMemSize < slmTotalSizePerThreadGroup) {
-        CREATE_DEBUG_STRING(str, "Size of SLM (%u) larger than available (%u)\n", slmTotalSizePerThreadGroup, localMemSize);
-        deviceHandle->setErrorDescription(std::string(str.get()));
-        PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Size of SLM (%u) larger than available (%u)\n", slmTotalSizePerThreadGroup, localMemSize);
-        return ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY;
+    const auto slmTotalSizePerThreadGroup = kernelImp->getSlmTotalSizePerThreadGroup();
+    if (slmTotalSizePerThreadGroup > 0) {
+        const auto localMemSize = static_cast<uint32_t>(neoDevice->getDeviceInfo().localMemSize);
+        if (localMemSize < slmTotalSizePerThreadGroup) {
+            CREATE_DEBUG_STRING(str, "Size of SLM (%u) larger than available (%u)\n", slmTotalSizePerThreadGroup, localMemSize);
+            deviceHandle->setErrorDescription(std::string(str.get()));
+            PRINT_STRING(NEO::debugManager.flags.PrintDebugMessages.get(), stderr, "Size of SLM (%u) larger than available (%u)\n", slmTotalSizePerThreadGroup, localMemSize);
+            return ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY;
+        }
     }
 
     if (compactEvent) {
@@ -322,8 +325,8 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernelWithParams(K
     uint64_t inOrderIncrementGpuAddress = 0;
     NEO::InOrderExecInfo *inOrderExecInfo = nullptr;
 
-    const bool multipleCsrClients = this->isImmediateType() && (this->getCsr(false)->getNumClients() >= 2u);
-    const bool skipWalkerPostSync = this->isWalkerPostSyncSkipEnabled && !event && !launchParams.isKernelSplitOperation && !multipleCsrClients;
+    const bool skipWalkerPostSync = this->isWalkerPostSyncSkipEnabled && !event && !launchParams.isKernelSplitOperation &&
+                                    !(this->isImmediateType() && (this->getCsr(false)->getNumClients() >= 2u));
 
     if (!launchParams.makeKernelCommandView) {
         inOrderExecSignalRequired = (this->isInOrderExecutionEnabled() && !launchParams.isKernelSplitOperation && !launchParams.pipeControlSignalling);
@@ -420,7 +423,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernelWithParams(K
         .isHeaplessModeEnabled = this->heaplessModeEnabled,
         .immediateScratchAddressPatching = !this->scratchAddressPatchingEnabled,
         .makeCommandView = launchParams.makeKernelCommandView,
-        .kernelUsesRayTracing = kernelImp->usesRayTracing(),
+        .kernelUsesRayTracing = kernelUsesRayTracing,
         .threadDataCacheHitOnPrefetch = launchParams.threadDataCacheHitOnPrefetch,
         .isThreadDataHashValid = std::exchange(launchParams.isThreadDataHashValid, false),
     };
@@ -557,7 +560,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernelWithParams(K
         kernelWithAssertAppended = true;
     }
 
-    const bool programStateCacheInvalidation = kernelImp->usesRayTracing() || isStateCacheInvalidationWaRequired(*kernelImp);
+    const bool programStateCacheInvalidation = kernelUsesRayTracing || isStateCacheInvalidationWaRequired(*kernelImp);
 
     if (!launchParams.makeKernelCommandView && programStateCacheInvalidation) {
         NEO::PipeControlArgs args{};

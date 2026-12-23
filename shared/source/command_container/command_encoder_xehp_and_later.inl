@@ -115,7 +115,7 @@ bool EncodeDispatchKernel<Family>::encode(CommandContainer &container, EncodeDis
         }
         idd.setKernelStartPointer(kernelStartPointer);
     }
-    if (args.dispatchInterface->getKernelDescriptor().kernelAttributes.flags.usesAssert && args.device->getL0Debugger() != nullptr) {
+    if (kernelDescriptor.kernelAttributes.flags.usesAssert && args.device->getL0Debugger() != nullptr) {
         idd.setSoftwareExceptionEnable(1);
     }
 
@@ -128,7 +128,8 @@ bool EncodeDispatchKernel<Family>::encode(CommandContainer &container, EncodeDis
 
     EncodeDispatchKernel<Family>::encodeEuSchedulingPolicy(&idd, args.dispatchInterface->getThreadArbitrationPolicy(), args.defaultPipelinedThreadArbitrationPolicy);
 
-    EncodeDispatchKernel<Family>::encodeSlmSizePerThreadGroup(&idd, rootDeviceEnvironment, args.dispatchInterface->getSlmTotalSizePerThreadGroup(), heaplessModeEnabled);
+    const uint32_t slmTotalSizePerThreadGroup = args.dispatchInterface->getSlmTotalSizePerThreadGroup();
+    EncodeDispatchKernel<Family>::encodeSlmSizePerThreadGroup(&idd, rootDeviceEnvironment, slmTotalSizePerThreadGroup, heaplessModeEnabled);
 
     auto bindingTableStateCount = kernelDescriptor.payloadMappings.bindingTable.numEntries;
     bool sshProgrammingRequired = true;
@@ -265,8 +266,12 @@ bool EncodeDispatchKernel<Family>::encode(CommandContainer &container, EncodeDis
         return false;
     }
     uint32_t sizeThreadData = sizePerThreadDataForWholeGroup + sizeCrossThreadData;
-    uint32_t sizeForImplicitArgsPatching = NEO::ImplicitArgsHelper::getSizeForImplicitArgsPatching(pImplicitArgs, kernelDescriptor, !localIdsGenerationByRuntime, rootDeviceEnvironment);
-    uint32_t sizeForImplicitArgsStruct = NEO::ImplicitArgsHelper::getSizeForImplicitArgsStruct(pImplicitArgs, kernelDescriptor, true, rootDeviceEnvironment);
+    uint32_t sizeForImplicitArgsPatching = 0u;
+    uint32_t sizeForImplicitArgsStruct = 0u;
+    if (pImplicitArgs) {
+        sizeForImplicitArgsPatching = NEO::ImplicitArgsHelper::getSizeForImplicitArgsPatching(pImplicitArgs, kernelDescriptor, !localIdsGenerationByRuntime, rootDeviceEnvironment);
+        sizeForImplicitArgsStruct = NEO::ImplicitArgsHelper::getSizeForImplicitArgsStruct(pImplicitArgs, kernelDescriptor, true, rootDeviceEnvironment);
+    }
     uint32_t iohRequiredSize = sizeThreadData + sizeForImplicitArgsPatching + args.reserveExtraPayloadSpace;
     IndirectParamsInInlineDataArgs encodeIndirectParamsArgs{};
     {
@@ -450,7 +455,7 @@ bool EncodeDispatchKernel<Family>::encode(CommandContainer &container, EncodeDis
                                                   : walkerCmd.getThreadGroupIdXDimension() * walkerCmd.getThreadGroupIdYDimension() * walkerCmd.getThreadGroupIdZDimension();
     EncodeDispatchKernel<Family>::encodeThreadGroupDispatch(idd, *args.device, hwInfo, threadDimsVec, threadGroupCount,
                                                             kernelDescriptor.kernelMetadata.requiredThreadGroupDispatchSize, kernelDescriptor.kernelAttributes.numGrfRequired, threadsPerThreadGroup,
-                                                            args.dispatchInterface->getSlmTotalSizePerThreadGroup() > 0, walkerCmd);
+                                                            slmTotalSizePerThreadGroup > 0, walkerCmd);
     PRINT_STRING(debugManager.flags.PrintKernelDispatchParameters.get(), stdout,
                  "kernel, %s, grfCount, %d, simdSize, %d, tilesCount, %d, implicitScaling, %s, slmTotalSize, %d, threadGroupCount, %d, threadsPerThreadGroup, %d, numberOfThreadsInGpgpuThreadGroup, %d, threadGroupDimensions, %d, %d, %d, threadGroupDispatchSize enum, %d\n",
                  kernelDescriptor.kernelMetadata.kernelName.c_str(),
@@ -458,7 +463,7 @@ bool EncodeDispatchKernel<Family>::encode(CommandContainer &container, EncodeDis
                  kernelDescriptor.kernelAttributes.simdSize,
                  args.device->getNumSubDevices(),
                  ImplicitScalingHelper::isImplicitScalingEnabled(args.device->getDeviceBitfield(), true) ? "Yes" : "no",
-                 args.dispatchInterface->getSlmTotalSizePerThreadGroup(),
+                 slmTotalSizePerThreadGroup,
                  threadGroupCount,
                  threadsPerThreadGroup,
                  idd.getNumberOfThreadsInGpgpuThreadGroup(),
@@ -470,14 +475,14 @@ bool EncodeDispatchKernel<Family>::encode(CommandContainer &container, EncodeDis
     if (debugManager.flags.LogKernelDispatchStats.get() && !args.makeCommandView) {
         container.trackKernelDispatchStats(kernelDescriptor, args.dispatchInterface->getGroupSize(),
                                            walkerCmd.getThreadGroupIdXDimension(), walkerCmd.getThreadGroupIdYDimension(), walkerCmd.getThreadGroupIdZDimension(),
-                                           args.dispatchInterface->getSlmTotalSizePerThreadGroup(), threadsPerThreadGroup, threadGroupCount,
+                                           slmTotalSizePerThreadGroup, threadsPerThreadGroup, threadGroupCount,
                                            args.isIndirect);
     }
 
     EncodeSlmSizePerSubSliceArgs slmArgs{
         .threadsPerThreadGroup = threadsPerThreadGroup,
         .workloadThreadGroupCount = threadGroupCount,
-        .slmTotalSizePerThreadGroup = args.dispatchInterface->getSlmTotalSizePerThreadGroup(),
+        .slmTotalSizePerThreadGroup = slmTotalSizePerThreadGroup,
         .grfCount = kernelDescriptor.kernelAttributes.numGrfRequired,
         .slmPolicy = args.dispatchInterface->getSlmPolicy()};
 
@@ -501,9 +506,10 @@ bool EncodeDispatchKernel<Family>::encode(CommandContainer &container, EncodeDis
 
     EncodeDispatchKernel<Family>::overrideDefaultValues(walkerCmd, idd);
 
-    uint32_t workgroupSize = args.dispatchInterface->getGroupSize()[0] * args.dispatchInterface->getGroupSize()[1] * args.dispatchInterface->getGroupSize()[2];
-    bool isRequiredDispatchWorkGroupOrder = args.requiredDispatchWalkOrder != NEO::RequiredDispatchWalkOrder::none;
     if (args.partitionCount > 1 && !args.isInternal) {
+        const uint32_t *groupSize = args.dispatchInterface->getGroupSize();
+        const uint32_t workgroupSize = groupSize[0] * groupSize[1] * groupSize[2];
+        const bool isRequiredDispatchWorkGroupOrder = args.requiredDispatchWalkOrder != NEO::RequiredDispatchWalkOrder::none;
         const uint64_t workPartitionAllocationGpuVa = args.device->getDefaultEngine().commandStreamReceiver->getWorkPartitionAllocationGpuAddress();
 
         ImplicitScalingDispatchCommandArgs implicitScalingArgs{
