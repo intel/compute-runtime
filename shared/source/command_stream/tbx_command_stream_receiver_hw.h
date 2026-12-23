@@ -12,6 +12,7 @@
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 
 #include <array>
+#include <atomic>
 #include <set>
 
 namespace NEO {
@@ -63,6 +64,8 @@ class TbxCommandStreamReceiverHw : public CommandStreamReceiverSimulatedHw<GfxFa
     WaitStatus waitForTaskCountWithKmdNotifyFallback(TaskCountType taskCountToWait, FlushStamp flushStampToWait, bool useQuickKmdSleep, QueueThrottle throttle) override;
     WaitStatus waitForCompletionWithTimeout(const WaitParams &params, TaskCountType taskCountToWait) override;
     void downloadAllocations(bool blockingWait, TaskCountType taskCount) override;
+    void resubmitStarvedHardwareContexts();
+    MOCKABLE_VIRTUAL uint64_t getStarvedHardwareContextsResubmitIntervalNs() const { return starvedHardwareContextsResubmitIntervalNs; }
     void downloadAllocationChunkTbx(GraphicsAllocation &gfxAllocation, uint64_t chunkOffset, size_t chunkSize);
     void removeDownloadAllocation(GraphicsAllocation *alloc) override;
     void makeNonResident(GraphicsAllocation &gfxAllocation) override;
@@ -116,6 +119,10 @@ class TbxCommandStreamReceiverHw : public CommandStreamReceiverSimulatedHw<GfxFa
     bool streamInitialized = false;
 
     std::set<GraphicsAllocation *> allocationsForDownload = {};
+
+    static constexpr uint64_t starvedHardwareContextsResubmitIntervalNs = 100'000'000;
+    std::atomic<uint64_t> lastStarvedHardwareContextsResubmitTime{0};
+    std::atomic<size_t> nextStarvedHardwareContextsEngineIndex{0};
 
     CommandStreamReceiverType getType() const override {
         return CommandStreamReceiverType::tbx;
