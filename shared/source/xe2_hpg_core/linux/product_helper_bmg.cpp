@@ -53,6 +53,10 @@ uint64_t ProductHelperHw<gfxProduct>::getDeviceMemoryMaxBandWidthInBytesPerSecon
     return static_cast<uint64_t>(memoryConfig.memoryClockRateInMhz) * 1000u * 1000u * memoryConfig.memoryBusWidthInBits / 8u;
 }
 
+template <>
+void ProductHelperHw<gfxProduct>::overrideDirectSubmissionTimeouts(uint64_t &timeoutUs) const {
+}
+
 template class ProductHelperHw<gfxProduct>;
 template struct EnableProductHelper<gfxProduct>;
 } // namespace NEO

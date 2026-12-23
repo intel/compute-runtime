@@ -26,6 +26,12 @@ struct BmgProductHelperLinux : ProductHelperTestLinux {
     }
 };
 
+BMGTEST_F(BmgProductHelperLinux, givenProductHelperWhenOverrideDirectSubmissionTimeoutsThenTimeoutsAreNotChanged) {
+    uint64_t timeoutUs{5000};
+    productHelper->overrideDirectSubmissionTimeouts(timeoutUs);
+    EXPECT_EQ(5000ull, timeoutUs);
+}
+
 BMGTEST_F(BmgProductHelperLinux, WhenConfiguringHwInfoThenZeroIsReturned) {
 
     int ret = productHelper->configureHwInfoDrm(&pInHwInfo, &outHwInfo, getRootDeviceEnvironment());

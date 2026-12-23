@@ -336,17 +336,17 @@ struct IsXe3pLpg {
     }
 };
 
-struct IsAtLeastXe2HpgCoreExceptCri {
+struct IsAtLeastXe2HpgCoreExceptBmgAndCri {
     template <PRODUCT_FAMILY productFamily>
     static constexpr bool isMatched() {
-        return IsAtLeastXe2HpgCore::isMatched<productFamily>() && IsNotCRI::isMatched<productFamily>();
+        return IsAtLeastXe2HpgCore::isMatched<productFamily>() && IsNotBMG::isMatched<productFamily>() && IsNotCRI::isMatched<productFamily>();
     }
 };
 
-struct IsBeforeXe2HpgCoreOrCri {
+struct IsBeforeXe2HpgCoreOrBmgOrCri {
     template <PRODUCT_FAMILY productFamily>
     static constexpr bool isMatched() {
-        return !IsAtLeastXe2HpgCoreExceptCri::isMatched<productFamily>();
+        return !IsAtLeastXe2HpgCoreExceptBmgAndCri::isMatched<productFamily>();
     }
 };
 

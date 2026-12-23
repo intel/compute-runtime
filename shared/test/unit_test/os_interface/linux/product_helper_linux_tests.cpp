@@ -410,7 +410,7 @@ HWTEST2_F(ProductHelperTestLinux, givenProductHelperBeforeXe2WhenOverrideDirectS
     EXPECT_EQ(5000ull, timeoutUs);
 }
 
-HWTEST2_F(ProductHelperTestLinux, givenProductHelperFromXe2WhenOverrideDirectSubmissionTimeoutsThenTimeoutIsSetToOneMillisecondUnlessDebugFlagIsSet, IsAtLeastXe2HpgCoreExceptCri) {
+HWTEST2_F(ProductHelperTestLinux, givenProductHelperFromXe2WhenOverrideDirectSubmissionTimeoutsThenTimeoutIsSetToOneMillisecondUnlessDebugFlagIsSet, IsAtLeastXe2HpgCoreExceptBmgAndCri) {
     DebugManagerStateRestore restorer;
 
     uint64_t timeoutUs{5000};
