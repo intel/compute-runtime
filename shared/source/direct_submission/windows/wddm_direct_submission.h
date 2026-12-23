@@ -8,7 +8,6 @@
 #pragma once
 #include "shared/source/direct_submission/direct_submission_hw.h"
 #include "shared/source/os_interface/windows/windows_defs.h"
-#include "shared/source/utilities/mockable_virtual_defaults.h"
 
 struct COMMAND_BUFFER_HEADER_REC; // NOLINT(readability-identifier-naming), forward declaration from sharedata_wrapper.h
 typedef struct COMMAND_BUFFER_HEADER_REC COMMAND_BUFFER_HEADER;
@@ -34,26 +33,21 @@ class WddmDirectSubmission : public DirectSubmissionHw<GfxFamily, Dispatcher> {
     bool allocateOsResources() override;
     bool submit(uint64_t gpuAddress, size_t size, const ResidencyContainer *allocationsForResidency) override;
 
-    bool handleResidency(const ResidencyContainer *allocationsForResidency) override;
-    void handleCompletionFence(uint64_t completionValue, MonitoredFence &fence);
+    void handleResidency(const ResidencyContainer *allocationsForResidency) override;
     void ensureRingCompletion() override;
-    void handleSwitchRingBuffers(ResidencyContainer *allocationsForResidency) override;
+    void handleSwitchRingBuffers() override;
     void handleStopRingBuffer() override;
     uint64_t updateTagValue(bool requireMonitorFence) override;
     bool dispatchMonitorFenceRequired(bool requireMonitorFence) override;
-    MOCKABLE_VIRTUAL uint64_t updateTagValueImpl(uint32_t completionBufferIndex);
-    MOCKABLE_VIRTUAL void updateTagValueImplForSwitchRingBuffer(uint32_t completionBufferIndex);
-    void getTagAddressValue(TagData &tagData) override;
-    void getTagAddressValueForRingSwitch(TagData &tagData) override;
-    bool isCompleted(uint32_t ringBufferIndex) override;
-    MOCKABLE_VIRTUAL void updateMonitorFenceValueForResidencyList(ResidencyContainer *allocationsForResidency);
+    uint64_t updateTagValueImpl();
+    void updateTagValueImplForSwitchRingBuffer(uint32_t completionBufferIndex);
+    TagData getTagAddressValue() override;
     void dispatchStopRingBufferSection() override;
     size_t dispatchStopRingBufferSectionSize() override;
 
-    TagData ringBufferEndCompletionTagData{};
-    OsContextWin *osContextWin;
-    Wddm *wddm;
-    MonitoredFence ringFence;
+    OsContextWin *const osContextWin;
+    Wddm *const wddm;
     std::unique_ptr<COMMAND_BUFFER_HEADER> commandBufferHeader;
+    MonitoredFence ringFence;
 };
 } // namespace NEO

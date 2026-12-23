@@ -108,9 +108,9 @@ HWTEST_F(DirectSubmissionRingSizeTest, givenLargeRingWhenFillingBeyond256KBAndSw
         auto bytesToFill = directSubmission.ringCommandStream.getAvailableSpace() - remainingSpace;
         memset(directSubmission.ringCommandStream.getSpace(bytesToFill), 0, bytesToFill);
         EXPECT_GT(directSubmission.ringCommandStream.getUsed(), 256 * MemoryConstants::kiloByte);
-        directSubmission.switchRingBuffersNeeded(remainingSpace, nullptr);
+        directSubmission.ensureRingBufferSpace(remainingSpace, nullptr);
         EXPECT_EQ(ring, directSubmission.ringCommandStream.getGraphicsAllocation());
-        directSubmission.switchRingBuffersNeeded(remainingSpace + 1, nullptr);
+        directSubmission.ensureRingBufferSpace(remainingSpace + 1, nullptr);
         EXPECT_NE(ring, directSubmission.ringCommandStream.getGraphicsAllocation());
         EXPECT_EQ(usableSize, directSubmission.ringCommandStream.getMaxAvailableSpace());
         EXPECT_TRUE(std::all_of(static_cast<uint8_t *>(tail), ptrOffset(static_cast<uint8_t *>(tail), MemoryConstants::pageSize), [](uint8_t value) { return value == 0x5a; }));
@@ -129,7 +129,7 @@ HWTEST_F(DirectSubmissionRingSizeTest, givenLocalRingWhenSwitchingToAsyncSystemM
 
     debugManager.flags.DirectSubmissionBufferPlacement.set(1);
     for (auto switchIndex = 0u; switchIndex < 2u; switchIndex++) {
-        directSubmission.switchRingBuffersNeeded(directSubmission.ringCommandStream.getAvailableSpace() + 1, nullptr);
+        directSubmission.ensureRingBufferSpace(directSubmission.ringCommandStream.getAvailableSpace() + 1, nullptr);
     }
     EXPECT_GT(directSubmission.fetchAsyncRingBufferCalled, 0u);
     EXPECT_TRUE(MemoryPoolHelper::isSystemMemoryPool(directSubmission.ringCommandStream.getGraphicsAllocation()->getMemoryPool()));
@@ -770,7 +770,7 @@ HWTEST_F(DirectSubmissionTest, givenAsyncRingBufferAllocationFailsWhenBlockingFe
     memoryManager->forceFailureInPrimaryAllocation = true;
     const auto ringBuffersCountBefore = directSubmission.ringBuffers.size();
 
-    EXPECT_FALSE(directSubmission.switchRingBuffersNeeded(directSubmission.ringCommandStream.getAvailableSpace() + 1, nullptr));
+    EXPECT_FALSE(directSubmission.ensureRingBufferSpace(directSubmission.ringCommandStream.getAvailableSpace() + 1, nullptr));
     EXPECT_EQ(ringBuffersCountBefore, directSubmission.ringBuffers.size());
     EXPECT_FALSE(directSubmission.asyncNewRingBufferAllocation.valid());
 }

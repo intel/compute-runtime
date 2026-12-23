@@ -21,6 +21,8 @@ struct MockWddmDirectSubmission : public WddmDirectSubmission<GfxFamily, Dispatc
     using BaseClass::currentRingBuffer;
     using BaseClass::detectGpuHang;
     using BaseClass::dispatchMonitorFenceRequired;
+    using BaseClass::ensureRingCompletion;
+    using BaseClass::getRingTagData;
     using BaseClass::getSizeDisablePrefetcher;
     using BaseClass::getSizeDispatch;
     using BaseClass::getSizeDispatchRelaxedOrderingQueueStall;
@@ -32,8 +34,6 @@ struct MockWddmDirectSubmission : public WddmDirectSubmission<GfxFamily, Dispatc
     using BaseClass::getSizeSystemMemoryFenceAddress;
     using BaseClass::getTagAddressValue;
     using BaseClass::globalFenceAllocation;
-    using BaseClass::gpuVaForAdditionalSynchronizationWA;
-    using BaseClass::handleCompletionFence;
     using BaseClass::handleNewResourcesSubmission;
     using BaseClass::handleResidency;
     using BaseClass::handleStopRingBuffer;
@@ -50,49 +50,21 @@ struct MockWddmDirectSubmission : public WddmDirectSubmission<GfxFamily, Dispatc
     using BaseClass::previousRingBuffer;
     using BaseClass::relaxedOrderingEnabled;
     using BaseClass::relaxedOrderingSchedulerRequired;
-    using BaseClass::ringBufferEndCompletionTagData;
     using BaseClass::ringBuffers;
     using BaseClass::ringCommandStream;
     using BaseClass::ringFence;
     using BaseClass::ringStart;
+    using BaseClass::ringTagValue;
     using BaseClass::rootDeviceEnvironment;
     using BaseClass::semaphoreData;
     using BaseClass::semaphoreGpuVa;
-    using BaseClass::semaphorePtr;
     using BaseClass::semaphores;
     using BaseClass::submit;
     using BaseClass::switchRingBuffers;
     using BaseClass::tagAddress;
-    using BaseClass::updateMonitorFenceValueForResidencyList;
     using BaseClass::updateTagValue;
     using BaseClass::wddm;
     using BaseClass::WddmDirectSubmission;
     using typename BaseClass::RingBufferUse;
-
-    void updateMonitorFenceValueForResidencyList(ResidencyContainer *allocationsForResidency) override {
-        updateMonitorFenceValueForResidencyListCalled++;
-        BaseClass::updateMonitorFenceValueForResidencyList(allocationsForResidency);
-    }
-    uint64_t updateTagValueImpl(uint32_t completionBufferIndex) override {
-        ringBufferForCompletionFence = completionBufferIndex;
-        return BaseClass::updateTagValueImpl(completionBufferIndex);
-    }
-    void updateTagValueImplForSwitchRingBuffer(uint32_t completionBufferIndex) override {
-        ringBufferForCompletionFence = completionBufferIndex;
-        BaseClass::updateTagValueImplForSwitchRingBuffer(completionBufferIndex);
-    }
-    void getTagAddressValue(TagData &tagData) override {
-        if (setTagAddressValue) {
-            tagData.tagAddress = tagAddressSetValue;
-            tagData.tagValue = tagValueSetValue;
-        } else {
-            BaseClass::getTagAddressValue(tagData);
-        }
-    }
-    uint32_t updateMonitorFenceValueForResidencyListCalled = 0u;
-    uint32_t ringBufferForCompletionFence = 0u;
-    bool setTagAddressValue = false;
-    uint64_t tagAddressSetValue = MemoryConstants::pageSize;
-    uint64_t tagValueSetValue = 1ull;
 };
 } // namespace NEO

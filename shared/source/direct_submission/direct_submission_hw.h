@@ -50,8 +50,8 @@ class OsContext;
 class MemoryOperationsHandler;
 
 struct DirectSubmissionInputParams : NonCopyableClass {
-    DirectSubmissionInputParams(const CommandStreamReceiver &commandStreamReceiver);
-    const CommandStreamReceiver &csr;
+    DirectSubmissionInputParams(CommandStreamReceiver &commandStreamReceiver);
+    CommandStreamReceiver &csr;
     OsContext &osContext;
     const RootDeviceEnvironment &rootDeviceEnvironment;
     MemoryManager *memoryManager = nullptr;
@@ -76,7 +76,7 @@ class DirectSubmissionHw {
     bool isRingRunning() const { return ringStart; }
 
     MOCKABLE_VIRTUAL bool dispatchCommandBuffer(BatchBuffer &batchBuffer, FlushStampTracker &flushStamp);
-    SubmissionStatus getDispatchStatus() const;
+    SubmissionStatus getDispatchStatus() const { return dispatchStatus; }
 
     static std::unique_ptr<DirectSubmissionHw<GfxFamily, Dispatcher>> create(const DirectSubmissionInputParams &inputParams);
 
@@ -99,7 +99,7 @@ class DirectSubmissionHw {
 
   protected:
     struct SemaphoreFenceHelper : public NonCopyableAndNonMovableClass {
-        SemaphoreFenceHelper(const auto &directSubmission) : directSubmission(directSubmission) {
+        SemaphoreFenceHelper(const auto &directSubmission) {
             if (!directSubmission.miMemFenceRequired && !directSubmission.pciBarrierPtr && !directSubmission.hwInfo->capabilityTable.isIntegratedDevice) {
                 CpuIntrinsics::mfence();
             } else {
@@ -109,8 +109,6 @@ class DirectSubmissionHw {
         ~SemaphoreFenceHelper() {
             CpuIntrinsics::sfence();
         }
-
-        const DirectSubmissionHw<GfxFamily, Dispatcher> &directSubmission;
     };
 
     static_assert(NEO::NonCopyableAndNonMovable<SemaphoreFenceHelper>);
@@ -124,7 +122,7 @@ class DirectSubmissionHw {
     MOCKABLE_VIRTUAL bool makeResourcesResident(DirectSubmissionAllocations &allocations);
     virtual bool allocateOsResources();
     virtual bool submit(uint64_t gpuAddress, size_t size, const ResidencyContainer *allocationsForResidency) = 0;
-    virtual bool handleResidency(const ResidencyContainer *allocationsForResidency) = 0;
+    virtual void handleResidency(const ResidencyContainer *allocationsForResidency) = 0;
     virtual void handleRingRestartForUllsLightResidency(const ResidencyContainer *allocationsForResidency) {};
     virtual void handleResidencyContainerForUllsLightNewRingAllocation(ResidencyContainer *allocationsForResidency) {};
     void handleNewResourcesSubmission();
@@ -132,18 +130,21 @@ class DirectSubmissionHw {
     size_t getSizeNewResourceHandler();
     virtual void handleStopRingBuffer() {};
     virtual void ensureRingCompletion() {};
-    bool switchRingBuffersNeeded(size_t size, ResidencyContainer *allocationsForResidency);
+    bool ensureRingBufferSpace(size_t size, ResidencyContainer *allocationsForResidency);
     bool switchRingBuffers(ResidencyContainer *allocationsForResidency);
-    virtual void handleSwitchRingBuffers(ResidencyContainer *allocationsForResidency) = 0;
+    virtual void handleSwitchRingBuffers() = 0;
     GraphicsAllocation *switchRingBuffersAllocations(ResidencyContainer *allocationsForResidency);
     GraphicsAllocation *allocateRingBuffer();
+    void setCurrentRingBuffer(GraphicsAllocation &ringBuffer);
     size_t getRingBufferUsableSize(const GraphicsAllocation &ringBuffer) const;
 
     constexpr static uint64_t updateTagValueFail = std::numeric_limits<uint64_t>::max();
     virtual uint64_t updateTagValue(bool requireMonitorFence) = 0;
     virtual bool dispatchMonitorFenceRequired(bool requireMonitorFence);
-    virtual void getTagAddressValue(TagData &tagData) = 0;
-    virtual void getTagAddressValueForRingSwitch(TagData &tagData) = 0;
+    virtual TagData getTagAddressValue();
+    TagData getRingTagData() const;
+    bool isRingTagReached(uint64_t value) const;
+    void programMonitorFence(const TagData &tagData, bool notifyKmd);
     virtual void unblockGpu();
     bool submitCommandBufferToGpu(bool needStart, uint64_t gpuAddress, size_t size, bool needWait, const ResidencyContainer *allocationsForResidency);
     bool isAubWritingDirectSubmission() const;
@@ -151,6 +152,8 @@ class DirectSubmissionHw {
 
     void dispatchSemaphoreSection(uint32_t value);
     size_t getSizeSemaphoreSection(bool relaxedOrderingSchedulerRequired);
+    bool isAcquireFenceInSemaphoreSectionRequired() const;
+    bool isRelaxedOrderingSchedulerActive() const { return relaxedOrderingEnabled && relaxedOrderingSchedulerRequired; }
 
     void dispatchSemaphoreForPagingFence(uint64_t value);
     size_t getSizeSemaphoreForPagingFence();
@@ -198,12 +201,10 @@ class DirectSubmissionHw {
     size_t getSizeSystemMemoryFenceAddress();
 
     void setImmWritePostSyncOffset();
-    virtual void dispatchStopRingBufferSection() {};
-    virtual size_t dispatchStopRingBufferSectionSize() {
-        return 0;
-    };
+    virtual void dispatchStopRingBufferSection();
+    virtual size_t dispatchStopRingBufferSectionSize();
 
-    virtual bool isCompleted(uint32_t ringBufferIndex) = 0;
+    virtual bool isCompleted(uint32_t ringBufferIndex);
 
     void updateRelaxedOrderingQueueSize(uint32_t newSize);
     uint32_t getInitialSemaphoreValue() const;
@@ -213,14 +214,10 @@ class DirectSubmissionHw {
     MOCKABLE_VIRTUAL GraphicsAllocation *fetchAsyncRingBuffer(bool blockingWait);
 
     struct RingBufferUse {
-        RingBufferUse() = default;
-        RingBufferUse(FlushStamp completionFence, FlushStamp completionFenceForSwitch, GraphicsAllocation *ringBuffer) : completionFence(completionFence), completionFenceForSwitch(completionFenceForSwitch), ringBuffer(ringBuffer) {};
-
         constexpr static uint32_t initialRingBufferCount = 2u;
 
-        FlushStamp completionFence = 0ull;
-        FlushStamp completionFenceForSwitch = 0ull;
         GraphicsAllocation *ringBuffer = nullptr;
+        uint64_t completionFence = 0ull;
     };
     std::vector<RingBufferUse> ringBuffers;
     std::unique_ptr<uint8_t[]> preinitializedTaskStoreSection;
@@ -234,11 +231,11 @@ class DirectSubmissionHw {
 
     uint64_t semaphoreGpuVa = 0u;
     uint64_t gpuVaForMiFlush = 0u;
-    uint64_t gpuVaForAdditionalSynchronizationWA = 0u;
     uint64_t gpuVaForPagingFenceSemaphore = 0u;
     uint64_t relaxedOrderingQueueSizeLimitValueVa = 0;
+    uint64_t ringTagValue = 0u;
 
-    const CommandStreamReceiver &csr;
+    CommandStreamReceiver &csr;
     OsContext &osContext;
     const uint32_t rootDeviceIndex;
     MemoryManager *memoryManager = nullptr;
@@ -251,7 +248,6 @@ class DirectSubmissionHw {
     GraphicsAllocation *workPartitionAllocation = nullptr;
     GraphicsAllocation *deferredTasksListAllocation = nullptr;
     GraphicsAllocation *relaxedOrderingSchedulerAllocation = nullptr;
-    void *semaphorePtr = nullptr;
     volatile RingSemaphoreData *semaphoreData = nullptr;
     uint32_t *pciBarrierPtr = nullptr;
     volatile TagAddressType *tagAddress = nullptr;
@@ -260,7 +256,6 @@ class DirectSubmissionHw {
     uint32_t activeTiles = 1u;
     uint32_t immWritePostSyncOffset = 0u;
     uint32_t currentRelaxedOrderingQueueSize = 0;
-    volatile uint32_t reserved = 0u;
     QueueThrottle lastSubmittedThrottle = QueueThrottle::MEDIUM;
     SubmissionStatus dispatchStatus = SubmissionStatus::success;
 
@@ -269,7 +264,6 @@ class DirectSubmissionHw {
     bool partitionConfigSet = true;
     bool miMemFenceRequired = false;
     bool systemMemoryFenceAddressSet = false;
-    bool completionFenceSupported = false;
     bool isDisablePrefetcherRequired = false;
     bool dcFlushRequired = false;
     bool detectGpuHang = true;

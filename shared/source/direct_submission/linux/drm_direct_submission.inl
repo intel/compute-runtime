@@ -31,33 +31,23 @@ DrmDirectSubmission<GfxFamily, Dispatcher>::DrmDirectSubmission(const DirectSubm
     : DirectSubmissionHw<GfxFamily, Dispatcher>(inputParams) {
     this->execObjectsStorage.resize(1u);
 
-    this->completionFenceValue = inputParams.initialCompletionFenceValue;
-    if (debugManager.flags.OverrideUserFenceStartValue.get() != -1) {
-        this->completionFenceValue = static_cast<decltype(completionFenceValue)>(debugManager.flags.OverrideUserFenceStartValue.get());
-    }
+    this->completionFenceValue = debugManager.flags.OverrideUserFenceStartValue.getIfNotDefault<TaskCountType>(inputParams.initialCompletionFenceValue);
 
-    auto osContextLinux = static_cast<OsContextLinux *>(&this->osContext);
-
-    auto subDevices = osContextLinux->getDeviceBitfield();
-    bool dispatcherSupport = Dispatcher::isMultiTileSynchronizationSupported();
-    if (ImplicitScalingHelper::isImplicitScalingEnabled(subDevices, true) && dispatcherSupport) {
+    const auto &subDevices = this->osContext.getDeviceBitfield();
+    if (Dispatcher::isMultiTileSynchronizationSupported() && ImplicitScalingHelper::isImplicitScalingEnabled(subDevices, true)) {
         this->activeTiles = static_cast<uint32_t>(subDevices.count());
     }
     this->partitionedMode = this->activeTiles > 1u;
     this->partitionConfigSet = !this->partitionedMode;
 
-    auto &drm = osContextLinux->getDrm();
+    auto &drm = getDrm();
     drm.setDirectSubmissionActive(true);
 
     if (!drm.isVmBindAvailable()) {
         static_cast<DrmMemoryManager *>(this->memoryManager)->disableForcePin();
     }
 
-    auto usePciBarrier = !this->hwInfo->capabilityTable.isIntegratedDevice;
-    if (debugManager.flags.DirectSubmissionPCIBarrier.get() != -1) {
-        usePciBarrier = debugManager.flags.DirectSubmissionPCIBarrier.get();
-    }
-
+    const bool usePciBarrier = debugManager.flags.DirectSubmissionPCIBarrier.getIfNotDefault<bool>(!this->hwInfo->capabilityTable.isIntegratedDevice);
     if (usePciBarrier) {
         auto ptr = static_cast<uint32_t *>(drm.getIoctlHelper()->pciBarrierMmap());
         if (ptr != MAP_FAILED) {
@@ -71,19 +61,23 @@ DrmDirectSubmission<GfxFamily, Dispatcher>::DrmDirectSubmission(const DirectSubm
         UNRECOVERABLE_IF(this->workPartitionAllocation == nullptr);
     }
 
-    if (this->miMemFenceRequired || drm.completionFenceSupport()) {
-        this->gpuVaForAdditionalSynchronizationWA = this->completionFenceAllocation->getGpuAddress() + 8u;
-        if (drm.completionFenceSupport()) {
-            this->completionFenceSupported = true;
-        }
-
-        if (debugManager.flags.PrintCompletionFenceUsage.get()) {
-            std::cout << "Completion fence for DirectSubmission:"
-                      << " GPU address: " << std::hex << (this->completionFenceAllocation->getGpuAddress() + TagAllocationLayout::completionFenceOffset)
-                      << ", CPU address: " << (castToUint64(this->completionFenceAllocation->getUnderlyingBuffer()) + TagAllocationLayout::completionFenceOffset)
-                      << std::dec << std::endl;
-        }
+    this->completionFenceSupported = drm.completionFenceSupport();
+    if ((this->miMemFenceRequired || this->completionFenceSupported) && debugManager.flags.PrintCompletionFenceUsage.get()) {
+        std::cout << "Completion fence for DirectSubmission:"
+                  << " GPU address: " << std::hex << (this->completionFenceAllocation->getGpuAddress() + TagAllocationLayout::completionFenceOffset)
+                  << ", CPU address: " << (castToUint64(this->completionFenceAllocation->getUnderlyingBuffer()) + TagAllocationLayout::completionFenceOffset)
+                  << std::dec << std::endl;
     }
+}
+
+template <typename GfxFamily, typename Dispatcher>
+OsContextLinux &DrmDirectSubmission<GfxFamily, Dispatcher>::getOsContextLinux() const {
+    return static_cast<OsContextLinux &>(this->osContext);
+}
+
+template <typename GfxFamily, typename Dispatcher>
+Drm &DrmDirectSubmission<GfxFamily, Dispatcher>::getDrm() const {
+    return getOsContextLinux().getDrm();
 }
 
 template <typename GfxFamily, typename Dispatcher>
@@ -92,11 +86,9 @@ inline DrmDirectSubmission<GfxFamily, Dispatcher>::~DrmDirectSubmission() {
         this->stopRingBuffer(true);
     }
     this->tagAddress = nullptr;
-    if (this->isCompletionFenceSupported()) {
-        auto osContextLinux = static_cast<OsContextLinux *>(&this->osContext);
-        auto &drm = osContextLinux->getDrm();
-        auto completionFenceCpuAddress = reinterpret_cast<uint64_t>(this->completionFenceAllocation->getUnderlyingBuffer()) + TagAllocationLayout::completionFenceOffset;
-        drm.waitOnUserFences(*osContextLinux, completionFenceCpuAddress, this->completionFenceValue, this->activeTiles, -1, this->immWritePostSyncOffset, false, NEO::InterruptId::notUsed, nullptr);
+    if (this->completionFenceSupported) {
+        auto completionFenceCpuAddress = castToUint64(this->completionFenceAllocation->getUnderlyingBuffer()) + TagAllocationLayout::completionFenceOffset;
+        getDrm().waitOnUserFences(getOsContextLinux(), completionFenceCpuAddress, this->completionFenceValue, this->activeTiles, -1, this->immWritePostSyncOffset, false, NEO::InterruptId::notUsed, nullptr);
     }
     this->deallocateResources();
     if (this->pciBarrierPtr) {
@@ -106,7 +98,7 @@ inline DrmDirectSubmission<GfxFamily, Dispatcher>::~DrmDirectSubmission() {
 
 template <typename GfxFamily, typename Dispatcher>
 TaskCountType *DrmDirectSubmission<GfxFamily, Dispatcher>::getCompletionValuePointer() {
-    if (this->isCompletionFenceSupported()) {
+    if (this->completionFenceSupported) {
         return &this->completionFenceValue;
     }
     return DirectSubmissionHw<GfxFamily, Dispatcher>::getCompletionValuePointer();
@@ -115,25 +107,18 @@ TaskCountType *DrmDirectSubmission<GfxFamily, Dispatcher>::getCompletionValuePoi
 template <typename GfxFamily, typename Dispatcher>
 void DrmDirectSubmission<GfxFamily, Dispatcher>::ensureRingCompletion() {
     if (this->tagAddress) {
-        this->wait(static_cast<uint32_t>(this->currentTagValue));
+        this->wait(static_cast<TaskCountType>(this->ringTagValue));
     }
-}
-
-template <typename GfxFamily, typename Dispatcher>
-bool DrmDirectSubmission<GfxFamily, Dispatcher>::allocateOsResources() {
-    DirectSubmissionHw<GfxFamily, Dispatcher>::allocateOsResources();
-    this->currentTagValue = 0u;
-    return true;
 }
 
 template <typename GfxFamily, typename Dispatcher>
 bool DrmDirectSubmission<GfxFamily, Dispatcher>::submit(uint64_t gpuAddress, size_t size, const ResidencyContainer *allocationsForResidency) {
     auto bb = static_cast<DrmAllocation *>(this->ringCommandStream.getGraphicsAllocation())->getBO();
 
-    auto osContextLinux = static_cast<OsContextLinux *>(&this->osContext);
-    auto &drm = osContextLinux->getDrm();
-    auto execFlags = osContextLinux->getEngineFlag() | drm.getIoctlHelper()->getDrmParamValue(DrmParam::execNoReloc);
-    auto &drmContextIds = osContextLinux->getDrmContextIds();
+    auto &osContextLinux = getOsContextLinux();
+    const auto execFlags = osContextLinux.getEngineFlag() | getDrm().getIoctlHelper()->getDrmParamValue(DrmParam::execNoReloc);
+    const auto &drmContextIds = osContextLinux.getDrmContextIds();
+    const auto &deviceBitfield = osContextLinux.getDeviceBitfield();
 
     if (!allocationsForResidency) {
         this->handleResidency(nullptr);
@@ -142,59 +127,57 @@ bool DrmDirectSubmission<GfxFamily, Dispatcher>::submit(uint64_t gpuAddress, siz
         this->boHandleForExec = bb->peekHandle();
     }
 
-    auto currentBase = this->ringCommandStream.getGraphicsAllocation()->getGpuAddress();
-    auto offset = ptrDiff(gpuAddress, currentBase);
-
-    bool ret = true;
-    uint32_t drmContextId = 0u;
+    const auto offset = ptrDiff(gpuAddress, this->ringCommandStream.getGraphicsAllocation()->getGpuAddress());
+    const auto residencyCount = allocationsForResidency ? allocationsForResidency->size() : 0u;
 
     TaskCountType completionValue = 0u;
     uint64_t completionFenceGpuAddress = 0u;
-    if (this->isCompletionFenceSupported()) {
+    if (this->completionFenceSupported) {
         completionValue = completionFenceValue + 1;
         completionFenceGpuAddress = this->completionFenceAllocation->getGpuAddress() + TagAllocationLayout::completionFenceOffset;
     }
 
-    for (auto drmIterator = 0u; drmIterator < osContextLinux->getDeviceBitfield().size(); drmIterator++) {
-        if (osContextLinux->getDeviceBitfield().test(drmIterator)) {
-            auto size = allocationsForResidency ? allocationsForResidency->size() : 0u;
-            for (uint32_t i = 0; i < size; i++) {
-                auto drmAlloc = static_cast<DrmAllocation *>((*allocationsForResidency)[i]);
-                drmAlloc->makeBOsResident(&this->osContext, drmIterator, &this->residency, false, false);
-            }
+    bool ret = true;
+    uint32_t drmContextId = 0u;
+    for (auto tile = 0u; tile < deviceBitfield.size(); tile++) {
+        if (!deviceBitfield.test(tile)) {
+            continue;
+        }
+        for (size_t i = 0; i < residencyCount; i++) {
+            static_cast<DrmAllocation *>((*allocationsForResidency)[i])->makeBOsResident(&this->osContext, tile, &this->residency, false, false);
+        }
 
-            auto requiredSize = this->residency.size() + 1;
-            if (requiredSize > this->execObjectsStorage.size()) {
-                this->execObjectsStorage.resize(requiredSize);
-            }
+        const auto requiredSize = this->residency.size() + 1;
+        if (requiredSize > this->execObjectsStorage.size()) {
+            this->execObjectsStorage.resize(requiredSize);
+        }
 
-            auto errorCode = bb->exec(static_cast<uint32_t>(size),
-                                      offset,
-                                      execFlags,
-                                      false,
-                                      &this->osContext,
-                                      drmIterator,
-                                      drmContextIds[drmContextId],
-                                      this->residency.data(),
-                                      this->residency.size(),
-                                      this->execObjectsStorage.data(),
-                                      completionFenceGpuAddress,
-                                      completionValue);
-            if (errorCode != 0) {
-                this->dispatchStatus = Drm::getSubmissionStatusFromReturnCode(errorCode);
-                ret = false;
-                break;
-            }
-            drmContextId++;
-            if (completionFenceGpuAddress) {
-                completionFenceGpuAddress += this->immWritePostSyncOffset;
-            }
+        const auto errorCode = bb->exec(static_cast<uint32_t>(residencyCount),
+                                        offset,
+                                        execFlags,
+                                        false,
+                                        &this->osContext,
+                                        tile,
+                                        drmContextIds[drmContextId],
+                                        this->residency.data(),
+                                        this->residency.size(),
+                                        this->execObjectsStorage.data(),
+                                        completionFenceGpuAddress,
+                                        completionValue);
+        if (errorCode != 0) {
+            this->dispatchStatus = Drm::getSubmissionStatusFromReturnCode(errorCode);
+            ret = false;
+            break;
+        }
+        drmContextId++;
+        if (completionFenceGpuAddress) {
+            completionFenceGpuAddress += this->immWritePostSyncOffset;
         }
     }
 
     this->residency.clear();
 
-    if (this->isCompletionFenceSupported() && ret) {
+    if (this->completionFenceSupported && ret) {
         completionFenceValue++;
     }
 
@@ -202,17 +185,15 @@ bool DrmDirectSubmission<GfxFamily, Dispatcher>::submit(uint64_t gpuAddress, siz
 }
 
 template <typename GfxFamily, typename Dispatcher>
-bool DrmDirectSubmission<GfxFamily, Dispatcher>::handleResidency(const ResidencyContainer *allocationsForResidency) {
-    auto osContextLinux = static_cast<OsContextLinux *>(&this->osContext);
-    osContextLinux->waitForPagingFence();
-    return true;
+void DrmDirectSubmission<GfxFamily, Dispatcher>::handleResidency(const ResidencyContainer *allocationsForResidency) {
+    getOsContextLinux().waitForPagingFence();
 }
 
 template <typename GfxFamily, typename Dispatcher>
 void DrmDirectSubmission<GfxFamily, Dispatcher>::handleRingRestartForUllsLightResidency(const ResidencyContainer *allocationsForResidency) {
     if (allocationsForResidency) {
         auto restartNeeded = (static_cast<DrmMemoryOperationsHandler *>(this->memoryOperationHandler)->obtainAndResetNewResourcesSinceLastRingSubmit() ||
-                              std::chrono::duration_cast<std::chrono::microseconds>(this->getCpuTimePoint() - this->lastUllsLightExecTimestamp) > std::chrono::microseconds{ullsLightTimeout});
+                              std::chrono::duration_cast<std::chrono::microseconds>(this->getCpuTimePoint() - this->lastUllsLightExecTimestamp) > ullsLightTimeout);
         if (restartNeeded) {
             this->stopRingBuffer(false);
         }
@@ -229,25 +210,13 @@ inline void DrmDirectSubmission<GfxFamily, Dispatcher>::handleResidencyContainer
 
 template <typename GfxFamily, typename Dispatcher>
 void DrmDirectSubmission<GfxFamily, Dispatcher>::handleStopRingBuffer() {
-    this->currentTagValue++;
+    this->ringTagValue++;
 }
 
 template <typename GfxFamily, typename Dispatcher>
-void DrmDirectSubmission<GfxFamily, Dispatcher>::dispatchStopRingBufferSection() {
-    TagData currentTagData = {};
-    getTagAddressValue(currentTagData);
-    Dispatcher::dispatchMonitorFence(this->ringCommandStream, currentTagData.tagAddress, currentTagData.tagValue, this->rootDeviceEnvironment, this->partitionedMode, this->dcFlushRequired, false);
-}
-
-template <typename GfxFamily, typename Dispatcher>
-size_t DrmDirectSubmission<GfxFamily, Dispatcher>::dispatchStopRingBufferSectionSize() {
-    return Dispatcher::getSizeMonitorFence(this->rootDeviceEnvironment);
-}
-
-template <typename GfxFamily, typename Dispatcher>
-void DrmDirectSubmission<GfxFamily, Dispatcher>::handleSwitchRingBuffers(ResidencyContainer *allocationsForResidency) {
+void DrmDirectSubmission<GfxFamily, Dispatcher>::handleSwitchRingBuffers() {
     if (this->ringStart) {
-        this->currentTagValue++;
+        this->ringTagValue++;
     }
 
     bool updateCompletionFences = true;
@@ -256,41 +225,13 @@ void DrmDirectSubmission<GfxFamily, Dispatcher>::handleSwitchRingBuffers(Residen
     }
 
     if (updateCompletionFences) {
-        this->ringBuffers[this->previousRingBuffer].completionFence = this->currentTagValue;
+        this->ringBuffers[this->previousRingBuffer].completionFence = this->ringTagValue;
     }
 }
 
 template <typename GfxFamily, typename Dispatcher>
 uint64_t DrmDirectSubmission<GfxFamily, Dispatcher>::updateTagValue(bool requireMonitorFence) {
     return boHandleForExec;
-}
-
-template <typename GfxFamily, typename Dispatcher>
-void DrmDirectSubmission<GfxFamily, Dispatcher>::getTagAddressValue(TagData &tagData) {
-    tagData.tagAddress = this->completionFenceAllocation->getGpuAddress() + TagAllocationLayout::ringBufferCompletionOffset;
-    tagData.tagValue = this->currentTagValue + 1;
-}
-template <typename GfxFamily, typename Dispatcher>
-void DrmDirectSubmission<GfxFamily, Dispatcher>::getTagAddressValueForRingSwitch(TagData &tagData) {
-    getTagAddressValue(tagData);
-}
-
-template <typename GfxFamily, typename Dispatcher>
-inline bool DrmDirectSubmission<GfxFamily, Dispatcher>::isCompleted(uint32_t ringBufferIndex) {
-    auto taskCount = this->ringBuffers[ringBufferIndex].completionFence;
-    auto pollAddress = this->tagAddress;
-    for (uint32_t i = 0; i < this->activeTiles; i++) {
-        if (*pollAddress < taskCount) {
-            return false;
-        }
-        pollAddress = ptrOffset(pollAddress, this->immWritePostSyncOffset);
-    }
-    return true;
-}
-
-template <typename GfxFamily, typename Dispatcher>
-bool DrmDirectSubmission<GfxFamily, Dispatcher>::isCompletionFenceSupported() {
-    return this->completionFenceSupported;
 }
 
 template <typename GfxFamily, typename Dispatcher>
@@ -317,15 +258,12 @@ bool DrmDirectSubmission<GfxFamily, Dispatcher>::isGpuHangDetected(std::chrono::
         return false;
     }
 
-    auto currentTime = std::chrono::high_resolution_clock::now();
-    auto elapsedTimeSinceGpuHangCheck = std::chrono::duration_cast<std::chrono::microseconds>(currentTime - lastHangCheckTime);
-    if (elapsedTimeSinceGpuHangCheck.count() >= gpuHangCheckPeriod.count()) {
-        lastHangCheckTime = currentTime;
-        auto osContextLinux = static_cast<OsContextLinux *>(&this->osContext);
-        auto &drm = osContextLinux->getDrm();
-        return drm.isGpuHangDetected(this->osContext);
+    const auto currentTime = std::chrono::high_resolution_clock::now();
+    if (std::chrono::duration_cast<std::chrono::microseconds>(currentTime - lastHangCheckTime) < gpuHangCheckPeriod) {
+        return false;
     }
-    return false;
+    lastHangCheckTime = currentTime;
+    return getDrm().isGpuHangDetected(this->osContext);
 }
 
 } // namespace NEO

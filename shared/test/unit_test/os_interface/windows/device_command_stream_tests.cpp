@@ -1029,7 +1029,7 @@ HWTEST_TEMPLATED_F(WddmCsrCompressionTestsWithMockWddmCsr, givenDisabledCompress
 
 template <typename GfxFamily, typename Dispatcher>
 struct MockWddmDrmDirectSubmissionDispatchCommandBuffer : public MockWddmDirectSubmission<GfxFamily, Dispatcher> {
-    MockWddmDrmDirectSubmissionDispatchCommandBuffer<GfxFamily, Dispatcher>(const CommandStreamReceiver &commandStreamReceiver)
+    MockWddmDrmDirectSubmissionDispatchCommandBuffer<GfxFamily, Dispatcher>(CommandStreamReceiver &commandStreamReceiver)
         : MockWddmDirectSubmission<GfxFamily, Dispatcher>(commandStreamReceiver) {
     }
 

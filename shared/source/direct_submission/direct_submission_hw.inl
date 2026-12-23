@@ -43,44 +43,29 @@ namespace NEO {
 
 template <typename GfxFamily, typename Dispatcher>
 DirectSubmissionHw<GfxFamily, Dispatcher>::DirectSubmissionHw(const DirectSubmissionInputParams &inputParams)
-    : ringBuffers(RingBufferUse::initialRingBufferCount), csr(inputParams.csr), osContext(inputParams.osContext), rootDeviceIndex(inputParams.rootDeviceIndex), rootDeviceEnvironment(inputParams.rootDeviceEnvironment) {
-    memoryManager = inputParams.memoryManager;
-    globalFenceAllocation = inputParams.globalFenceAllocation;
-    completionFenceAllocation = inputParams.completionFenceAllocation;
-    hwInfo = inputParams.rootDeviceEnvironment.getHardwareInfo();
-    memoryOperationHandler = inputParams.rootDeviceEnvironment.memoryOperationsInterface.get();
+    : ringBuffers(RingBufferUse::initialRingBufferCount), csr(inputParams.csr), osContext(inputParams.osContext), rootDeviceIndex(inputParams.rootDeviceIndex),
+      memoryManager(inputParams.memoryManager), memoryOperationHandler(inputParams.rootDeviceEnvironment.memoryOperationsInterface.get()),
+      hwInfo(inputParams.rootDeviceEnvironment.getHardwareInfo()), rootDeviceEnvironment(inputParams.rootDeviceEnvironment),
+      globalFenceAllocation(inputParams.globalFenceAllocation), completionFenceAllocation(inputParams.completionFenceAllocation) {
 
-    auto &productHelper = inputParams.rootDeviceEnvironment.getHelper<ProductHelper>();
-    auto &compilerProductHelper = inputParams.rootDeviceEnvironment.getHelper<CompilerProductHelper>();
+    auto &productHelper = rootDeviceEnvironment.getHelper<ProductHelper>();
+    auto &compilerProductHelper = rootDeviceEnvironment.getHelper<CompilerProductHelper>();
+    auto &gfxCoreHelper = rootDeviceEnvironment.getHelper<GfxCoreHelper>();
 
-    if (debugManager.flags.DirectSubmissionMaxRingBuffers.get() != -1) {
-        this->maxRingBufferCount = debugManager.flags.DirectSubmissionMaxRingBuffers.get();
-    }
+    debugManager.flags.DirectSubmissionMaxRingBuffers.assignIfNotDefault(this->maxRingBufferCount);
+    debugManager.flags.DirectSubmissionDetectGpuHang.assignIfNotDefault(this->detectGpuHang);
 
-    if (debugManager.flags.DirectSubmissionDetectGpuHang.get() != -1) {
-        detectGpuHang = !!debugManager.flags.DirectSubmissionDetectGpuHang.get();
-    }
+    this->miMemFenceRequired = productHelper.isAcquireGlobalFenceInDirectSubmissionRequired(*hwInfo);
+    debugManager.flags.DirectSubmissionInsertExtraMiMemFenceCommands.assignIfNotDefault(this->miMemFenceRequired);
+    this->systemMemoryFenceAddressSet = this->miMemFenceRequired && compilerProductHelper.isHeaplessModeEnabled(*hwInfo);
 
-    miMemFenceRequired = productHelper.isAcquireGlobalFenceInDirectSubmissionRequired(*hwInfo);
-
-    if (debugManager.flags.DirectSubmissionInsertExtraMiMemFenceCommands.get() != -1) {
-        miMemFenceRequired = debugManager.flags.DirectSubmissionInsertExtraMiMemFenceCommands.get();
-    }
-
-    if (miMemFenceRequired && compilerProductHelper.isHeaplessModeEnabled(*hwInfo)) {
-        this->systemMemoryFenceAddressSet = true;
-    }
-
-    isDisablePrefetcherRequired = productHelper.isPrefetcherDisablingInDirectSubmissionRequired();
-    if (debugManager.flags.DirectSubmissionDisablePrefetcher.get() != -1) {
-        isDisablePrefetcherRequired = !!debugManager.flags.DirectSubmissionDisablePrefetcher.get();
-    }
+    this->isDisablePrefetcherRequired = productHelper.isPrefetcherDisablingInDirectSubmissionRequired();
+    debugManager.flags.DirectSubmissionDisablePrefetcher.assignIfNotDefault(this->isDisablePrefetcherRequired);
 
     setImmWritePostSyncOffset();
 
-    dcFlushRequired = MemorySynchronizationCommands<GfxFamily>::getDcFlushEnable(true, inputParams.rootDeviceEnvironment);
-    auto &gfxCoreHelper = inputParams.rootDeviceEnvironment.getHelper<GfxCoreHelper>();
-    relaxedOrderingEnabled = gfxCoreHelper.isRelaxedOrderingSupported() && csr.isHardwareMode();
+    this->dcFlushRequired = MemorySynchronizationCommands<GfxFamily>::getDcFlushEnable(true, rootDeviceEnvironment);
+    this->relaxedOrderingEnabled = gfxCoreHelper.isRelaxedOrderingSupported() && csr.isHardwareMode();
 
     this->currentRelaxedOrderingQueueSize = RelaxedOrderingHelper::queueSizeMultiplier;
 
@@ -99,7 +84,6 @@ DirectSubmissionHw<GfxFamily, Dispatcher>::DirectSubmissionHw(const DirectSubmis
                      "WARNING: EnableExtendedSoftwareTags disables direct submission relaxed ordering\n");
     }
 
-    this->isSwitchOnUnsuccessful = false;
     if (!this->osContext.isExclusivelyHpContext()) {
         if (this->osContext.isHighPriority()) {
             this->isSwitchOnUnsuccessful = true;
@@ -107,12 +91,10 @@ DirectSubmissionHw<GfxFamily, Dispatcher>::DirectSubmissionHw(const DirectSubmis
             this->isSwitchOnUnsuccessful = this->osContext.getHwPriority() == gfxCoreHelper.getHwQueuePriority(getHighestQueuePriorityLevel(gfxCoreHelper));
         }
     }
-    if (debugManager.flags.DirectSubmissionSwitchSemaphoreMode.get() != -1) {
-        this->isSwitchOnUnsuccessful = !!debugManager.flags.DirectSubmissionSwitchSemaphoreMode.get();
-    }
+    debugManager.flags.DirectSubmissionSwitchSemaphoreMode.assignIfNotDefault(this->isSwitchOnUnsuccessful);
 
-    currentQueueWorkCount = getInitialSemaphoreValue();
-    this->useSemaphore64bCmd = inputParams.rootDeviceEnvironment.getHelper<CompilerProductHelper>().isAvailableSemaphore64(*inputParams.rootDeviceEnvironment.getHardwareInfo());
+    this->currentQueueWorkCount = getInitialSemaphoreValue();
+    this->useSemaphore64bCmd = compilerProductHelper.isAvailableSemaphore64(*hwInfo);
 }
 
 template <typename GfxFamily, typename Dispatcher>
@@ -122,18 +104,20 @@ template <typename GfxFamily, typename Dispatcher>
 bool DirectSubmissionHw<GfxFamily, Dispatcher>::allocateResources() {
     DirectSubmissionAllocations allocations;
 
-    for (uint32_t ringBufferIndex = 0; ringBufferIndex < RingBufferUse::initialRingBufferCount; ringBufferIndex++) {
+    for (auto &ringBufferUse : this->ringBuffers) {
         auto ringBuffer = allocateRingBuffer();
-        this->ringBuffers[ringBufferIndex].ringBuffer = ringBuffer;
         UNRECOVERABLE_IF(ringBuffer == nullptr);
+        ringBufferUse.ringBuffer = ringBuffer;
         allocations.push_back(ringBuffer);
         memset(ringBuffer->getUnderlyingBuffer(), 0, ringBuffer->getUnderlyingBufferSize());
     }
-    bool isMultiOsContextCapable = osContext.getNumSupportedDevices() > 1u;
-    const AllocationProperties semaphoreAllocationProperties{rootDeviceIndex,
-                                                             true, MemoryConstants::pageSize,
-                                                             AllocationType::semaphoreBuffer,
-                                                             isMultiOsContextCapable, false, osContext.getDeviceBitfield()};
+
+    const bool isMultiOsContextCapable = osContext.getNumSupportedDevices() > 1u;
+    auto createAllocationProperties = [&](size_t size, AllocationType type) {
+        return AllocationProperties{rootDeviceIndex, true, size, type, isMultiOsContextCapable, false, osContext.getDeviceBitfield()};
+    };
+
+    const auto semaphoreAllocationProperties = createAllocationProperties(MemoryConstants::pageSize, AllocationType::semaphoreBuffer);
     auto device = this->csr.getDevice();
     if (device && this->rootDeviceEnvironment.getProductHelper().is2MBLocalMemAlignmentEnabled() &&
         !this->memoryManager->isSystemMemoryPreferred(semaphoreAllocationProperties)) {
@@ -156,20 +140,12 @@ bool DirectSubmissionHw<GfxFamily, Dispatcher>::allocateResources() {
     }
 
     if (this->relaxedOrderingEnabled) {
-        const AllocationProperties allocationProperties(rootDeviceIndex,
-                                                        true, MemoryConstants::pageSize64k,
-                                                        AllocationType::deferredTasksList,
-                                                        isMultiOsContextCapable, false, osContext.getDeviceBitfield());
-
-        deferredTasksListAllocation = memoryManager->allocateGraphicsMemoryWithProperties(allocationProperties);
+        deferredTasksListAllocation = memoryManager->allocateGraphicsMemoryWithProperties(createAllocationProperties(MemoryConstants::pageSize64k, AllocationType::deferredTasksList));
         UNRECOVERABLE_IF(deferredTasksListAllocation == nullptr);
 
         allocations.push_back(deferredTasksListAllocation);
 
-        AllocationProperties relaxedOrderingSchedulerAllocationProperties(rootDeviceIndex,
-                                                                          true, MemoryConstants::pageSize64k,
-                                                                          AllocationType::commandBuffer,
-                                                                          isMultiOsContextCapable, false, osContext.getDeviceBitfield());
+        auto relaxedOrderingSchedulerAllocationProperties = createAllocationProperties(MemoryConstants::pageSize64k, AllocationType::commandBuffer);
         relaxedOrderingSchedulerAllocationProperties.flags.cantBeReadOnly = true;
         relaxedOrderingSchedulerAllocation = memoryManager->allocateGraphicsMemoryWithProperties(relaxedOrderingSchedulerAllocationProperties);
         UNRECOVERABLE_IF(relaxedOrderingSchedulerAllocation == nullptr);
@@ -178,7 +154,7 @@ bool DirectSubmissionHw<GfxFamily, Dispatcher>::allocateResources() {
     }
 
     if (debugManager.flags.DirectSubmissionPrintBuffers.get()) {
-        for (uint32_t ringBufferIndex = 0; ringBufferIndex < RingBufferUse::initialRingBufferCount; ringBufferIndex++) {
+        for (uint32_t ringBufferIndex = 0; ringBufferIndex < this->ringBuffers.size(); ringBufferIndex++) {
             const auto ringBuffer = this->ringBuffers[ringBufferIndex].ringBuffer;
 
             PRINT_STRING(true, stdout, "Ring buffer %u - gpu address: %" PRIx64 " - %" PRIx64 ", cpu address: %p - %p, size: %zu \n",
@@ -192,14 +168,11 @@ bool DirectSubmissionHw<GfxFamily, Dispatcher>::allocateResources() {
     }
 
     handleResidency(nullptr);
-    ringCommandStream.replaceBuffer(this->ringBuffers[0u].ringBuffer->getUnderlyingBuffer(), this->getRingBufferUsableSize(*this->ringBuffers[0u].ringBuffer));
-    ringCommandStream.replaceGraphicsAllocation(this->ringBuffers[0].ringBuffer);
+    setCurrentRingBuffer(*this->ringBuffers[0].ringBuffer);
 
-    semaphorePtr = semaphores->getUnderlyingBuffer();
     semaphoreGpuVa = semaphores->getGpuAddress();
-    semaphoreData = static_cast<volatile RingSemaphoreData *>(semaphorePtr);
-    memset(semaphorePtr, 0, sizeof(RingSemaphoreData));
-    semaphoreData->queueWorkCount = 0;
+    memset(semaphores->getUnderlyingBuffer(), 0, sizeof(RingSemaphoreData));
+    semaphoreData = static_cast<volatile RingSemaphoreData *>(semaphores->getUnderlyingBuffer());
 
     this->gpuVaForMiFlush = this->semaphoreGpuVa + offsetof(RingSemaphoreData, miFlushSpace);
     this->gpuVaForPagingFenceSemaphore = this->semaphoreGpuVa + offsetof(RingSemaphoreData, pagingFenceCounter);
@@ -300,7 +273,7 @@ bool DirectSubmissionHw<GfxFamily, Dispatcher>::stopRingBuffer(bool blocking) {
 
     this->updateMemoryFenceOverPciBarrier();
 
-    if (this->relaxedOrderingEnabled && this->relaxedOrderingSchedulerRequired) {
+    if (isRelaxedOrderingSchedulerActive()) {
         dispatchRelaxedOrderingQueueStall();
     }
 
@@ -332,7 +305,7 @@ inline void DirectSubmissionHw<GfxFamily, Dispatcher>::dispatchSemaphoreSection(
 
     dispatchDisablePrefetcher(true);
 
-    if (this->relaxedOrderingEnabled && this->relaxedOrderingSchedulerRequired) {
+    if (isRelaxedOrderingSchedulerActive()) {
         dispatchRelaxedOrderingSchedulerSection(value);
     } else {
         EncodeSemaphore<GfxFamily>::addMiSemaphoreWaitCommand(ringCommandStream,
@@ -341,8 +314,8 @@ inline void DirectSubmissionHw<GfxFamily, Dispatcher>::dispatchSemaphoreSection(
                                                               COMPARE_OPERATION::COMPARE_OPERATION_SAD_GREATER_THAN_OR_EQUAL_SDD, false, false, false, this->isSwitchOnUnsuccessful, this->useSemaphore64bCmd, nullptr);
     }
 
-    if (miMemFenceRequired && (!this->pciBarrierPtr || this->memoryFenceOverPciBarrier)) {
-        MemorySynchronizationCommands<GfxFamily>::addAdditionalSynchronizationForDirectSubmission(ringCommandStream, this->gpuVaForAdditionalSynchronizationWA, NEO::FenceType::acquire, rootDeviceEnvironment);
+    if (isAcquireFenceInSemaphoreSectionRequired()) {
+        MemorySynchronizationCommands<GfxFamily>::addAdditionalSynchronizationForDirectSubmission(ringCommandStream, this->completionFenceAllocation->getGpuAddress() + TagAllocationLayout::additionalSynchronizationOffset, NEO::FenceType::acquire, rootDeviceEnvironment);
     }
 
     dispatchPrefetchMitigation();
@@ -359,11 +332,16 @@ inline size_t DirectSubmissionHw<GfxFamily, Dispatcher>::getSizeSemaphoreSection
         semaphoreSize += 2 * getSizeDisablePrefetcher();
     }
 
-    if (miMemFenceRequired && (!this->pciBarrierPtr || this->memoryFenceOverPciBarrier)) {
+    if (isAcquireFenceInSemaphoreSectionRequired()) {
         semaphoreSize += MemorySynchronizationCommands<GfxFamily>::getSizeForSingleAdditionalSynchronizationForDirectSubmission(rootDeviceEnvironment);
     }
 
     return semaphoreSize;
+}
+
+template <typename GfxFamily, typename Dispatcher>
+bool DirectSubmissionHw<GfxFamily, Dispatcher>::isAcquireFenceInSemaphoreSectionRequired() const {
+    return this->miMemFenceRequired && (!this->pciBarrierPtr || this->memoryFenceOverPciBarrier);
 }
 
 template <typename GfxFamily, typename Dispatcher>
@@ -378,10 +356,50 @@ inline size_t DirectSubmissionHw<GfxFamily, Dispatcher>::getSizeStartSection() {
 
 template <typename GfxFamily, typename Dispatcher>
 inline void DirectSubmissionHw<GfxFamily, Dispatcher>::dispatchSwitchRingBufferSection(uint64_t nextBufferGpuAddress) {
-    TagData currentTagData = {};
-    getTagAddressValueForRingSwitch(currentTagData);
-    Dispatcher::dispatchMonitorFence(ringCommandStream, currentTagData.tagAddress, currentTagData.tagValue, this->rootDeviceEnvironment, this->partitionedMode, this->dcFlushRequired, false);
+    programMonitorFence(getRingTagData(), false);
     Dispatcher::dispatchStartCommandBuffer(ringCommandStream, nextBufferGpuAddress);
+}
+
+template <typename GfxFamily, typename Dispatcher>
+void DirectSubmissionHw<GfxFamily, Dispatcher>::programMonitorFence(const TagData &tagData, bool notifyKmd) {
+    Dispatcher::dispatchMonitorFence(ringCommandStream, tagData.tagAddress, tagData.tagValue, this->rootDeviceEnvironment, this->partitionedMode, this->dcFlushRequired, notifyKmd);
+}
+
+template <typename GfxFamily, typename Dispatcher>
+TagData DirectSubmissionHw<GfxFamily, Dispatcher>::getRingTagData() const {
+    return {this->completionFenceAllocation->getGpuAddress() + TagAllocationLayout::ringBufferCompletionOffset, this->ringTagValue + 1};
+}
+
+template <typename GfxFamily, typename Dispatcher>
+TagData DirectSubmissionHw<GfxFamily, Dispatcher>::getTagAddressValue() {
+    return getRingTagData();
+}
+
+template <typename GfxFamily, typename Dispatcher>
+bool DirectSubmissionHw<GfxFamily, Dispatcher>::isRingTagReached(uint64_t value) const {
+    auto pollAddress = this->tagAddress;
+    for (uint32_t tile = 0; tile < this->activeTiles; tile++) {
+        if (*pollAddress < value) {
+            return false;
+        }
+        pollAddress = ptrOffset(pollAddress, this->immWritePostSyncOffset);
+    }
+    return true;
+}
+
+template <typename GfxFamily, typename Dispatcher>
+bool DirectSubmissionHw<GfxFamily, Dispatcher>::isCompleted(uint32_t ringBufferIndex) {
+    return isRingTagReached(this->ringBuffers[ringBufferIndex].completionFence);
+}
+
+template <typename GfxFamily, typename Dispatcher>
+void DirectSubmissionHw<GfxFamily, Dispatcher>::dispatchStopRingBufferSection() {
+    programMonitorFence(getTagAddressValue(), false);
+}
+
+template <typename GfxFamily, typename Dispatcher>
+size_t DirectSubmissionHw<GfxFamily, Dispatcher>::dispatchStopRingBufferSectionSize() {
+    return Dispatcher::getSizeMonitorFence(this->rootDeviceEnvironment);
 }
 
 template <typename GfxFamily, typename Dispatcher>
@@ -391,9 +409,7 @@ inline size_t DirectSubmissionHw<GfxFamily, Dispatcher>::getSizeSwitchRingBuffer
 
 template <typename GfxFamily, typename Dispatcher>
 inline size_t DirectSubmissionHw<GfxFamily, Dispatcher>::getSizeEnd(bool relaxedOrderingSchedulerRequired) {
-    size_t size = Dispatcher::getSizeStopCommandBuffer() +
-                  (Dispatcher::getSizeStartCommandBuffer() - Dispatcher::getSizeStopCommandBuffer()) +
-                  MemoryConstants::cacheLineSize + dispatchStopRingBufferSectionSize();
+    size_t size = Dispatcher::getSizeStartCommandBuffer() + MemoryConstants::cacheLineSize + dispatchStopRingBufferSectionSize();
     if (this->relaxedOrderingEnabled && relaxedOrderingSchedulerRequired) {
         size += getSizeDispatchRelaxedOrderingQueueStall();
     }
@@ -502,7 +518,7 @@ void *DirectSubmissionHw<GfxFamily, Dispatcher>::dispatchWorkloadSection(BatchBu
         setReturnAddress(returnCmd, returnGpuPointer);
         if (this->csr.isTbxMode() || this->isAubWritingDirectSubmission()) {
             // update command buffer whose BB START was modified to point to ring buffer semaphore
-            const_cast<CommandStreamReceiver &>(this->csr).writeCommandBufferPatchToSimulation(*batchBuffer.commandBufferAllocation, batchBuffer.allocationsForResidency, returnCmd, sizeof(typename GfxFamily::MI_BATCH_BUFFER_START));
+            this->csr.writeCommandBufferPatchToSimulation(*batchBuffer.commandBufferAllocation, batchBuffer.allocationsForResidency, returnCmd, sizeof(typename GfxFamily::MI_BATCH_BUFFER_START));
         }
     }
 
@@ -518,9 +534,7 @@ void *DirectSubmissionHw<GfxFamily, Dispatcher>::dispatchWorkloadSection(BatchBu
     }
 
     if (dispatchMonitorFence) {
-        TagData currentTagData = {};
-        getTagAddressValue(currentTagData);
-        Dispatcher::dispatchMonitorFence(ringCommandStream, currentTagData.tagAddress, currentTagData.tagValue, this->rootDeviceEnvironment, this->partitionedMode, this->dcFlushRequired, false);
+        programMonitorFence(getTagAddressValue(), false);
     }
 
     dispatchSemaphoreSection(currentQueueWorkCount + 1);
@@ -627,7 +641,7 @@ bool DirectSubmissionHw<GfxFamily, Dispatcher>::dispatchCommandBuffer(BatchBuffe
     size_t cycleSize = getSizeSwitchRingBufferSection();
     size_t requiredMinimalSize = dispatchSize + cycleSize + getSizeEnd(relaxedOrderingSchedulerWillBeNeeded);
     if (this->relaxedOrderingEnabled) {
-        requiredMinimalSize += +RelaxedOrderingHelper::getSizeReturnPtrRegs<GfxFamily>();
+        requiredMinimalSize += RelaxedOrderingHelper::getSizeReturnPtrRegs<GfxFamily>();
 
         if (batchBuffer.hasStallingCmds && this->relaxedOrderingSchedulerRequired) {
             requiredMinimalSize += getSizeDispatchRelaxedOrderingQueueStall();
@@ -657,7 +671,7 @@ bool DirectSubmissionHw<GfxFamily, Dispatcher>::dispatchCommandBuffer(BatchBuffe
 
     auto needStart = !this->ringStart;
 
-    if (!this->switchRingBuffersNeeded(requiredMinimalSize, batchBuffer.allocationsForResidency)) {
+    if (!this->ensureRingBufferSpace(requiredMinimalSize, batchBuffer.allocationsForResidency)) {
         this->dispatchStatus = SubmissionStatus::outOfMemory;
         return false;
     }
@@ -666,7 +680,7 @@ bool DirectSubmissionHw<GfxFamily, Dispatcher>::dispatchCommandBuffer(BatchBuffe
 
     this->dispatchUllsState();
 
-    if (this->relaxedOrderingEnabled && batchBuffer.hasStallingCmds && this->relaxedOrderingSchedulerRequired) {
+    if (batchBuffer.hasStallingCmds && isRelaxedOrderingSchedulerActive()) {
         dispatchRelaxedOrderingQueueStall();
     }
 
@@ -704,21 +718,21 @@ bool DirectSubmissionHw<GfxFamily, Dispatcher>::submitCommandBufferToGpu(bool ne
             controller->notifyNewSubmission(&csr);
         }
         return this->ringStart;
-    } else {
-        if (needWait) {
-            handleResidency(nullptr);
-        }
-        if (!this->csr.isHardwareMode() && !this->isAubWritingDirectSubmission()) {
-            handleResidency(allocationsForResidency);
-        }
-
-        this->unblockGpu();
-
-        if (this->isAubWritingDirectSubmission()) {
-            this->submit(gpuAddress, size, allocationsForResidency);
-        }
-        return true;
     }
+
+    if (needWait) {
+        handleResidency(nullptr);
+    }
+    if (!this->csr.isHardwareMode() && !this->isAubWritingDirectSubmission()) {
+        handleResidency(allocationsForResidency);
+    }
+
+    this->unblockGpu();
+
+    if (this->isAubWritingDirectSubmission()) {
+        this->submit(gpuAddress, size, allocationsForResidency);
+    }
+    return true;
 }
 
 template <typename GfxFamily, typename Dispatcher>
@@ -767,7 +781,7 @@ bool DirectSubmissionHw<GfxFamily, Dispatcher>::isNewResourceHandleNeeded() {
 }
 
 template <typename GfxFamily, typename Dispatcher>
-bool DirectSubmissionHw<GfxFamily, Dispatcher>::switchRingBuffersNeeded(size_t size, ResidencyContainer *allocationsForResidency) {
+bool DirectSubmissionHw<GfxFamily, Dispatcher>::ensureRingBufferSpace(size_t size, ResidencyContainer *allocationsForResidency) {
     if (this->ringCommandStream.getAvailableSpace() < size) {
         return this->switchRingBuffers(allocationsForResidency);
     }
@@ -787,12 +801,17 @@ inline bool DirectSubmissionHw<GfxFamily, Dispatcher>::switchRingBuffers(Residen
         dispatchSwitchRingBufferSection(nextRingBuffer->getGpuAddress());
     }
 
-    ringCommandStream.replaceBuffer(nextRingBuffer->getUnderlyingBuffer(), this->getRingBufferUsableSize(*nextRingBuffer));
-    ringCommandStream.replaceGraphicsAllocation(nextRingBuffer);
+    setCurrentRingBuffer(*nextRingBuffer);
 
-    handleSwitchRingBuffers(allocationsForResidency);
+    handleSwitchRingBuffers();
 
     return true;
+}
+
+template <typename GfxFamily, typename Dispatcher>
+void DirectSubmissionHw<GfxFamily, Dispatcher>::setCurrentRingBuffer(GraphicsAllocation &ringBuffer) {
+    ringCommandStream.replaceBuffer(ringBuffer.getUnderlyingBuffer(), this->getRingBufferUsableSize(ringBuffer));
+    ringCommandStream.replaceGraphicsAllocation(&ringBuffer);
 }
 
 template <typename GfxFamily, typename Dispatcher>
@@ -840,7 +859,7 @@ inline GraphicsAllocation *DirectSubmissionHw<GfxFamily, Dispatcher>::switchRing
 
     auto addNewRingBufferToContainer = [&](GraphicsAllocation *allocation) {
         this->currentRingBuffer = static_cast<uint32_t>(this->ringBuffers.size());
-        this->ringBuffers.emplace_back(0ull, 0ull, allocation);
+        this->ringBuffers.push_back({allocation});
         this->handleResidencyContainerForUllsLightNewRingAllocation(allocationsForResidency);
     };
 
@@ -926,8 +945,8 @@ void DirectSubmissionHw<GfxFamily, Dispatcher>::deallocateResources() {
         auto asyncAllocation = fetchAsyncRingBuffer(true);
         memoryManager->freeGraphicsMemory(asyncAllocation);
     }
-    for (uint32_t ringBufferIndex = 0; ringBufferIndex < this->ringBuffers.size(); ringBufferIndex++) {
-        memoryManager->freeGraphicsMemory(this->ringBuffers[ringBufferIndex].ringBuffer);
+    for (const auto &ringBufferUse : this->ringBuffers) {
+        memoryManager->freeGraphicsMemory(ringBufferUse.ringBuffer);
     }
     this->ringBuffers.clear();
     if (this->semaphores) {
@@ -951,11 +970,6 @@ void DirectSubmissionHw<GfxFamily, Dispatcher>::dispatchSystemMemoryFenceAddress
 template <typename GfxFamily, typename Dispatcher>
 size_t DirectSubmissionHw<GfxFamily, Dispatcher>::getSizeSystemMemoryFenceAddress() {
     return EncodeMemoryFence<GfxFamily>::getSystemMemoryFenceSize();
-}
-
-template <typename GfxFamily, typename Dispatcher>
-SubmissionStatus DirectSubmissionHw<GfxFamily, Dispatcher>::getDispatchStatus() const {
-    return this->dispatchStatus;
 }
 
 template <typename GfxFamily, typename Dispatcher>

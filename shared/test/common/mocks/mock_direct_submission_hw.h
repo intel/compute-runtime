@@ -36,6 +36,7 @@ struct MockDirectSubmissionHw : public DirectSubmissionHw<GfxFamily, Dispatcher>
     using BaseClass::dispatchSwitchRingBufferSection;
     using BaseClass::dispatchUllsState;
     using BaseClass::dispatchWorkloadSection;
+    using BaseClass::ensureRingBufferSpace;
     using BaseClass::getSizeDisablePrefetcher;
     using BaseClass::getSizeDispatch;
     using BaseClass::getSizeDispatchRelaxedOrderingQueueStall;
@@ -47,9 +48,7 @@ struct MockDirectSubmissionHw : public DirectSubmissionHw<GfxFamily, Dispatcher>
     using BaseClass::getSizeStartSection;
     using BaseClass::getSizeSwitchRingBufferSection;
     using BaseClass::getSizeSystemMemoryFenceAddress;
-    using BaseClass::getTagAddressValueForRingSwitch;
     using BaseClass::globalFenceAllocation;
-    using BaseClass::gpuVaForAdditionalSynchronizationWA;
     using BaseClass::handleSemaphoreDataOverflow;
     using BaseClass::hwInfo;
     using BaseClass::immWritePostSyncOffset;
@@ -68,19 +67,16 @@ struct MockDirectSubmissionHw : public DirectSubmissionHw<GfxFamily, Dispatcher>
     using BaseClass::relaxedOrderingInitialized;
     using BaseClass::relaxedOrderingSchedulerAllocation;
     using BaseClass::relaxedOrderingSchedulerRequired;
-    using BaseClass::reserved;
     using BaseClass::ringBuffers;
     using BaseClass::ringCommandStream;
     using BaseClass::ringStart;
     using BaseClass::rootDeviceEnvironment;
     using BaseClass::semaphoreData;
     using BaseClass::semaphoreGpuVa;
-    using BaseClass::semaphorePtr;
     using BaseClass::semaphores;
     using BaseClass::setReturnAddress;
     using BaseClass::stopRingBuffer;
     using BaseClass::switchRingBuffersAllocations;
-    using BaseClass::switchRingBuffersNeeded;
     using BaseClass::systemMemoryFenceAddressSet;
     using BaseClass::unblockGpu;
     using BaseClass::updateMemoryFenceOverPciBarrier;
@@ -148,20 +144,24 @@ struct MockDirectSubmissionHw : public DirectSubmissionHw<GfxFamily, Dispatcher>
         return submitReturn;
     }
 
-    bool handleResidency(const ResidencyContainer *allocationsForResidency) override {
+    void handleResidency(const ResidencyContainer *allocationsForResidency) override {
         handleResidencyCount++;
-        return handleResidencyReturn;
     }
 
-    void handleSwitchRingBuffers(ResidencyContainer *allocationsForResidency) override {}
+    void handleSwitchRingBuffers() override {}
 
     uint64_t updateTagValue(bool requireMonitorFence) override {
         return updateTagValueReturn;
     }
 
-    void getTagAddressValue(TagData &tagData) override {
-        tagData.tagAddress = tagAddressSetValue;
-        tagData.tagValue = tagValueSetValue;
+    TagData getTagAddressValue() override {
+        return {tagAddressSetValue, tagValueSetValue};
+    }
+
+    void dispatchStopRingBufferSection() override {}
+
+    size_t dispatchStopRingBufferSectionSize() override {
+        return 0u;
     }
 
     bool isCompleted(uint32_t ringBufferIndex) override {
@@ -170,10 +170,6 @@ struct MockDirectSubmissionHw : public DirectSubmissionHw<GfxFamily, Dispatcher>
 
     void unblockPagingFenceSemaphore(uint64_t pagingFenceValue) override {
         this->pagingFenceValueToWait = pagingFenceValue;
-    }
-    void getTagAddressValueForRingSwitch(TagData &tagData) override {
-        getTagAddressValueForRingSwitchCalled++;
-        getTagAddressValue(tagData);
     }
 
     GraphicsAllocation *fetchAsyncRingBuffer(bool blockingWait) override {
@@ -199,12 +195,10 @@ struct MockDirectSubmissionHw : public DirectSubmissionHw<GfxFamily, Dispatcher>
     uint32_t dispatchRelaxedOrderingQueueStallCalled = 0;
     uint32_t dispatchTaskStoreSectionCalled = 0;
     uint32_t ensureRingCompletionCalled = 0;
-    uint32_t getTagAddressValueForRingSwitchCalled = 0;
     uint32_t fetchAsyncRingBufferCalled = 0;
     uint32_t makeResourcesResidentVectorSize = 0u;
     bool allocateOsResourcesReturn = true;
     bool submitReturn = true;
-    bool handleResidencyReturn = true;
     bool callBaseResident = false;
     bool isCompletedReturn = true;
     bool disableNonBlockingFetch = false;

@@ -14,14 +14,13 @@
 namespace NEO {
 template <typename GfxFamily, typename Dispatcher>
 inline std::unique_ptr<DirectSubmissionHw<GfxFamily, Dispatcher>> DirectSubmissionHw<GfxFamily, Dispatcher>::create(const DirectSubmissionInputParams &inputParams) {
-    if (inputParams.rootDeviceEnvironment.osInterface) {
-
-        if (inputParams.rootDeviceEnvironment.osInterface->getDriverModel()->getDriverModelType() == DriverModelType::drm) {
-            return std::make_unique<DrmDirectSubmission<GfxFamily, Dispatcher>>(inputParams);
-        } else {
-            return std::make_unique<WddmDirectSubmission<GfxFamily, Dispatcher>>(inputParams);
-        }
+    const auto *osInterface = inputParams.rootDeviceEnvironment.osInterface.get();
+    if (!osInterface) {
+        return std::make_unique<OsAgnosticDirectSubmission<GfxFamily, Dispatcher>>(inputParams);
     }
-    return std::make_unique<OsAgnosticDirectSubmission<GfxFamily, Dispatcher>>(inputParams);
+    if (osInterface->getDriverModel()->getDriverModelType() == DriverModelType::drm) {
+        return std::make_unique<DrmDirectSubmission<GfxFamily, Dispatcher>>(inputParams);
+    }
+    return std::make_unique<WddmDirectSubmission<GfxFamily, Dispatcher>>(inputParams);
 }
 } // namespace NEO

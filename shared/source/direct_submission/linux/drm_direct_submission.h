@@ -14,6 +14,8 @@
 #include <chrono>
 
 namespace NEO {
+class Drm;
+class OsContextLinux;
 
 template <typename GfxFamily, typename Dispatcher>
 class DrmDirectSubmission : public DirectSubmissionHw<GfxFamily, Dispatcher> {
@@ -28,35 +30,30 @@ class DrmDirectSubmission : public DirectSubmissionHw<GfxFamily, Dispatcher> {
     TaskCountType *getCompletionValuePointer() override;
 
   protected:
-    bool allocateOsResources() override;
     bool submit(uint64_t gpuAddress, size_t size, const ResidencyContainer *allocationsForResidency) override;
 
-    bool handleResidency(const ResidencyContainer *allocationsForResidency) override;
+    void handleResidency(const ResidencyContainer *allocationsForResidency) override;
     void handleRingRestartForUllsLightResidency(const ResidencyContainer *allocationsForResidency) override;
     void handleResidencyContainerForUllsLightNewRingAllocation(ResidencyContainer *allocationsForResidency) override;
     void handleStopRingBuffer() override;
 
     void ensureRingCompletion() override;
-    void handleSwitchRingBuffers(ResidencyContainer *allocationsForResidency) override;
-    void dispatchStopRingBufferSection() override;
-    size_t dispatchStopRingBufferSectionSize() override;
+    void handleSwitchRingBuffers() override;
     uint64_t updateTagValue(bool requireMonitorFence) override;
-    void getTagAddressValue(TagData &tagData) override;
-    void getTagAddressValueForRingSwitch(TagData &tagData) override;
-    bool isCompleted(uint32_t ringBufferIndex) override;
-    bool isCompletionFenceSupported();
+    OsContextLinux &getOsContextLinux() const;
+    Drm &getDrm() const;
     bool isGpuHangDetected(std::chrono::high_resolution_clock::time_point &lastHangCheckTime);
     MOCKABLE_VIRTUAL std::chrono::steady_clock::time_point getCpuTimePoint();
 
     MOCKABLE_VIRTUAL void wait(TaskCountType taskCountToWait);
 
-    TaskCountType currentTagValue{};
     TaskCountType completionFenceValue{};
     std::chrono::microseconds gpuHangCheckPeriod{CommonConstants::gpuHangCheckTimeInUS};
 
-    constexpr static size_t ullsLightTimeout = 2'000'000;
+    static constexpr std::chrono::microseconds ullsLightTimeout{2'000'000};
     std::chrono::steady_clock::time_point lastUllsLightExecTimestamp{};
     int boHandleForExec = 0;
+    bool completionFenceSupported = false;
 
     std::vector<BufferObject *> residency{};
     std::vector<ExecObject> execObjectsStorage{};

@@ -79,7 +79,6 @@ struct MockDrmDirectSubmission : public DrmDirectSubmission<GfxFamily, Dispatche
     using BaseClass::completionFenceAllocation;
     using BaseClass::completionFenceValue;
     using BaseClass::currentRingBuffer;
-    using BaseClass::currentTagValue;
     using BaseClass::dispatchMonitorFenceRequired;
     using BaseClass::dispatchSwitchRingBufferSection;
     using BaseClass::DrmDirectSubmission;
@@ -109,6 +108,7 @@ struct MockDrmDirectSubmission : public DrmDirectSubmission<GfxFamily, Dispatche
     using BaseClass::relaxedOrderingEnabled;
     using BaseClass::ringBuffers;
     using BaseClass::ringStart;
+    using BaseClass::ringTagValue;
     using BaseClass::rootDeviceEnvironment;
     using BaseClass::submit;
     using BaseClass::switchRingBuffers;
@@ -124,19 +124,8 @@ struct MockDrmDirectSubmission : public DrmDirectSubmission<GfxFamily, Dispatche
     std::chrono::steady_clock::time_point getCpuTimePoint() override {
         return this->callBaseGetCpuTimePoint ? BaseClass::getCpuTimePoint() : cpuTimePointReturnValue;
     }
-    void getTagAddressValue(TagData &tagData) override {
-        if (setTagAddressValue) {
-            tagData.tagAddress = tagAddressSetValue;
-            tagData.tagValue = tagValueSetValue;
-        } else {
-            BaseClass::getTagAddressValue(tagData);
-        }
-    }
     std::chrono::steady_clock::time_point cpuTimePointReturnValue{};
     bool callBaseGetCpuTimePoint = true;
-    uint64_t tagAddressSetValue = MemoryConstants::pageSize;
-    uint64_t tagValueSetValue = 1ull;
-    bool setTagAddressValue = false;
 };
 
 using namespace NEO;
@@ -189,16 +178,15 @@ HWTEST_F(DrmDirectSubmissionTest, givenDrmDirectSubmissionWhenCallingLinuxImplem
     size_t size = 0x1000;
     EXPECT_TRUE(drmDirectSubmission.submit(gpuAddress, size, nullptr));
 
-    EXPECT_TRUE(drmDirectSubmission.handleResidency(nullptr));
+    drmDirectSubmission.handleResidency(nullptr);
 
     EXPECT_TRUE(drmDirectSubmission.switchRingBuffers(nullptr));
 
     EXPECT_EQ(0ull, drmDirectSubmission.updateTagValue(drmDirectSubmission.dispatchMonitorFenceRequired(false)));
 
-    TagData tagData = {1ull, 1ull};
-    drmDirectSubmission.getTagAddressValue(tagData);
+    auto tagData = drmDirectSubmission.getTagAddressValue();
     EXPECT_EQ(drmDirectSubmission.completionFenceAllocation->getGpuAddress() + TagAllocationLayout::ringBufferCompletionOffset, tagData.tagAddress);
-    EXPECT_EQ(drmDirectSubmission.currentTagValue + 1, tagData.tagValue);
+    EXPECT_EQ(drmDirectSubmission.ringTagValue + 1, tagData.tagValue);
 
     *drmDirectSubmission.tagAddress = 1u;
 }
@@ -768,7 +756,7 @@ HWTEST_F(DrmDirectSubmissionTest, givenDisabledMonitorFenceWhenDispatchSwitchRin
     EXPECT_NE(pipeControl, nullptr);
     EXPECT_EQ(directSubmission.getSizeSwitchRingBufferSection(), Dispatcher::getSizeStartCommandBuffer() + Dispatcher::getSizeMonitorFence(device->getRootDeviceEnvironment()));
 
-    directSubmission.currentTagValue--;
+    directSubmission.ringTagValue--;
 }
 
 HWTEST_F(DrmDirectSubmissionTest, whenCheckForDirectSubmissionSupportThenProperValueIsReturned) {
@@ -1166,9 +1154,9 @@ HWTEST_F(DrmDirectSubmissionTest, givenDrmDirectSubmissionStartedWhenHandleSwitc
     auto prevRingBufferIndex = 0u;
     auto newCompletionFenceValue = 10u;
     drmDirectSubmission.ringStart = true;
-    drmDirectSubmission.currentTagValue = newCompletionFenceValue;
+    drmDirectSubmission.ringTagValue = newCompletionFenceValue;
     drmDirectSubmission.ringBuffers[prevRingBufferIndex].completionFence = prevCompletionFenceVal;
-    drmDirectSubmission.handleSwitchRingBuffers(nullptr);
+    drmDirectSubmission.handleSwitchRingBuffers();
     EXPECT_EQ(drmDirectSubmission.ringBuffers[prevRingBufferIndex].completionFence, newCompletionFenceValue + 1);
     drmDirectSubmission.ringStart = false;
 }
@@ -1178,9 +1166,9 @@ HWTEST_F(DrmDirectSubmissionTest, givenDrmDirectSubmissionNotStartedWhenHandleSw
     auto prevRingBufferIndex = 0u;
     auto newCompletionFenceValue = 10u;
     drmDirectSubmission.ringStart = false;
-    drmDirectSubmission.currentTagValue = newCompletionFenceValue;
+    drmDirectSubmission.ringTagValue = newCompletionFenceValue;
     drmDirectSubmission.ringBuffers[prevRingBufferIndex].completionFence = prevCompletionFenceVal;
-    drmDirectSubmission.handleSwitchRingBuffers(nullptr);
+    drmDirectSubmission.handleSwitchRingBuffers();
     EXPECT_EQ(drmDirectSubmission.ringBuffers[prevRingBufferIndex].completionFence, newCompletionFenceValue);
 }
 HWTEST_F(DrmDirectSubmissionTest, givenDrmDirectSubmissionWhenEnableRingSwitchTagUpdateWaEnabledAndRingNotStartedThenCompletionFenceIsNotUpdated) {
@@ -1193,9 +1181,9 @@ HWTEST_F(DrmDirectSubmissionTest, givenDrmDirectSubmissionWhenEnableRingSwitchTa
 
     drmDirectSubmission.ringStart = false;
 
-    drmDirectSubmission.currentTagValue = newCompletionFenceValue;
+    drmDirectSubmission.ringTagValue = newCompletionFenceValue;
     drmDirectSubmission.ringBuffers[prevRingBufferIndex].completionFence = prevCompletionFenceVal;
-    drmDirectSubmission.handleSwitchRingBuffers(nullptr);
+    drmDirectSubmission.handleSwitchRingBuffers();
     EXPECT_EQ(drmDirectSubmission.ringBuffers[prevRingBufferIndex].completionFence, prevCompletionFenceVal);
 }
 HWTEST_F(DrmDirectSubmissionTest, givenDrmDirectSubmissionWhenEnableRingSwitchTagUpdateWaEnabledAndRingStartedThenCompletionFenceIsUpdated) {
@@ -1208,9 +1196,9 @@ HWTEST_F(DrmDirectSubmissionTest, givenDrmDirectSubmissionWhenEnableRingSwitchTa
 
     drmDirectSubmission.ringStart = true;
 
-    drmDirectSubmission.currentTagValue = newCompletionFenceValue;
+    drmDirectSubmission.ringTagValue = newCompletionFenceValue;
     drmDirectSubmission.ringBuffers[prevRingBufferIndex].completionFence = prevCompletionFenceVal;
-    drmDirectSubmission.handleSwitchRingBuffers(nullptr);
+    drmDirectSubmission.handleSwitchRingBuffers();
     EXPECT_EQ(drmDirectSubmission.ringBuffers[prevRingBufferIndex].completionFence, newCompletionFenceValue + 1);
     drmDirectSubmission.ringStart = false;
 }
@@ -1223,9 +1211,9 @@ HWTEST_F(DrmDirectSubmissionTest, givenDrmDirectSubmissionWhenEnableRingSwitchTa
     auto newCompletionFenceValue = 10u;
 
     drmDirectSubmission.ringStart = true;
-    drmDirectSubmission.currentTagValue = newCompletionFenceValue;
+    drmDirectSubmission.ringTagValue = newCompletionFenceValue;
     drmDirectSubmission.ringBuffers[prevRingBufferIndex].completionFence = prevCompletionFenceVal;
-    drmDirectSubmission.handleSwitchRingBuffers(nullptr);
+    drmDirectSubmission.handleSwitchRingBuffers();
     EXPECT_EQ(drmDirectSubmission.ringBuffers[prevRingBufferIndex].completionFence, newCompletionFenceValue + 1);
     drmDirectSubmission.ringStart = false;
 }

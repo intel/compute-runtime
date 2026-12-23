@@ -12,6 +12,7 @@ namespace NEO {
 
 namespace TagAllocationLayout {
 
+inline constexpr uint64_t additionalSynchronizationOffset = sizeof(uint64_t);
 inline constexpr uint64_t debugPauseStateAddressOffset = MemoryConstants::kiloByte;
 inline constexpr uint64_t ucTagAddressOffset = MemoryConstants::kiloByte + MemoryConstants::cacheLineSize256B;
 inline constexpr uint64_t completionFenceOffset = 2 * MemoryConstants::kiloByte;

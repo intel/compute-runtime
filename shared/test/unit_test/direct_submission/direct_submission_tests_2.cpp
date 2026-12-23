@@ -218,7 +218,6 @@ HWTEST_F(DirectSubmissionDispatchMiMemFenceTest, givenMemoryFenceOverPciBarrierA
     EXPECT_TRUE(directSubmission.initialize(false));
     directSubmission.pciBarrierPtr = &pciBarrierMock;
     directSubmission.miMemFenceRequired = true;
-    directSubmission.gpuVaForAdditionalSynchronizationWA = 0xDEADBEE0u;
 
     directSubmission.memoryFenceOverPciBarrier = false;
     size_t sizeWithout = directSubmission.getSizeSemaphoreSection(false);
@@ -238,7 +237,6 @@ HWTEST_F(DirectSubmissionDispatchMiMemFenceTest, givenPciBarrierPtrAndAsyncRingB
     MockDirectSubmissionHw<FamilyType, RenderDispatcher<FamilyType>> directSubmission(*pDevice->getDefaultEngine().commandStreamReceiver);
     FlushStampTracker flushStamp(true);
     directSubmission.pciBarrierPtr = &pciBarrierMock;
-    directSubmission.gpuVaForAdditionalSynchronizationWA = 0xDEADBEE0u;
     EXPECT_TRUE(directSubmission.initialize(false));
 
     std::promise<GraphicsAllocation *> blockingPromise;
@@ -259,7 +257,6 @@ HWTEST_F(DirectSubmissionDispatchMiMemFenceTest, givenPciBarrierPtrAndAsyncRingB
     MockDirectSubmissionHw<FamilyType, RenderDispatcher<FamilyType>> directSubmission(*pDevice->getDefaultEngine().commandStreamReceiver);
     FlushStampTracker flushStamp(true);
     directSubmission.pciBarrierPtr = &pciBarrierMock;
-    directSubmission.gpuVaForAdditionalSynchronizationWA = 0xDEADBEE0u;
     EXPECT_TRUE(directSubmission.initialize(false));
 
     std::promise<GraphicsAllocation *> readyPromise;
@@ -279,7 +276,6 @@ HWTEST_F(DirectSubmissionDispatchMiMemFenceTest, givenDebugFlagForcingMemoryFenc
     MockDirectSubmissionHw<FamilyType, RenderDispatcher<FamilyType>> directSubmission(*pDevice->getDefaultEngine().commandStreamReceiver);
     FlushStampTracker flushStamp(true);
     ASSERT_EQ(nullptr, directSubmission.pciBarrierPtr);
-    directSubmission.gpuVaForAdditionalSynchronizationWA = 0xDEADBEE0u;
     EXPECT_TRUE(directSubmission.initialize(false));
 
     EXPECT_TRUE(directSubmission.dispatchCommandBuffer(batchBuffer, flushStamp));
@@ -290,7 +286,6 @@ HWTEST_F(DirectSubmissionDispatchMiMemFenceTest, givenStaleMemoryFenceOverPciBar
     uint32_t pciBarrierMock = 0x1234u;
     MockDirectSubmissionHw<FamilyType, RenderDispatcher<FamilyType>> directSubmission(*pDevice->getDefaultEngine().commandStreamReceiver);
     directSubmission.pciBarrierPtr = &pciBarrierMock;
-    directSubmission.gpuVaForAdditionalSynchronizationWA = 0xDEADBEE0u;
     EXPECT_TRUE(directSubmission.initialize(false));
     directSubmission.ringStart = true;
     directSubmission.memoryFenceOverPciBarrier = false;
@@ -310,7 +305,6 @@ HWTEST_F(DirectSubmissionDispatchMiMemFenceTest, givenStaleMemoryFenceOverPciBar
     uint32_t pciBarrierMock = 0x1234u;
     MockDirectSubmissionHw<FamilyType, RenderDispatcher<FamilyType>> directSubmission(*pDevice->getDefaultEngine().commandStreamReceiver);
     directSubmission.pciBarrierPtr = &pciBarrierMock;
-    directSubmission.gpuVaForAdditionalSynchronizationWA = 0xDEADBEE0u;
     EXPECT_TRUE(directSubmission.initialize(false));
     directSubmission.ringStart = true;
 
@@ -326,7 +320,6 @@ HWTEST_F(DirectSubmissionDispatchMiMemFenceTest, givenOverflowingQueueWorkCountA
     MockDirectSubmissionHw<FamilyType, RenderDispatcher<FamilyType>> directSubmission(*pDevice->getDefaultEngine().commandStreamReceiver);
     FlushStampTracker flushStamp(true);
     directSubmission.pciBarrierPtr = &pciBarrierMock;
-    directSubmission.gpuVaForAdditionalSynchronizationWA = 0xDEADBEE0u;
     EXPECT_TRUE(directSubmission.initialize(false));
     ASSERT_FALSE(directSubmission.memoryFenceOverPciBarrier);
 
@@ -350,7 +343,6 @@ HWTEST_F(DirectSubmissionDispatchMiMemFenceTest, givenAsyncRingBufferBecomesInFl
     MockDirectSubmissionHw<FamilyType, RenderDispatcher<FamilyType>> directSubmission(*pDevice->getDefaultEngine().commandStreamReceiver);
     FlushStampTracker flushStamp(true);
     directSubmission.pciBarrierPtr = &pciBarrierMock;
-    directSubmission.gpuVaForAdditionalSynchronizationWA = 0xDEADBEE0u;
     EXPECT_TRUE(directSubmission.initialize(false));
     ASSERT_TRUE(directSubmission.miMemFenceRequired);
     EXPECT_TRUE(directSubmission.dispatchCommandBuffer(batchBuffer, flushStamp));

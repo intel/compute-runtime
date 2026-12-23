@@ -805,7 +805,7 @@ struct DrmDirectSubmissionFunctionsCalled {
 
 template <typename GfxFamily>
 struct MockDrmDirectSubmissionToTestDtor : public DrmDirectSubmission<GfxFamily, RenderDispatcher<GfxFamily>> {
-    MockDrmDirectSubmissionToTestDtor(const CommandStreamReceiver &commandStreamReceiver, DrmDirectSubmissionFunctionsCalled &functionsCalled)
+    MockDrmDirectSubmissionToTestDtor(CommandStreamReceiver &commandStreamReceiver, DrmDirectSubmissionFunctionsCalled &functionsCalled)
         : DrmDirectSubmission<GfxFamily, RenderDispatcher<GfxFamily>>(commandStreamReceiver), functionsCalled(functionsCalled) {
     }
     ~MockDrmDirectSubmissionToTestDtor() override {
@@ -856,7 +856,7 @@ HWTEST_TEMPLATED_F(DrmCommandStreamDirectSubmissionTest, givenEnabledDirectSubmi
 
 template <typename GfxFamily>
 struct MockDrmDirectSubmissionToTestRingStop : public DrmDirectSubmission<GfxFamily, RenderDispatcher<GfxFamily>> {
-    MockDrmDirectSubmissionToTestRingStop(const CommandStreamReceiver &commandStreamReceiver)
+    MockDrmDirectSubmissionToTestRingStop(CommandStreamReceiver &commandStreamReceiver)
         : DrmDirectSubmission<GfxFamily, RenderDispatcher<GfxFamily>>(commandStreamReceiver) {
     }
     using DrmDirectSubmission<GfxFamily, RenderDispatcher<GfxFamily>>::ringStart;
@@ -872,7 +872,7 @@ HWTEST_TEMPLATED_F(DrmCommandStreamDirectSubmissionTest, givenEnabledDirectSubmi
 
 template <typename GfxFamily>
 struct MockDrmDirectSubmissionDispatchCommandBuffer : public DrmDirectSubmission<GfxFamily, RenderDispatcher<GfxFamily>> {
-    MockDrmDirectSubmissionDispatchCommandBuffer(const CommandStreamReceiver &commandStreamReceiver)
+    MockDrmDirectSubmissionDispatchCommandBuffer(CommandStreamReceiver &commandStreamReceiver)
         : DrmDirectSubmission<GfxFamily, RenderDispatcher<GfxFamily>>(commandStreamReceiver) {
     }
 
@@ -886,7 +886,7 @@ struct MockDrmDirectSubmissionDispatchCommandBuffer : public DrmDirectSubmission
 
 template <typename GfxFamily>
 struct MockDrmBlitterDirectSubmissionDispatchCommandBuffer : public DrmDirectSubmission<GfxFamily, BlitterDispatcher<GfxFamily>> {
-    MockDrmBlitterDirectSubmissionDispatchCommandBuffer(const CommandStreamReceiver &commandStreamReceiver)
+    MockDrmBlitterDirectSubmissionDispatchCommandBuffer(CommandStreamReceiver &commandStreamReceiver)
         : DrmDirectSubmission<GfxFamily, BlitterDispatcher<GfxFamily>>(commandStreamReceiver) {
     }
 
@@ -1021,12 +1021,12 @@ HWTEST2_TEMPLATED_F(DrmCommandStreamUllsLightTest, givenDirectSubmissionLightWhe
 
 template <typename GfxFamily>
 struct MockDrmDirectSubmission : public DrmDirectSubmission<GfxFamily, RenderDispatcher<GfxFamily>> {
-    using DrmDirectSubmission<GfxFamily, RenderDispatcher<GfxFamily>>::currentTagValue;
+    using DrmDirectSubmission<GfxFamily, RenderDispatcher<GfxFamily>>::ringTagValue;
 };
 
 template <typename GfxFamily>
 struct MockDrmBlitterDirectSubmission : public DrmDirectSubmission<GfxFamily, BlitterDispatcher<GfxFamily>> {
-    using DrmDirectSubmission<GfxFamily, BlitterDispatcher<GfxFamily>>::currentTagValue;
+    using DrmDirectSubmission<GfxFamily, BlitterDispatcher<GfxFamily>>::ringTagValue;
 };
 
 HWTEST_TEMPLATED_F(DrmCommandStreamDirectSubmissionTest, givenEnabledDirectSubmissionWhenFlushThenFlushStampIsNotUpdated) {
@@ -1047,7 +1047,7 @@ HWTEST_TEMPLATED_F(DrmCommandStreamDirectSubmissionTest, givenEnabledDirectSubmi
 
     auto directSubmission = static_cast<TestedDrmCommandStreamReceiver<FamilyType> *>(csr)->directSubmission.get();
     ASSERT_NE(nullptr, directSubmission);
-    static_cast<MockDrmDirectSubmission<FamilyType> *>(directSubmission)->currentTagValue = 0u;
+    static_cast<MockDrmDirectSubmission<FamilyType> *>(directSubmission)->ringTagValue = 0u;
 }
 
 HWTEST2_TEMPLATED_F(DrmCommandStreamUllsLightTest, givenEnabledDirectSubmissionLightWhenFlushThenFlushStampIsUpdated, IsXeLpg) {
@@ -1066,7 +1066,7 @@ HWTEST2_TEMPLATED_F(DrmCommandStreamUllsLightTest, givenEnabledDirectSubmissionL
 
     auto directSubmission = static_cast<TestedDrmCommandStreamReceiver<FamilyType> *>(csr)->directSubmission.get();
     ASSERT_NE(nullptr, directSubmission);
-    static_cast<MockDrmDirectSubmission<FamilyType> *>(directSubmission)->currentTagValue = 0u;
+    static_cast<MockDrmDirectSubmission<FamilyType> *>(directSubmission)->ringTagValue = 0u;
 }
 
 HWTEST_TEMPLATED_F(DrmCommandStreamDirectSubmissionTest, givenEnabledDirectSubmissionWhenFlushThenCommandBufferAllocationIsNotAddedToHandlerResidencySet) {
@@ -1086,7 +1086,7 @@ HWTEST_TEMPLATED_F(DrmCommandStreamDirectSubmissionTest, givenEnabledDirectSubmi
 
     auto directSubmission = static_cast<TestedDrmCommandStreamReceiver<FamilyType> *>(csr)->directSubmission.get();
     ASSERT_NE(nullptr, directSubmission);
-    static_cast<MockDrmDirectSubmission<FamilyType> *>(directSubmission)->currentTagValue = 0u;
+    static_cast<MockDrmDirectSubmission<FamilyType> *>(directSubmission)->ringTagValue = 0u;
 }
 
 HWTEST_TEMPLATED_F(DrmCommandStreamBlitterDirectSubmissionTest, givenEnabledDirectSubmissionOnBlitterWhenFlushThenFlushStampIsNotUpdated) {
@@ -1105,7 +1105,7 @@ HWTEST_TEMPLATED_F(DrmCommandStreamBlitterDirectSubmissionTest, givenEnabledDire
 
     auto directSubmission = static_cast<TestedDrmCommandStreamReceiver<FamilyType> *>(csr)->blitterDirectSubmission.get();
     ASSERT_NE(nullptr, directSubmission);
-    static_cast<MockDrmBlitterDirectSubmission<FamilyType> *>(directSubmission)->currentTagValue = 0u;
+    static_cast<MockDrmBlitterDirectSubmission<FamilyType> *>(directSubmission)->ringTagValue = 0u;
 
     EXPECT_EQ(nullptr, static_cast<TestedDrmCommandStreamReceiver<FamilyType> *>(csr)->directSubmission.get());
 }

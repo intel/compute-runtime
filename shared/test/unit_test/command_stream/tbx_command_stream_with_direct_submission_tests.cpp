@@ -479,7 +479,7 @@ HWTEST_TEMPLATED_F(TbxCommandStreamDirectSubmissionTests, givenStartedRingWithTr
     mockAubManager->storeAllocationParams = true;
 
     directSubmission.ringStart = true;
-    directSubmission.handleSwitchRingBuffers(nullptr);
+    directSubmission.handleSwitchRingBuffers();
     directSubmission.ringStart = false;
 
     UploadedSections expectedSections = {{trackedSectionEnd, directSubmission.getRingBufferUsableSize(*ringBufferAllocation) - trackedSectionEnd}};
@@ -498,7 +498,7 @@ HWTEST_TEMPLATED_F(TbxCommandStreamDirectSubmissionTests, givenNotStartedRingWhe
     mockAubManager->storedAllocationParams.clear();
     mockAubManager->storeAllocationParams = true;
 
-    directSubmission.handleSwitchRingBuffers(nullptr);
+    directSubmission.handleSwitchRingBuffers();
 
     EXPECT_TRUE(getUploadedSectionsOfAllocation(*mockAubManager, *ringBufferAllocation).empty());
     EXPECT_EQ(ringBufferAllocation, directSubmission.uploadedRingBufferAllocation);
@@ -513,7 +513,7 @@ HWTEST_TEMPLATED_F(TbxCommandStreamDirectSubmissionTests, givenStartedRingWithou
     mockAubManager->storeAllocationParams = true;
 
     directSubmission.ringStart = true;
-    directSubmission.handleSwitchRingBuffers(nullptr);
+    directSubmission.handleSwitchRingBuffers();
     directSubmission.ringStart = false;
 
     EXPECT_TRUE(getUploadedSectionsOfAllocation(*mockAubManager, *ringBufferAllocation).empty());
