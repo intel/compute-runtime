@@ -106,36 +106,10 @@ BuiltIn::Resource BuiltIn::FileStorage::loadImpl(const std::string &fullResource
     return ret;
 }
 
-template <typename ChunkIdT>
-static BuiltIn::Resource joinChunks(const RegisterEmbeddedResource &embeddedResource, const ChunkIdT *chunkIds) {
-    size_t size = 0;
-    for (size_t i = 0; i < embeddedResource.chunkCount; i++) {
-        size += embeddedResource.chunkTable[chunkIds[i]].size;
-    }
-    auto joined = std::make_unique_for_overwrite<char[]>(size);
-    size_t position = 0;
-    for (size_t i = 0; i < embeddedResource.chunkCount; i++) {
-        const auto &chunk = embeddedResource.chunkTable[chunkIds[i]];
-        memcpy_s(joined.get() + position, size - position, embeddedResource.resource + chunk.offset, chunk.size);
-        position += chunk.size;
-    }
-    BuiltIn::Resource resource;
-    resource.size = size;
-    resource.data = joined.release();
-    return resource;
-}
-
 BuiltIn::Resource BuiltIn::EmbeddedStorage::loadImpl(const std::string &fullResourceName) {
     auto *embeddedResource = RegisterEmbeddedResource::find(fullResourceName);
     if (embeddedResource == nullptr) {
         return BuiltIn::Resource{};
-    }
-
-    if (embeddedResource->chunkIds != nullptr) {
-        return joinChunks(*embeddedResource, embeddedResource->chunkIds);
-    }
-    if (embeddedResource->wideChunkIds != nullptr) {
-        return joinChunks(*embeddedResource, embeddedResource->wideChunkIds);
     }
 
     return BuiltIn::createResource(embeddedResource->resource, embeddedResource->resourceLength, true);

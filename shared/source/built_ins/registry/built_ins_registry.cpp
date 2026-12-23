@@ -28,22 +28,6 @@ RegisterEmbeddedResource::RegisterEmbeddedResource(const char *name, const char 
     lastEmbeddedResource = this;
 }
 
-RegisterEmbeddedResource::RegisterEmbeddedResource(const char *name, const char *pack,
-                                                   const EmbeddedChunk *chunkTable, const uint16_t *chunkIds, size_t chunkCount)
-    : RegisterEmbeddedResource(name, pack, 0) {
-    this->chunkTable = chunkTable;
-    this->chunkIds = chunkIds;
-    this->chunkCount = chunkCount;
-}
-
-RegisterEmbeddedResource::RegisterEmbeddedResource(const char *name, const char *pack,
-                                                   const EmbeddedChunk *chunkTable, const uint32_t *wideChunkIds, size_t chunkCount)
-    : RegisterEmbeddedResource(name, pack, 0) {
-    this->chunkTable = chunkTable;
-    this->wideChunkIds = wideChunkIds;
-    this->chunkCount = chunkCount;
-}
-
 const RegisterEmbeddedResource *RegisterEmbeddedResource::find(std::string_view name) {
     for (auto *embeddedResource = firstEmbeddedResource; embeddedResource != nullptr; embeddedResource = embeddedResource->next) {
         if (embeddedResource->name == name) {
