@@ -27,10 +27,5 @@ TEST(MetricTracerTest, WhenTracerRelatedApisAreCalledThenReturnUnsupportedFeatur
     EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zetMetricTracerDecodeExp(nullptr, nullptr, nullptr, 0, nullptr, nullptr, nullptr, nullptr, nullptr));
 }
 
-TEST(MetricGroupMarkerTest, WhenAppendMarkerIsCalledThenReturnUnsupportedFeature) {
-
-    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, zetCommandListAppendMarkerExp(nullptr, nullptr, 0));
-}
-
 } // namespace ult
 } // namespace L0

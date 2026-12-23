@@ -1358,6 +1358,14 @@ ze_result_t metricScopeGetProperties(
     return static_cast<MetricScopeImp *>(MetricScopeImp::fromHandle(hMetricScope))->getProperties(pMetricScopeProperties);
 }
 
+ze_result_t metricAppendMarker(zet_command_list_handle_t hCommandList, zet_metric_group_handle_t hMetricGroup, uint32_t value) {
+    if (nullptr != hCommandList) {
+        return CommandList::fromHandle(hCommandList)->appendMetricMarker(hMetricGroup, value);
+    }
+    auto metricGroupImp = static_cast<MetricGroupImp *>(L0::MetricGroup::fromHandle(hMetricGroup));
+    return metricGroupImp->getMetricSource().appendMarker(hCommandList, hMetricGroup, value);
+}
+
 ze_result_t getMetricSupportedScopes(
     zet_metric_handle_t hMetric,
     uint32_t *pScopesCount,

@@ -67,7 +67,7 @@ class OaMetricSourceImp : public MetricSource {
                                               MetricGroupDescription *metricGroupDesc,
                                               uint32_t *maxMetricGroupCount,
                                               std::vector<zet_metric_group_handle_t> &metricGroupList) override;
-    ze_result_t appendMarker(CommandList &commandList, uint32_t value);
+    ze_result_t appendMarker(zet_command_list_handle_t hCommandList, zet_metric_group_handle_t hMetricGroup, uint32_t value) override;
     virtual void metricGroupCreate(MetricGroupDescription *metricGroupDesc,
                                    zet_metric_group_sampling_type_flag_t samplingType,
                                    const uint32_t domain,

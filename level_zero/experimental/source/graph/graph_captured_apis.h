@@ -88,6 +88,7 @@ struct GraphNode;
     RR_CAPTURED_API(zetCommandListAppendMetricQueryBegin)             \
     RR_CAPTURED_API(zetCommandListAppendMetricQueryEnd)               \
     RR_CAPTURED_API(zetCommandListAppendMetricMemoryBarrier)          \
+    RR_CAPTURED_API(zetCommandListAppendMarkerExp)                    \
     RR_CAPTURED_API(zeCommandListAppendSignalEventWithParameters)     \
     RR_CAPTURED_API(zeCommandListAppendWaitOnEventsWithParameters)    \
     RR_CAPTURED_APIS_EXT()
@@ -128,6 +129,7 @@ constexpr bool isAllowedPostJoin(CaptureApi api) {
     case CaptureApi::zetCommandListAppendMetricStreamerMarker:
     case CaptureApi::zetCommandListAppendMetricQueryEnd:
     case CaptureApi::zetCommandListAppendMetricMemoryBarrier:
+    case CaptureApi::zetCommandListAppendMarkerExp:
     case CaptureApi::zeCommandListAppendSignalEventWithParameters:
     case CaptureApi::zeCommandListAppendWaitOnEventsWithParameters:
         return true;
@@ -1785,6 +1787,25 @@ struct Closure<CaptureApi::zetCommandListAppendMetricMemoryBarrier> {
 
     struct ApiArgs {
         zet_command_list_handle_t hCommandList;
+    } apiArgs;
+
+    using IndirectArgs = EmptyIndirectArgs;
+    IndirectArgs indirectArgs;
+
+    Closure(const ApiArgs &apiArgs, ClosureExternalStorage &externalStorage) : apiArgs(apiArgs), indirectArgs(apiArgs, externalStorage) {}
+
+    ze_result_t instantiateTo(L0::CommandList *executionTarget, ClosureExternalStorage &externalStorage, ClosureInstantiateContext &instantiateContext, std::optional<EventParams> enforcedEvents) const;
+    ze_result_t invokeVisitor(void *visitorCallback, void *userData, ClosureExternalStorage &externalStorage) const;
+};
+
+template <>
+struct Closure<CaptureApi::zetCommandListAppendMarkerExp> {
+    static constexpr bool isSupported = true;
+
+    struct ApiArgs {
+        zet_command_list_handle_t hCommandList;
+        zet_metric_group_handle_t hMetricGroup;
+        uint32_t value;
     } apiArgs;
 
     using IndirectArgs = EmptyIndirectArgs;

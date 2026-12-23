@@ -101,6 +101,7 @@ constexpr std::optional<NodeKind> classifyNodeKind(CaptureApi api) {
     case CaptureApi::zetCommandListAppendMetricQueryBegin:
     case CaptureApi::zetCommandListAppendMetricQueryEnd:
     case CaptureApi::zetCommandListAppendMetricMemoryBarrier:
+    case CaptureApi::zetCommandListAppendMarkerExp:
         return NodeKind::profiling;
     case CaptureApi::NoopedCommandListFailedFunction:
         return NodeKind::failed;

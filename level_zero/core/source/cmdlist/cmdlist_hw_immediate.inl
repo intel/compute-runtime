@@ -1368,6 +1368,11 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendMetricStreamerM
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
+ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendMetricMarker(zet_metric_group_handle_t hMetricGroup, uint32_t value) {
+    return this->appendMetricCommandsAndFlush([&]() { return CommandListCoreFamily<gfxCoreFamily>::appendMetricMarker(hMetricGroup, value); }, nullptr, 0, nullptr);
+}
+
+template <GFXCORE_FAMILY gfxCoreFamily>
 ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendMetricQueryBegin(zet_metric_query_handle_t hMetricQuery) {
     auto metricActivationStatus = this->device->activateMetricGroups();
     if (metricActivationStatus != ZE_RESULT_SUCCESS) {
