@@ -223,7 +223,7 @@ class SysmanKmdInterface {
     virtual bool isLowPowerStateSupported() const { return false; }
     virtual bool isDeviceRuntimeSuspended() { return false; }
     virtual bool areAllGtsInLowPower(uint32_t subDeviceCount) { return false; }
-    MOCKABLE_VIRTUAL bool isDriverLoaded();
+    MOCKABLE_VIRTUAL bool isDriverLoaded(const std::string &expectedDriverName);
     virtual std::string getFanInputNode(const std::string &hwmonDir, uint32_t channel) { return {}; }
     virtual std::string getFanMaxNode(const std::string &hwmonDir, uint32_t channel) { return {}; }
     virtual std::string getPwmNode(const std::string &hwmonDir, uint32_t channel) { return {}; }

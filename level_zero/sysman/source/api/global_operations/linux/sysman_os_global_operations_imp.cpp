@@ -930,8 +930,8 @@ zes_device_state_ext_flags_t LinuxGlobalOperationsImp::getDeviceStateExtFlags() 
         return ZES_DEVICE_STATE_EXT_FLAG_WEDGED | ZES_DEVICE_STATE_EXT_FLAG_POWER_EVENT_PENDING;
     }
 
-    // The PCI path exists but no kernel driver is bound to the device.
-    if (!pSysmanKmdInterface->isDriverLoaded()) {
+    // The PCI path exists but the device is not bound to a sysman supported driver.
+    if (!pSysmanKmdInterface->isDriverLoaded(pLinuxSysmanImp->getDriverName())) {
         return ZES_DEVICE_STATE_EXT_FLAG_DRIVER_NOT_LOADED;
     }
 

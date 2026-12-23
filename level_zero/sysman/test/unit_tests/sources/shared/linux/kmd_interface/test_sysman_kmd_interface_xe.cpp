@@ -603,14 +603,14 @@ TEST_F(SysmanKmdInterfaceFdoFixtureXe, GivenSysmanKmdInterfaceWhenDriverSymLinkI
 
     pMockFsAccess->readSymLinkResult = ZE_RESULT_SUCCESS;
 
-    EXPECT_TRUE(pSysmanKmdInterface->isDriverLoaded());
+    EXPECT_TRUE(pSysmanKmdInterface->isDriverLoaded("xe"));
 }
 
 TEST_F(SysmanKmdInterfaceFdoFixtureXe, GivenSysmanKmdInterfaceWhenIsDriverLoadedIsCalledThenDriverSymLinkIsQueriedWithAbsolutePciPath) {
     auto pSysmanKmdInterface = pLinuxSysmanImp->pSysmanKmdInterface.get();
 
     pMockFsAccess->readSymLinkResult = ZE_RESULT_SUCCESS;
-    pSysmanKmdInterface->isDriverLoaded();
+    pSysmanKmdInterface->isDriverLoaded("xe");
 
     EXPECT_EQ(0u, pMockFsAccess->readSymLinkPathRequested.find("/sys/bus/pci/devices/"));
     EXPECT_NE(std::string::npos, pMockFsAccess->readSymLinkPathRequested.find("/driver"));
@@ -621,7 +621,26 @@ TEST_F(SysmanKmdInterfaceFdoFixtureXe, GivenSysmanKmdInterfaceWhenDriverSymLinkC
 
     pMockFsAccess->readSymLinkResult = ZE_RESULT_ERROR_NOT_AVAILABLE;
 
-    EXPECT_FALSE(pSysmanKmdInterface->isDriverLoaded());
+    EXPECT_FALSE(pSysmanKmdInterface->isDriverLoaded("xe"));
+}
+
+TEST_F(SysmanKmdInterfaceFdoFixtureXe, GivenSysmanKmdInterfaceWhenDriverSymLinkPointsToDifferentDriverThenIsDriverLoadedReturnsFalse) {
+    auto pSysmanKmdInterface = pLinuxSysmanImp->pSysmanKmdInterface.get();
+
+    pMockFsAccess->readSymLinkResult = ZE_RESULT_SUCCESS;
+    for (const auto &driverPath : {"../../../../../../bus/pci/drivers/vfio-pci", "../../../../../../bus/pci/drivers/i915", "../../../../../../bus/pci/drivers/xe_compat", ""}) {
+        pMockFsAccess->mockDriverSymLinkValue = driverPath;
+        EXPECT_FALSE(pSysmanKmdInterface->isDriverLoaded("xe")) << driverPath;
+    }
+}
+
+TEST_F(SysmanKmdInterfaceFdoFixtureXe, GivenSysmanKmdInterfaceWhenDriverSymLinkIsBareDriverNameThenIsDriverLoadedReturnsTrue) {
+    auto pSysmanKmdInterface = pLinuxSysmanImp->pSysmanKmdInterface.get();
+
+    pMockFsAccess->readSymLinkResult = ZE_RESULT_SUCCESS;
+    pMockFsAccess->mockDriverSymLinkValue = "xe";
+
+    EXPECT_TRUE(pSysmanKmdInterface->isDriverLoaded("xe"));
 }
 
 TEST_F(SysmanFixtureDeviceXe, GivenSysmanKmdInterfaceWhenDeviceIsNotWedgedThenGetWedgedStatusDoesNotSetWedgedFlag) {

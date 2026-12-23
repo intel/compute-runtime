@@ -411,7 +411,7 @@ TEST_F(SysmanKmdInterfaceDriverLoadedFixtureI915Prelim, GivenSysmanKmdInterfaceW
     pMockFsAccess->readSymLinkResult = ZE_RESULT_SUCCESS;
     pMockFsAccess->mockDriverSymLinkValue = "../../../../../../bus/pci/drivers/i915";
 
-    EXPECT_TRUE(pSysmanKmdInterface->isDriverLoaded());
+    EXPECT_TRUE(pSysmanKmdInterface->isDriverLoaded("i915"));
 }
 
 TEST_F(SysmanKmdInterfaceDriverLoadedFixtureI915Prelim, GivenSysmanKmdInterfaceWhenDriverSymLinkCannotBeReadThenIsDriverLoadedReturnsFalse) {
@@ -419,7 +419,17 @@ TEST_F(SysmanKmdInterfaceDriverLoadedFixtureI915Prelim, GivenSysmanKmdInterfaceW
 
     pMockFsAccess->readSymLinkResult = ZE_RESULT_ERROR_NOT_AVAILABLE;
 
-    EXPECT_FALSE(pSysmanKmdInterface->isDriverLoaded());
+    EXPECT_FALSE(pSysmanKmdInterface->isDriverLoaded("i915"));
+}
+
+TEST_F(SysmanKmdInterfaceDriverLoadedFixtureI915Prelim, GivenSysmanKmdInterfaceWhenDriverSymLinkPointsToDifferentDriverThenIsDriverLoadedReturnsFalse) {
+    auto pSysmanKmdInterface = pLinuxSysmanImp->pSysmanKmdInterface.get();
+
+    pMockFsAccess->readSymLinkResult = ZE_RESULT_SUCCESS;
+    for (const auto &driverPath : {"../../../../../../bus/pci/drivers/vfio-pci", "../../../../../../bus/pci/drivers/xe", ""}) {
+        pMockFsAccess->mockDriverSymLinkValue = driverPath;
+        EXPECT_FALSE(pSysmanKmdInterface->isDriverLoaded("i915")) << driverPath;
+    }
 }
 
 } // namespace ult

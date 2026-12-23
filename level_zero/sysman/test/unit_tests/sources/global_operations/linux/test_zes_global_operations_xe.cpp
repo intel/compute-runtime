@@ -56,6 +56,8 @@ class SysmanGlobalOperationsFixtureXe : public SysmanDeviceFixture {
         pSysmanKmdInterface->pProcfsAccess.reset(pProcfsAccess);
         pSysmanKmdInterface->pSysfsAccess.reset(pSysfsAccess);
         pLinuxSysmanImp->pSysmanKmdInterface.reset(pSysmanKmdInterface);
+        // The xe KMD interface is only created when the DRM driver is "xe".
+        pLinuxSysmanImp->setDriverName("xe");
 
         auto pDrmLocal = new DrmGlobalOpsMock(const_cast<NEO::RootDeviceEnvironment &>(pSysmanDeviceImp->getRootDeviceEnvironment()));
         pDrmLocal->setupIoctlHelper(pSysmanDeviceImp->getRootDeviceEnvironment().getHardwareInfo()->platform.eProductFamily);

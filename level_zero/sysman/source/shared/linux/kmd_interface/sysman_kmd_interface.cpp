@@ -218,17 +218,17 @@ void SysmanKmdInterface::getWedgedStatusImpl(LinuxSysmanImp *pLinuxSysmanImp, ze
     }
 }
 
-bool SysmanKmdInterface::isDriverLoaded() {
-    // A kernel driver is bound to the device when its PCI "driver" entry
-    // (e.g. /sys/bus/pci/devices/0000:03:00.0/driver) is a symlink to the bound
-    // driver (e.g. .../bus/pci/drivers/xe). If the symlink cannot be read, no
-    // driver is loaded.
-    // getDevicePciPath() is already absolute, so it must be resolved through
-    // pFsAccess. pSysfsAccess would prepend the per-device sysfs directory.
+bool SysmanKmdInterface::isDriverLoaded(const std::string &expectedDriverName) {
+    // The driver counts as loaded only if the device's PCI "driver" symlink
+    // can be read and it points to a supported driver.
     const std::string driverSymLink = pSysfsAccess->getDevicePciPath() + "/driver";
     std::string driverPath;
     auto result = pFsAccess->readSymLink(driverSymLink, driverPath);
-    return (result == ZE_RESULT_SUCCESS);
+    if (result != ZE_RESULT_SUCCESS) {
+        return false;
+    }
+    const std::string boundDriverName = driverPath.substr(driverPath.find_last_of('/') + 1);
+    return (boundDriverName == expectedDriverName);
 }
 
 ze_result_t SysmanKmdInterface::checkErrorNumberAndReturnStatus() {
