@@ -1585,6 +1585,14 @@ struct DrmMemoryOperationsHandlerBindClosFixture : public DrmMemoryOperationsHan
         return static_cast<DrmAllocation *>(allocation);
     }
 
+    MemoryOperationsStatus setCacheAdvice(DrmAllocation &allocation, CacheRegion cacheRegion) {
+        return allocation.setCacheAdvice(this->mock, cacheRegionSize, cacheRegion, false, [this, &allocation] {
+            EngineCompletionSnapshot completionSnapshot;
+            this->memoryManager->captureEngineCompletionSnapshot(allocation, completionSnapshot);
+            return !isEngineCompletionSnapshotReady(completionSnapshot);
+        });
+    }
+
     uint64_t getClosPatIndex(CacheRegion cacheRegion) const {
         return this->executionEnvironment->rootDeviceEnvironments[0]->template getHelper<ProductHelper>().getPatIndex(cacheRegion, CachePolicy::writeBack);
     }
@@ -1620,7 +1628,7 @@ TEST_F(DrmMemoryOperationsHandlerBindClosTest, givenClosEnabledAndAllocationToBe
     auto allocation = memoryManager->allocateGraphicsMemoryWithProperties(MockAllocationProperties{device->getRootDeviceIndex(), MemoryConstants::pageSize});
 
     for (auto cacheRegion : {CacheRegion::region1, CacheRegion::region2}) {
-        EXPECT_TRUE(static_cast<DrmAllocation *>(allocation)->setCacheAdvice(mock, cacheRegionSize, cacheRegion, false));
+        EXPECT_EQ(MemoryOperationsStatus::success, setCacheAdvice(*static_cast<DrmAllocation *>(allocation), cacheRegion));
 
         mock->getMockIoctlHelper()->receivedVmBindPatIndex.reset();
         operationHandler->makeResident(device, std::span<GraphicsAllocation *>(&allocation, 1), false, false);
@@ -1645,7 +1653,7 @@ TEST_F(DrmMemoryOperationsHandlerBindClosTest, givenResidentAllocationWhenCacheA
     auto ioctlHelper = mock->getMockIoctlHelper();
     ioctlHelper->receivedVmBindPatIndex.reset();
 
-    EXPECT_TRUE(allocation->setCacheAdvice(mock, cacheRegionSize, CacheRegion::region1, false));
+    EXPECT_EQ(MemoryOperationsStatus::success, setCacheAdvice(*allocation, CacheRegion::region1));
 
     EXPECT_EQ(getClosPatIndex(CacheRegion::region1), ioctlHelper->receivedVmBindPatIndex.value());
     EXPECT_EQ(bindings, countBindings(*allocation));
@@ -1655,12 +1663,12 @@ TEST_F(DrmMemoryOperationsHandlerBindClosTest, givenResidentAllocationWhenCacheA
 
 TEST_F(DrmMemoryOperationsHandlerBindClosTest, givenAdvisedResidentAllocationWhenSameCacheAdviceIsSetAgainThenAllocationIsNotBoundAgain) {
     auto allocation = allocateResidentAllocation();
-    EXPECT_TRUE(allocation->setCacheAdvice(mock, cacheRegionSize, CacheRegion::region1, false));
+    EXPECT_EQ(MemoryOperationsStatus::success, setCacheAdvice(*allocation, CacheRegion::region1));
     auto ioctlHelper = mock->getMockIoctlHelper();
     const auto vmBindCalledBefore = ioctlHelper->vmBindCalled;
     const auto vmUnbindCalledBefore = ioctlHelper->vmUnbindCalled;
 
-    EXPECT_TRUE(allocation->setCacheAdvice(mock, cacheRegionSize, CacheRegion::region1, false));
+    EXPECT_EQ(MemoryOperationsStatus::success, setCacheAdvice(*allocation, CacheRegion::region1));
 
     EXPECT_EQ(vmBindCalledBefore, ioctlHelper->vmBindCalled);
     EXPECT_EQ(vmUnbindCalledBefore, ioctlHelper->vmUnbindCalled);
@@ -1677,7 +1685,7 @@ TEST_F(DrmMemoryOperationsHandlerBindClosTest, givenResidentAllocationWhenBindWi
     auto ioctlHelper = mock->getMockIoctlHelper();
     ioctlHelper->vmBindFailuresToInject = bindAttemptsPerFailedBind;
 
-    EXPECT_FALSE(allocation->setCacheAdvice(mock, cacheRegionSize, CacheRegion::region1, false));
+    EXPECT_EQ(MemoryOperationsStatus::failed, setCacheAdvice(*allocation, CacheRegion::region1));
 
     EXPECT_EQ(creationPatIndex, bo->peekPatIndex());
     EXPECT_EQ(CacheRegion::defaultRegion, bo->peekCacheRegion());
@@ -1694,7 +1702,7 @@ TEST_F(DrmMemoryOperationsHandlerBindClosTest, givenResidentAllocationNeverAdvis
     const auto vmBindCalledBefore = ioctlHelper->vmBindCalled;
     const auto vmUnbindCalledBefore = ioctlHelper->vmUnbindCalled;
 
-    EXPECT_TRUE(allocation->setCacheAdvice(mock, cacheRegionSize, CacheRegion::defaultRegion, false));
+    EXPECT_EQ(MemoryOperationsStatus::success, setCacheAdvice(*allocation, CacheRegion::defaultRegion));
 
     EXPECT_EQ(vmBindCalledBefore, ioctlHelper->vmBindCalled);
     EXPECT_EQ(vmUnbindCalledBefore, ioctlHelper->vmUnbindCalled);
@@ -1707,11 +1715,11 @@ TEST_F(DrmMemoryOperationsHandlerBindClosTest, givenResidentAllocationAdvisedToR
     auto allocation = allocateResidentAllocation();
     const auto creationPatIndex = allocation->getBO()->peekPatIndex();
     ASSERT_NE(getClosPatIndex(CacheRegion::region1), creationPatIndex);
-    EXPECT_TRUE(allocation->setCacheAdvice(mock, cacheRegionSize, CacheRegion::region1, false));
+    EXPECT_EQ(MemoryOperationsStatus::success, setCacheAdvice(*allocation, CacheRegion::region1));
     auto ioctlHelper = mock->getMockIoctlHelper();
     ioctlHelper->receivedVmBindPatIndex.reset();
 
-    EXPECT_TRUE(allocation->setCacheAdvice(mock, cacheRegionSize, CacheRegion::defaultRegion, false));
+    EXPECT_EQ(MemoryOperationsStatus::success, setCacheAdvice(*allocation, CacheRegion::defaultRegion));
 
     EXPECT_EQ(creationPatIndex, ioctlHelper->receivedVmBindPatIndex.value());
     EXPECT_EQ(CacheRegion::defaultRegion, allocation->getBO()->peekCacheRegion());
@@ -1725,17 +1733,100 @@ TEST_F(DrmMemoryOperationsHandlerBindClosTest, givenBindFailureWhenAdvisedAlloca
     auto bo = allocation->getBO();
     const auto creationPatIndex = bo->peekPatIndex();
     const auto closPatIndex = getClosPatIndex(CacheRegion::region1);
-    EXPECT_TRUE(allocation->setCacheAdvice(mock, cacheRegionSize, CacheRegion::region1, false));
+    EXPECT_EQ(MemoryOperationsStatus::success, setCacheAdvice(*allocation, CacheRegion::region1));
     auto ioctlHelper = mock->getMockIoctlHelper();
     ioctlHelper->vmBindFailuresToInject = bindAttemptsPerFailedBind;
 
-    EXPECT_FALSE(allocation->setCacheAdvice(mock, cacheRegionSize, CacheRegion::defaultRegion, false));
+    EXPECT_EQ(MemoryOperationsStatus::failed, setCacheAdvice(*allocation, CacheRegion::defaultRegion));
     EXPECT_EQ(closPatIndex, bo->peekPatIndex());
     EXPECT_EQ(CacheRegion::region1, bo->peekCacheRegion());
 
-    EXPECT_TRUE(allocation->setCacheAdvice(mock, cacheRegionSize, CacheRegion::defaultRegion, false));
+    EXPECT_EQ(MemoryOperationsStatus::success, setCacheAdvice(*allocation, CacheRegion::defaultRegion));
     EXPECT_EQ(creationPatIndex, bo->peekPatIndex());
     EXPECT_EQ(CacheRegion::defaultRegion, bo->peekCacheRegion());
+
+    memoryManager->freeGraphicsMemory(allocation);
+}
+
+TEST_F(DrmMemoryOperationsHandlerBindClosTest, givenResidentAllocationInUseWhenCacheAdviceIsSetThenInUseIsReturnedAndAllocationIsNotBoundAgain) {
+    auto allocation = allocateResidentAllocation();
+    auto bo = allocation->getBO();
+    const auto creationPatIndex = bo->peekPatIndex();
+    const auto &engine = device->getDefaultEngine();
+    const auto completedTaskCount = static_cast<TaskCountType>(*engine.commandStreamReceiver->getTagAddress());
+    allocation->updateTaskCount(completedTaskCount + 1, engine.osContext->getContextId());
+    auto ioctlHelper = mock->getMockIoctlHelper();
+    const auto vmBindCalledBefore = ioctlHelper->vmBindCalled;
+    const auto vmUnbindCalledBefore = ioctlHelper->vmUnbindCalled;
+
+    EXPECT_EQ(MemoryOperationsStatus::inUse, setCacheAdvice(*allocation, CacheRegion::region1));
+
+    EXPECT_EQ(vmUnbindCalledBefore, ioctlHelper->vmUnbindCalled);
+    EXPECT_EQ(vmBindCalledBefore, ioctlHelper->vmBindCalled);
+    EXPECT_EQ(CacheRegion::defaultRegion, bo->peekCacheRegion());
+    EXPECT_EQ(creationPatIndex, bo->peekPatIndex());
+
+    allocation->updateTaskCount(completedTaskCount, engine.osContext->getContextId());
+    memoryManager->freeGraphicsMemory(allocation);
+}
+
+HWTEST_F(DrmMemoryOperationsHandlerBindClosTest, givenAllocationTaskCountCompletedOnlyOnFirstPartitionWhenCacheAdviceIsSetThenInUseIsReturnedUntilSecondPartitionCompletes) {
+    auto allocation = allocateResidentAllocation();
+    auto bo = allocation->getBO();
+    auto &csr = device->getUltCommandStreamReceiver<FamilyType>();
+    csr.setActivePartitions(2u);
+    csr.immWritePostSyncWriteOffset = static_cast<uint32_t>(sizeof(TagAddressType));
+    const TaskCountType allocationTaskCount = 7u;
+    auto tagAddress = csr.getTagAddress();
+    tagAddress[0] = allocationTaskCount;
+    tagAddress[1] = allocationTaskCount - 1;
+    allocation->updateTaskCount(allocationTaskCount, csr.getOsContext().getContextId());
+    auto ioctlHelper = mock->getMockIoctlHelper();
+    const auto vmBindCalledBefore = ioctlHelper->vmBindCalled;
+    const auto vmUnbindCalledBefore = ioctlHelper->vmUnbindCalled;
+
+    EXPECT_EQ(MemoryOperationsStatus::inUse, setCacheAdvice(*allocation, CacheRegion::region1));
+    EXPECT_EQ(vmUnbindCalledBefore, ioctlHelper->vmUnbindCalled);
+    EXPECT_EQ(vmBindCalledBefore, ioctlHelper->vmBindCalled);
+    EXPECT_EQ(CacheRegion::defaultRegion, bo->peekCacheRegion());
+
+    tagAddress[1] = allocationTaskCount;
+    EXPECT_EQ(MemoryOperationsStatus::success, setCacheAdvice(*allocation, CacheRegion::region1));
+    EXPECT_EQ(CacheRegion::region1, bo->peekCacheRegion());
+
+    memoryManager->freeGraphicsMemory(allocation);
+}
+
+TEST_F(DrmMemoryOperationsHandlerBindClosTest, givenAdvisedAllocationInUseWhenSameCacheAdviceIsSetAgainThenSuccessIsReturnedAndAllocationIsNotBoundAgain) {
+    auto allocation = allocateResidentAllocation();
+    EXPECT_EQ(MemoryOperationsStatus::success, setCacheAdvice(*allocation, CacheRegion::region1));
+    const auto &engine = device->getDefaultEngine();
+    const auto contextId = engine.osContext->getContextId();
+    const auto completedTaskCount = static_cast<TaskCountType>(*engine.commandStreamReceiver->getTagAddress());
+    allocation->updateTaskCount(completedTaskCount + 1, contextId);
+    auto ioctlHelper = mock->getMockIoctlHelper();
+    const auto vmBindCalledBefore = ioctlHelper->vmBindCalled;
+    const auto vmUnbindCalledBefore = ioctlHelper->vmUnbindCalled;
+
+    EXPECT_EQ(MemoryOperationsStatus::success, setCacheAdvice(*allocation, CacheRegion::region1));
+
+    EXPECT_EQ(vmUnbindCalledBefore, ioctlHelper->vmUnbindCalled);
+    EXPECT_EQ(vmBindCalledBefore, ioctlHelper->vmBindCalled);
+
+    allocation->updateTaskCount(completedTaskCount, contextId);
+    memoryManager->freeGraphicsMemory(allocation);
+}
+
+TEST_F(DrmMemoryOperationsHandlerBindClosTest, givenResidentAllocationWithCompletedTaskCountWhenCacheAdviceIsSetThenAllocationIsBoundAgainWithClosPatIndex) {
+    auto allocation = allocateResidentAllocation();
+    const auto &engine = device->getDefaultEngine();
+    allocation->updateTaskCount(*engine.commandStreamReceiver->getTagAddress(), engine.osContext->getContextId());
+    auto ioctlHelper = mock->getMockIoctlHelper();
+    ioctlHelper->receivedVmBindPatIndex.reset();
+
+    EXPECT_EQ(MemoryOperationsStatus::success, setCacheAdvice(*allocation, CacheRegion::region1));
+
+    EXPECT_EQ(getClosPatIndex(CacheRegion::region1), ioctlHelper->receivedVmBindPatIndex.value());
 
     memoryManager->freeGraphicsMemory(allocation);
 }
@@ -1996,7 +2087,7 @@ TEST_F(DrmMemoryOperationsHandlerBindPerContextVmClosTest, givenAllocationReside
     const auto vmBindCalledBefore = ioctlHelper->vmBindCalled;
     const auto vmUnbindCalledBefore = ioctlHelper->vmUnbindCalled;
 
-    EXPECT_TRUE(allocation->setCacheAdvice(mock, cacheRegionSize, CacheRegion::region1, false));
+    EXPECT_EQ(MemoryOperationsStatus::success, setCacheAdvice(*allocation, CacheRegion::region1));
 
     EXPECT_EQ(vmUnbindCalledBefore + bindings, ioctlHelper->vmUnbindCalled);
     EXPECT_EQ(vmBindCalledBefore + bindings, ioctlHelper->vmBindCalled);
@@ -2216,14 +2307,14 @@ TEST_F(DrmMemoryOperationsHandlerBindClosTest, givenAllocationAdvisedToReservedR
     ASSERT_NE(closPatIndex, noCompressionPatIndex);
     ASSERT_NE(closPatIndex, compressedPatIndex);
     bo->setPatIndex(compressedPatIndex);
-    EXPECT_TRUE(allocation->setCacheAdvice(mock, cacheRegionSize, CacheRegion::region1, false));
+    EXPECT_EQ(MemoryOperationsStatus::success, setCacheAdvice(*allocation, CacheRegion::region1));
 
     EXPECT_EQ(MemoryOperationsStatus::success, operationHandler->decompress(device, *allocation));
     EXPECT_EQ(closPatIndex, bo->peekPatIndex());
 
     auto ioctlHelper = mock->getMockIoctlHelper();
     ioctlHelper->receivedVmBindPatIndex.reset();
-    EXPECT_TRUE(allocation->setCacheAdvice(mock, cacheRegionSize, CacheRegion::defaultRegion, false));
+    EXPECT_EQ(MemoryOperationsStatus::success, setCacheAdvice(*allocation, CacheRegion::defaultRegion));
     EXPECT_EQ(noCompressionPatIndex, ioctlHelper->receivedVmBindPatIndex.value());
     EXPECT_EQ(noCompressionPatIndex, bo->peekPatIndex());
 

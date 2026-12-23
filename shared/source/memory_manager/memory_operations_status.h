@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2019-2023 Intel Corporation
+ * Copyright (C) 2019-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -18,6 +18,7 @@ enum class MemoryOperationsStatus : uint32_t {
     unsupported,
     deviceUninitialized,
     gpuHangDetectedDuringOperation,
+    inUse,
 };
 
 } // namespace NEO

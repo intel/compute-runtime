@@ -145,15 +145,22 @@ static bool isBoundInVm(BufferObject &bo, OsContext *osContext, uint32_t vmHandl
 MemoryOperationsStatus DrmMemoryOperationsHandlerBind::changeVirtualMemoryAccess(DrmAllocation &drmAllocation, bool readOnly, bool accessDenied) {
     const bool previousReadOnly = drmAllocation.isVirtualMemoryReadOnly();
     const bool previousAccessDenied = drmAllocation.isGpuAccessDenied();
-    return changeBindingAttributes(
+    std::lock_guard<std::mutex> lock(this->mutex);
+    return rebindWithChangedAttributesLocked(
         drmAllocation,
         [&] { drmAllocation.setVirtualMemoryAccess(readOnly, accessDenied); },
         [&] { drmAllocation.setVirtualMemoryAccess(previousReadOnly, previousAccessDenied); });
 }
 
-MemoryOperationsStatus DrmMemoryOperationsHandlerBind::changeBindingAttributes(DrmAllocation &drmAllocation, const std::function<void()> &applyChange, const std::function<void()> &revertChange) {
+MemoryOperationsStatus DrmMemoryOperationsHandlerBind::changeBindingAttributes(DrmAllocation &drmAllocation, const std::function<bool()> &isAllocationInUse, const std::function<void()> &applyChange, const std::function<void()> &revertChange) {
     std::lock_guard<std::mutex> lock(this->mutex);
+    if (isAllocationInUse()) {
+        return MemoryOperationsStatus::inUse;
+    }
+    return rebindWithChangedAttributesLocked(drmAllocation, applyChange, revertChange);
+}
 
+MemoryOperationsStatus DrmMemoryOperationsHandlerBind::rebindWithChangedAttributesLocked(DrmAllocation &drmAllocation, const std::function<void()> &applyChange, const std::function<void()> &revertChange) {
     struct ResidentVm {
         OsContext *osContext;
         uint32_t vmHandleId;

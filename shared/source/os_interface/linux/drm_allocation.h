@@ -14,6 +14,7 @@
 #include "shared/source/os_interface/linux/memory_unmap_function.h"
 #include "shared/source/utilities/mockable_virtual_defaults.h"
 
+#include <functional>
 #include <optional>
 
 namespace NEO {
@@ -26,6 +27,7 @@ class OsContextLinux;
 enum class CachePolicy : uint32_t;
 enum class CacheRegion : uint16_t;
 enum class AtomicAccessMode : uint32_t;
+enum class MemoryOperationsStatus : uint32_t;
 
 struct OsHandleLinux : OsHandle {
     ~OsHandleLinux() override = default;
@@ -110,7 +112,7 @@ class DrmAllocation : public GraphicsAllocation {
     int peekInternalHandle(MemoryManager *memoryManager, uint32_t handleId, uint64_t &handle, void *reservedHandleData) override;
 
     bool setCacheRegion(Drm *drm, CacheRegion regionIndex);
-    bool setCacheAdvice(Drm *drm, size_t regionSize, CacheRegion regionIndex, bool isSystemMemoryPool);
+    MemoryOperationsStatus setCacheAdvice(Drm *drm, size_t regionSize, CacheRegion regionIndex, bool isSystemMemoryPool, const std::function<bool()> &isAllocationInUse);
     void setCachePolicy(CachePolicy memType);
 
     bool setPreferredLocation(Drm *drm, PreferredLocation memoryLocation);

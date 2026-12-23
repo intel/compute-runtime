@@ -63,6 +63,10 @@
 #include <vector>
 
 namespace {
+bool allocationNotInUse() {
+    return false;
+}
+
 enum class KmdIsaFailingStep {
     gemCreateExt,
     mmapOffset,
@@ -4973,7 +4977,7 @@ TEST_F(DrmAllocationTests, givenDrmAllocationWhenCacheRegionIsNotSetThenReturnFa
 
     MockDrmAllocation allocation(rootDeviceIndex, AllocationType::buffer, MemoryPool::localMemory);
 
-    EXPECT_FALSE(allocation.setCacheAdvice(&drm, 1024, CacheRegion::none, false));
+    EXPECT_EQ(MemoryOperationsStatus::failed, allocation.setCacheAdvice(&drm, 1024, CacheRegion::none, false, allocationNotInUse));
 }
 
 TEST_F(DrmAllocationTests, givenDrmAllocationWhenCacheRegionIsSetSuccessfullyThenReturnTrue) {
@@ -4994,9 +4998,9 @@ TEST_F(DrmAllocationTests, givenDrmAllocationWhenCacheRegionIsSetSuccessfullyThe
 
     if ((hwInfo.caps.numCacheRegions == 0) &&
         productHelper.isVmBindPatIndexProgrammingSupported()) {
-        EXPECT_ANY_THROW(allocation.setCacheAdvice(&drm, 1024, CacheRegion::region1, false));
+        EXPECT_ANY_THROW(allocation.setCacheAdvice(&drm, 1024, CacheRegion::region1, false, allocationNotInUse));
     } else {
-        EXPECT_TRUE(allocation.setCacheAdvice(&drm, 1024, CacheRegion::region1, false));
+        EXPECT_EQ(MemoryOperationsStatus::success, allocation.setCacheAdvice(&drm, 1024, CacheRegion::region1, false, allocationNotInUse));
     }
 }
 
@@ -5021,9 +5025,9 @@ TEST_F(DrmAllocationTests, givenDrmAllocationWhenCacheRegionIsSetSuccessfullyThe
 
     if ((hwInfo.caps.numCacheRegions == 0) &&
         productHelper.isVmBindPatIndexProgrammingSupported()) {
-        EXPECT_ANY_THROW(allocation.setCacheAdvice(&drm, 1024, CacheRegion::region1, false));
+        EXPECT_ANY_THROW(allocation.setCacheAdvice(&drm, 1024, CacheRegion::region1, false, allocationNotInUse));
     } else {
-        EXPECT_TRUE(allocation.setCacheAdvice(&drm, 1024, CacheRegion::region1, false));
+        EXPECT_EQ(MemoryOperationsStatus::success, allocation.setCacheAdvice(&drm, 1024, CacheRegion::region1, false, allocationNotInUse));
 
         for (auto bo : allocation.bufferObjects) {
             if (bo != nullptr) {
@@ -5065,11 +5069,11 @@ TEST_F(DrmAllocationClosTests, givenPatIndexProgrammingSupportedWhenCacheAdviceI
     auto mockClientContext = static_cast<MockGmmClientContextBase *>(executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]->getGmmClientContext());
     const auto queriesBefore = mockClientContext->getPatIndexQueryCalled;
 
-    EXPECT_TRUE(allocation.setCacheAdvice(drm.get(), cacheRegionSize, CacheRegion::region1, false));
+    EXPECT_EQ(MemoryOperationsStatus::success, allocation.setCacheAdvice(drm.get(), cacheRegionSize, CacheRegion::region1, false, allocationNotInUse));
     EXPECT_EQ(closPatIndex, bo.peekPatIndex());
     EXPECT_EQ(queriesBefore, mockClientContext->getPatIndexQueryCalled);
 
-    EXPECT_TRUE(allocation.setCacheAdvice(drm.get(), 0, CacheRegion::defaultRegion, false));
+    EXPECT_EQ(MemoryOperationsStatus::success, allocation.setCacheAdvice(drm.get(), 0, CacheRegion::defaultRegion, false, allocationNotInUse));
     EXPECT_EQ(CacheRegion::defaultRegion, bo.peekCacheRegion());
 }
 
@@ -5089,7 +5093,7 @@ TEST_F(DrmAllocationTests, givenBufferObjectsInDefaultCacheRegionWhenCacheAdvice
     MockDrmAllocation allocation(rootDeviceIndex, AllocationType::bufferHostMemory, MemoryPool::system4KBPages);
     allocation.bufferObjects[0] = &bo;
 
-    EXPECT_TRUE(allocation.setCacheAdvice(&drm, 0, CacheRegion::defaultRegion, true));
+    EXPECT_EQ(MemoryOperationsStatus::success, allocation.setCacheAdvice(&drm, 0, CacheRegion::defaultRegion, true, allocationNotInUse));
     EXPECT_EQ(creationPatIndex, bo.peekPatIndex());
     EXPECT_EQ(CacheRegion::defaultRegion, bo.peekCacheRegion());
 }
@@ -5100,11 +5104,11 @@ TEST_F(DrmAllocationClosTests, givenMultiBankAllocationAdvisedToReservedRegionWh
     BufferObjects bos{&firstBankBo, &secondBankBo};
     MockDrmAllocation allocation(AllocationType::buffer, MemoryPool::localMemory, bos);
 
-    EXPECT_TRUE(allocation.setCacheAdvice(drm.get(), cacheRegionSize, CacheRegion::region1, false));
+    EXPECT_EQ(MemoryOperationsStatus::success, allocation.setCacheAdvice(drm.get(), cacheRegionSize, CacheRegion::region1, false, allocationNotInUse));
     EXPECT_EQ(closPatIndex, firstBankBo.peekPatIndex());
     EXPECT_EQ(closPatIndex, secondBankBo.peekPatIndex());
 
-    EXPECT_TRUE(allocation.setCacheAdvice(drm.get(), 0, CacheRegion::defaultRegion, false));
+    EXPECT_EQ(MemoryOperationsStatus::success, allocation.setCacheAdvice(drm.get(), 0, CacheRegion::defaultRegion, false, allocationNotInUse));
     EXPECT_EQ(closPatIndex + 1, firstBankBo.peekPatIndex());
     EXPECT_EQ(closPatIndex + 2, secondBankBo.peekPatIndex());
     EXPECT_EQ(CacheRegion::defaultRegion, firstBankBo.peekCacheRegion());
@@ -5119,7 +5123,7 @@ TEST_F(DrmAllocationClosTests, givenAllocationCreatedInReservedRegionWhenCacheAd
     ASSERT_TRUE(allocation.setCacheRegion(drm.get(), CacheRegion::region1));
     ASSERT_EQ(closPatIndex, bo.peekPatIndex());
 
-    EXPECT_TRUE(allocation.setCacheAdvice(drm.get(), 0, CacheRegion::defaultRegion, false));
+    EXPECT_EQ(MemoryOperationsStatus::success, allocation.setCacheAdvice(drm.get(), 0, CacheRegion::defaultRegion, false, allocationNotInUse));
 
     EXPECT_EQ(creationPatIndex, bo.peekPatIndex());
     EXPECT_EQ(CacheRegion::defaultRegion, bo.peekCacheRegion());
@@ -5514,7 +5518,7 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenDrmAllocationWithHostPtrWhenItIsCr
                                                       nullptr, ptr, castToUint64(ptr), size, MemoryPool::system4KBPages);
     allocation->fragmentsStorage = std::make_unique<OsHandleStorage>(storage);
 
-    allocation->setCacheAdvice(drm, 1024, CacheRegion::region1, false);
+    allocation->setCacheAdvice(drm, 1024, CacheRegion::region1, false, allocationNotInUse);
 
     for (uint32_t i = 0; i < storage.fragmentCount; i++) {
         auto bo = static_cast<OsHandleLinux *>(allocation->fragmentsStorage->fragmentStorageData[i].osHandleStorage)->bo;

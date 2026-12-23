@@ -255,13 +255,13 @@ bool DrmAllocation::setCacheRegion(Drm *drm, CacheRegion regionIndex) {
     return true;
 }
 
-bool DrmAllocation::setCacheAdvice(Drm *drm, size_t regionSize, CacheRegion regionIndex, bool isSystemMemoryPool) {
+MemoryOperationsStatus DrmAllocation::setCacheAdvice(Drm *drm, size_t regionSize, CacheRegion regionIndex, bool isSystemMemoryPool, const std::function<bool()> &isAllocationInUse) {
     const bool isDefaultRegion = (regionIndex == CacheRegion::defaultRegion);
     uint64_t closPatIndex = CommonConstants::unsupportedPatIndex;
     if (false == isDefaultRegion) {
         const auto patIndex = getClosPatIndexForRegion(drm, regionSize, regionIndex, isSystemMemoryPool);
         if (false == patIndex.has_value()) {
-            return false;
+            return MemoryOperationsStatus::failed;
         }
         closPatIndex = patIndex.value();
     }
@@ -279,7 +279,7 @@ bool DrmAllocation::setCacheAdvice(Drm *drm, size_t regionSize, CacheRegion regi
         }
     }
     if (previousAdvice.empty()) {
-        return true;
+        return MemoryOperationsStatus::success;
     }
 
     const auto applyAdvice = [&] {
@@ -293,7 +293,7 @@ bool DrmAllocation::setCacheAdvice(Drm *drm, size_t regionSize, CacheRegion regi
         }
     };
     auto memoryOperationsHandler = static_cast<DrmMemoryOperationsHandler *>(drm->getRootDeviceEnvironment().memoryOperationsInterface.get());
-    return memoryOperationsHandler->changeBindingAttributes(*this, applyAdvice, restorePreviousAdvice) == MemoryOperationsStatus::success;
+    return memoryOperationsHandler->changeBindingAttributes(*this, isAllocationInUse, applyAdvice, restorePreviousAdvice);
 }
 
 BufferObjects DrmAllocation::getCacheAdviceBOs() const {

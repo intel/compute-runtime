@@ -7,7 +7,10 @@
 
 #include "level_zero/core/source/cache/linux/cache_reservation_impl.h"
 
+#include "shared/source/command_stream/command_stream_receiver.h"
 #include "shared/source/helpers/common_types.h"
+#include "shared/source/memory_manager/engine_completion_snapshot.h"
+#include "shared/source/memory_manager/memory_operations_status.h"
 #include "shared/source/memory_manager/unified_memory_manager.h"
 #include "shared/source/os_interface/linux/cache_info.h"
 #include "shared/source/os_interface/linux/drm_allocation.h"
@@ -74,11 +77,11 @@ bool CacheReservationImpl::reserveCacheForLevel(NEO::CacheLevel cacheLevel, size
     return true;
 }
 
-bool CacheReservationImpl::setCacheAdvice(void *ptr, [[maybe_unused]] size_t regionSize, ze_cache_ext_region_t cacheRegion) {
+NEO::MemoryOperationsStatus CacheReservationImpl::setCacheAdvice(void *ptr, [[maybe_unused]] size_t regionSize, ze_cache_ext_region_t cacheRegion) {
     return setCacheAdviceImpl(ptr, regionSize, static_cast<uint32_t>(cacheRegion));
 }
 
-bool CacheReservationImpl::setCacheAdviceImpl(void *ptr, size_t regionSize, uint32_t cacheRegion) {
+NEO::MemoryOperationsStatus CacheReservationImpl::setCacheAdviceImpl(void *ptr, size_t regionSize, uint32_t cacheRegion) {
     auto cacheRegionIdx = NEO::CacheRegion::defaultRegion;
     size_t cacheRegionSize = 0;
 
@@ -93,12 +96,19 @@ bool CacheReservationImpl::setCacheAdviceImpl(void *ptr, size_t regionSize, uint
     }
 
     if (cacheRegionIdx == NEO::CacheRegion::none) {
-        return false;
+        return NEO::MemoryOperationsStatus::failed;
     }
 
-    auto allocData = device.getDriverHandle()->getSvmAllocsManager()->getSVMAlloc(ptr);
+    auto svmAllocsManager = device.getDriverHandle()->getSvmAllocsManager();
+    auto allocData = svmAllocsManager->getSVMAlloc(ptr);
     if (allocData == nullptr) {
-        return false;
+        return NEO::MemoryOperationsStatus::memoryNotFound;
+    }
+
+    NEO::EngineCompletionSnapshot submittedWork;
+    svmAllocsManager->captureEngineCompletionSnapshot(allocData, submittedWork);
+    for (const auto &[commandStreamReceiver, taskCount] : submittedWork) {
+        commandStreamReceiver->flushTagUpdateIfRequired(taskCount);
     }
 
     auto drm = device.getOsInterface()->getDriverModel()->as<NEO::Drm>();
@@ -106,7 +116,12 @@ bool CacheReservationImpl::setCacheAdviceImpl(void *ptr, size_t regionSize, uint
     auto gpuAllocation = allocData->gpuAllocations.getGraphicsAllocation(device.getRootDeviceIndex());
     auto drmAllocation = static_cast<NEO::DrmAllocation *>(gpuAllocation);
 
-    return drmAllocation->setCacheAdvice(drm, cacheRegionSize, cacheRegionIdx, !drmAllocation->isAllocatedInLocalMemoryPool());
+    const auto isAllocationInUse = [svmAllocsManager, allocData] {
+        NEO::EngineCompletionSnapshot completionSnapshot;
+        svmAllocsManager->captureEngineCompletionSnapshot(allocData, completionSnapshot);
+        return !NEO::isEngineCompletionSnapshotReady(completionSnapshot);
+    };
+    return drmAllocation->setCacheAdvice(drm, cacheRegionSize, cacheRegionIdx, !drmAllocation->isAllocatedInLocalMemoryPool(), isAllocationInUse);
 }
 
 size_t CacheReservationImpl::getMaxCacheReservationSize(size_t cacheLevel) {

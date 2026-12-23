@@ -1739,6 +1739,21 @@ TEST_F(DrmMemoryManagerVirtualMemoryAccessTest, givenResidentMappingWhenAccessCh
     EXPECT_TRUE(isBound(bo));
 }
 
+TEST_F(DrmMemoryManagerVirtualMemoryAccessTest, givenResidentMappingInUseWhenAccessChangedToReadOnlyThenRangeIsBoundAgainReadOnly) {
+    auto bo = map(&readWriteAccess);
+    makeResident(osContext);
+    const auto completedTaskCount = static_cast<TaskCountType>(*device->getDefaultEngine().commandStreamReceiver->getTagAddress());
+    mappedAllocation->updateTaskCount(completedTaskCount + 1, osContext->getContextId());
+
+    EXPECT_TRUE(changeAccess(readOnlyAccess));
+
+    EXPECT_EQ(1u, ioctlHelper->vmUnbindCalled);
+    EXPECT_EQ(2u, ioctlHelper->vmBindCalled);
+    EXPECT_TRUE(lastBindWasReadOnly());
+    EXPECT_TRUE(isBound(bo));
+    mappedAllocation->updateTaskCount(completedTaskCount, osContext->getContextId());
+}
+
 TEST_F(DrmMemoryManagerVirtualMemoryAccessTest, givenMappingResidentOnEnginesSharingVmWhenAccessChangedThenSharedVmIsBoundAgainOnce) {
     const auto &engines = memoryManager->getRegisteredEngines(rootDeviceIndex);
     ASSERT_LE(2u, engines.size());

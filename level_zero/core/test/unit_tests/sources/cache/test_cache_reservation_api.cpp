@@ -5,6 +5,7 @@
  *
  */
 
+#include "shared/source/memory_manager/memory_operations_status.h"
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/mocks/mock_device.h"
 
@@ -20,15 +21,15 @@ namespace ult {
 class MockCacheReservation : public CacheReservation {
   public:
     ~MockCacheReservation() override = default;
-    MockCacheReservation(L0::Device &device, bool initialize) : isInitialized(initialize) {};
+    MockCacheReservation(L0::Device &device, bool initialize) : isInitialized(initialize), cacheAdviceStatus(initialize ? NEO::MemoryOperationsStatus::success : NEO::MemoryOperationsStatus::failed) {};
 
     bool reserveCache(size_t cacheLevel, size_t cacheReservationSize) override {
         receivedCacheLevel = cacheLevel;
         return isInitialized;
     }
-    bool setCacheAdvice(void *ptr, size_t regionSize, ze_cache_ext_region_t cacheRegion) override {
+    NEO::MemoryOperationsStatus setCacheAdvice(void *ptr, size_t regionSize, ze_cache_ext_region_t cacheRegion) override {
         receivedCacheRegion = cacheRegion;
-        return isInitialized;
+        return cacheAdviceStatus;
     }
     size_t getMaxCacheReservationSize(size_t cacheLevel) override {
         return maxCacheReservationSize;
@@ -37,6 +38,7 @@ class MockCacheReservation : public CacheReservation {
     static size_t maxCacheReservationSize;
 
     bool isInitialized = false;
+    NEO::MemoryOperationsStatus cacheAdviceStatus;
     size_t receivedCacheLevel = 3;
     ze_cache_ext_region_t receivedCacheRegion = ze_cache_ext_region_t::ZE_CACHE_EXT_REGION_ZE_CACHE_REGION_DEFAULT;
 };
@@ -210,6 +212,16 @@ TEST_F(ZeDeviceCacheReservationTest, WhenCallingZeDeviceSetCacheAdviceExtFailsTo
 
         EXPECT_EQ(ze_cache_ext_region_t::ZE_CACHE_EXT_REGION_ZE_CACHE_RESERVE_REGION, mockCacheReservation->receivedCacheRegion);
     }
+}
+
+TEST_F(ZeDeviceCacheReservationTest, WhenCallingZeDeviceSetCacheAdviceExtOnAllocationInUseThenReturnErrorNotAvailable) {
+    void *ptr = reinterpret_cast<void *>(0x123456789);
+    size_t regionSize = 512;
+    auto mockCacheReservation = new MockCacheReservation(*device, true);
+    mockCacheReservation->cacheAdviceStatus = NEO::MemoryOperationsStatus::inUse;
+    static_cast<Device *>(device)->cacheReservation.reset(mockCacheReservation);
+
+    EXPECT_EQ(ZE_RESULT_ERROR_NOT_AVAILABLE, zeDeviceSetCacheAdviceExt(device->toHandle(), ptr, regionSize, ze_cache_ext_region_t::ZE_CACHE_EXT_REGION_ZE_CACHE_RESERVE_REGION));
 }
 
 TEST_F(ZeDeviceCacheReservationTest, givenNoOsInterfaceWhenUseCacheReservationApiThenUnsupportedFeatureErrorAndZeroMaxCacheReservationSizeAreReturned) {

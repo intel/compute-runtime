@@ -20,6 +20,7 @@
 #include "gtest/gtest.h"
 
 #include <atomic>
+#include <mutex>
 #include <thread>
 #include <vector>
 
@@ -67,4 +68,41 @@ TEST(DrmMemoryOperationsHandlerBindMtTest, givenCompressedAllocationWhenThreadsD
     EXPECT_EQ(numThreads, succeeded.load());
     EXPECT_EQ(vmBindCalledBefore + bindsPerDecompression, drm->getMockIoctlHelper()->vmBindCalled);
     EXPECT_FALSE(allocation.isCompressionEnabled());
+}
+
+struct DrmMemoryOperationsHandlerBindWithResidencyLock : public DrmMemoryOperationsHandlerBind {
+    using DrmMemoryOperationsHandlerBind::DrmMemoryOperationsHandlerBind;
+    using DrmMemoryOperationsHandlerBind::mutex;
+};
+
+TEST(DrmMemoryOperationsHandlerBindMtTest, givenBindingAttributesChangeWhenAllocationUsageIsCheckedThenResidencyLockTakenBySubmissionsIsHeld) {
+    auto executionEnvironment = new MockExecutionEnvironment(defaultHwInfo.get());
+    auto &rootDeviceEnvironment = *executionEnvironment->rootDeviceEnvironments[0];
+    auto drm = new DrmMockWithCaptureHelper(rootDeviceEnvironment);
+    drm->setBindAvailable();
+    rootDeviceEnvironment.osInterface = std::make_unique<OSInterface>();
+    rootDeviceEnvironment.osInterface->setDriverModel(std::unique_ptr<DriverModel>(drm));
+    auto operationsHandler = new DrmMemoryOperationsHandlerBindWithResidencyLock(rootDeviceEnvironment, 0u);
+    rootDeviceEnvironment.memoryOperationsInterface.reset(operationsHandler);
+    auto device = std::unique_ptr<MockDevice>(MockDevice::createWithExecutionEnvironment<MockDevice>(defaultHwInfo.get(), executionEnvironment, 0u));
+
+    MockBufferObject bo(0u, drm);
+    bo.setSize(MemoryConstants::pageSize);
+    DrmAllocation allocation(0u, 1u, AllocationType::buffer, &bo, nullptr, 0x10000, MemoryConstants::pageSize, MemoryPool::localMemory);
+
+    bool residencyLockHeldDuringCheck = false;
+    bool changeApplied = false;
+    const auto isAllocationInUse = [&] {
+        std::thread([&] {
+            std::unique_lock<std::mutex> residencyLock(operationsHandler->mutex, std::try_to_lock);
+            residencyLockHeldDuringCheck = !residencyLock.owns_lock();
+        }).join();
+        return false;
+    };
+    const auto applyChange = [&] { changeApplied = true; };
+    const auto revertChange = [] {};
+
+    EXPECT_EQ(MemoryOperationsStatus::success, operationsHandler->changeBindingAttributes(allocation, isAllocationInUse, applyChange, revertChange));
+    EXPECT_TRUE(residencyLockHeldDuringCheck);
+    EXPECT_TRUE(changeApplied);
 }

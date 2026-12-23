@@ -5,9 +5,13 @@
  *
  */
 
+#include "shared/source/command_stream/command_stream_receiver.h"
 #include "shared/source/helpers/constants.h"
 #include "shared/source/memory_manager/unified_memory_manager.h"
+#include "shared/source/os_interface/linux/drm_memory_operations_handler_bind.h"
 #include "shared/source/os_interface/linux/drm_memory_operations_handler_default.h"
+#include "shared/source/os_interface/os_context.h"
+#include "shared/test/common/libult/ult_command_stream_receiver.h"
 #include "shared/test/common/mocks/linux/mock_buffer_object.h"
 #include "shared/test/common/mocks/linux/mock_drm_allocation.h"
 #include "shared/test/common/mocks/linux/mock_ioctl_helper.h"
@@ -181,7 +185,7 @@ HWTEST2_F(CacheReservationTest, GivenCacheReservationSupportedWhenCallingReserve
     EXPECT_EQ(0U, cacheImpl->reservedL3CacheSize);
 }
 
-HWTEST2_F(CacheReservationTest, GivenCacheReservationSupportedWhenCallingSetCacheAdviceWithInvalidPointerThenReturnFalse, IsCacheReservationSupported) {
+HWTEST2_F(CacheReservationTest, GivenCacheReservationSupportedWhenCallingSetCacheAdviceWithInvalidPointerThenMemoryNotFoundIsReturned, IsCacheReservationSupported) {
     size_t cacheLevel = 3;
     size_t cacheReservationSize = 1024;
     auto result = cache->reserveCache(cacheLevel, cacheReservationSize);
@@ -191,11 +195,10 @@ HWTEST2_F(CacheReservationTest, GivenCacheReservationSupportedWhenCallingSetCach
     size_t size = 16 * MemoryConstants::kiloByte;
     ze_cache_ext_region_t cacheRegion = ze_cache_ext_region_t::ZE_CACHE_EXT_REGION_ZE_CACHE_REGION_DEFAULT;
 
-    result = cache->setCacheAdvice(ptr, size, cacheRegion);
-    EXPECT_FALSE(result);
+    EXPECT_EQ(MemoryOperationsStatus::memoryNotFound, cache->setCacheAdvice(ptr, size, cacheRegion));
 }
 
-HWTEST2_F(CacheReservationTest, GivenCacheReservationSupportedWhenCallingSetCacheAdviceOnReservedRegionWithoutPriorCacheReservationThenReturnFalseWithoutReservingCacheRegion, IsCacheReservationSupported) {
+HWTEST2_F(CacheReservationTest, GivenCacheReservationSupportedWhenCallingSetCacheAdviceOnReservedRegionWithoutPriorCacheReservationThenFailureIsReturnedWithoutReservingCacheRegion, IsCacheReservationSupported) {
     auto mockCacheInfo = static_cast<MockCacheInfo *>(mockDrm->cacheInfo.get());
     mockDrm->cacheInfo = std::make_unique<CacheInfo>(*mockDrm->ioctlHelper, mockCacheInfo->l2ReservationLimits, mockCacheInfo->l3ReservationLimits);
 
@@ -219,8 +222,7 @@ HWTEST2_F(CacheReservationTest, GivenCacheReservationSupportedWhenCallingSetCach
 
     ze_cache_ext_region_t cacheRegion = ze_cache_ext_region_t::ZE_CACHE_EXT_REGION_ZE_CACHE_RESERVE_REGION;
 
-    auto result = cache->setCacheAdvice(ptr, size, cacheRegion);
-    EXPECT_FALSE(result);
+    EXPECT_EQ(MemoryOperationsStatus::failed, cache->setCacheAdvice(ptr, size, cacheRegion));
     EXPECT_EQ(0u, mockIoctlHelper->closAllocCalled);
     EXPECT_EQ(CacheRegion::defaultRegion, bo.peekCacheRegion());
 }
@@ -251,8 +253,7 @@ HWTEST2_F(CacheReservationTest, GivenCacheReservationSupportedWhenCallingSetCach
 
     ze_cache_ext_region_t cacheRegion = ze_cache_ext_region_t::ZE_CACHE_EXT_REGION_ZE_CACHE_RESERVE_REGION;
 
-    result = cache->setCacheAdvice(ptr, size, cacheRegion);
-    EXPECT_TRUE(result);
+    EXPECT_EQ(MemoryOperationsStatus::success, cache->setCacheAdvice(ptr, size, cacheRegion));
 
     auto svmData = device->getDriverHandle()->getSvmAllocsManager()->getSVMAlloc(ptr);
     ASSERT_NE(nullptr, svmData);
@@ -264,6 +265,85 @@ HWTEST2_F(CacheReservationTest, GivenCacheReservationSupportedWhenCallingSetCach
             EXPECT_EQ(static_cast<MockCacheReservationImpl *>(cache)->reservedL3CacheRegion, bo->peekCacheRegion());
         }
     }
+}
+
+HWTEST2_F(CacheReservationTest, GivenAllocationKeptResidentForIndirectAccessWithIndirectSubmissionNotCompletedWhenCallingSetCacheAdviceThenInUseIsReturnedAndTaskCountIsNotChanged, IsCacheReservationSupported) {
+    const auto &hwInfo = neoDevice->getHardwareInfo();
+    if (hwInfo.caps.numCacheRegions == 0) {
+        GTEST_SKIP();
+    }
+    EXPECT_TRUE(cache->reserveCache(3, 1024));
+
+    uint64_t gpuAddress = 0x1200;
+    void *ptr = reinterpret_cast<void *>(gpuAddress);
+    size_t size = 16 * MemoryConstants::kiloByte;
+
+    MockDrmAllocation mockAllocation(rootDeviceIndex, AllocationType::unifiedSharedMemory, MemoryPool::localMemory);
+    MockBufferObject bo(rootDeviceIndex, mockDrm, 3, 0, 0, 1);
+    mockAllocation.bufferObjects[0] = &bo;
+    mockAllocation.setCpuPtrAndGpuAddress(ptr, gpuAddress);
+
+    constexpr uint32_t allocId = 1u;
+    NEO::SvmAllocationData allocData(0);
+    allocData.size = size;
+    allocData.setAllocId(allocId);
+    allocData.gpuAllocations.addAllocation(&mockAllocation);
+    auto svmAllocsManager = device->getDriverHandle()->getSvmAllocsManager();
+    svmAllocsManager->insertSVMAlloc(allocData);
+
+    auto &rootDeviceEnvironment = *neoDevice->executionEnvironment->rootDeviceEnvironments[0];
+    rootDeviceEnvironment.memoryOperationsInterface = std::make_unique<DrmMemoryOperationsHandlerBind>(rootDeviceEnvironment, 0u);
+    const auto &engine = neoDevice->getDefaultEngine();
+    const auto contextId = engine.osContext->getContextId();
+    const auto completedTaskCount = static_cast<TaskCountType>(*engine.commandStreamReceiver->getTagAddress());
+    mockAllocation.updateTaskCount(completedTaskCount, contextId);
+    mockAllocation.updateResidencyTaskCount(GraphicsAllocation::objectAlwaysResident, contextId);
+    svmAllocsManager->indirectAllocationsResidency.emplace(engine.commandStreamReceiver, SVMAllocsManager::InternalAllocationsTracker{.latestSentTaskCount = completedTaskCount + 1, .latestResidentObjectId = allocId});
+
+    EXPECT_EQ(MemoryOperationsStatus::inUse, cache->setCacheAdvice(ptr, size, ze_cache_ext_region_t::ZE_CACHE_EXT_REGION_ZE_CACHE_RESERVE_REGION));
+
+    EXPECT_EQ(completedTaskCount, mockAllocation.getTaskCount(contextId));
+    EXPECT_EQ(CacheRegion::defaultRegion, bo.peekCacheRegion());
+
+    svmAllocsManager->indirectAllocationsResidency.clear();
+}
+
+HWTEST2_F(CacheReservationTest, GivenAllocationTaskCountWithoutFlushedTagUpdateWhenCallingSetCacheAdviceThenTagUpdateIsFlushedAndAdviceSucceedsOnceTagIsWritten, IsCacheReservationSupported) {
+    const auto &hwInfo = neoDevice->getHardwareInfo();
+    if (hwInfo.caps.numCacheRegions == 0) {
+        GTEST_SKIP();
+    }
+    EXPECT_TRUE(cache->reserveCache(3, 1024));
+
+    uint64_t gpuAddress = 0x1200;
+    void *ptr = reinterpret_cast<void *>(gpuAddress);
+    size_t size = 16 * MemoryConstants::kiloByte;
+
+    MockDrmAllocation mockAllocation(rootDeviceIndex, AllocationType::unifiedSharedMemory, MemoryPool::localMemory);
+    MockBufferObject bo(rootDeviceIndex, mockDrm, 3, 0, 0, 1);
+    mockAllocation.bufferObjects[0] = &bo;
+    mockAllocation.setCpuPtrAndGpuAddress(ptr, gpuAddress);
+
+    NEO::SvmAllocationData allocData(0);
+    allocData.size = size;
+    allocData.gpuAllocations.addAllocation(&mockAllocation);
+    device->getDriverHandle()->getSvmAllocsManager()->insertSVMAlloc(allocData);
+
+    auto &rootDeviceEnvironment = *neoDevice->executionEnvironment->rootDeviceEnvironments[0];
+    rootDeviceEnvironment.memoryOperationsInterface = std::make_unique<DrmMemoryOperationsHandlerBind>(rootDeviceEnvironment, 0u);
+    auto &csr = neoDevice->getUltCommandStreamReceiver<FamilyType>();
+    csr.callFlushTagUpdate = false;
+    const auto contextId = csr.getOsContext().getContextId();
+    const auto completedTaskCount = static_cast<TaskCountType>(*csr.getTagAddress());
+    csr.latestFlushedTaskCount = completedTaskCount;
+    mockAllocation.updateTaskCount(completedTaskCount + 1, contextId);
+
+    EXPECT_EQ(MemoryOperationsStatus::inUse, cache->setCacheAdvice(ptr, size, ze_cache_ext_region_t::ZE_CACHE_EXT_REGION_ZE_CACHE_RESERVE_REGION));
+    EXPECT_TRUE(csr.flushTagUpdateCalled);
+
+    *csr.getTagAddress() = completedTaskCount + 1;
+    EXPECT_EQ(MemoryOperationsStatus::success, cache->setCacheAdvice(ptr, size, ze_cache_ext_region_t::ZE_CACHE_EXT_REGION_ZE_CACHE_RESERVE_REGION));
+    EXPECT_EQ(static_cast<MockCacheReservationImpl *>(cache)->reservedL3CacheRegion, bo.peekCacheRegion());
 }
 
 HWTEST2_F(CacheReservationTest, GivenCacheReservationSupportedWhenCallingSetCacheAdviceOnNonReservedCacheRegionThenSetCacheRegionCorrectly, IsCacheReservationSupported) {
@@ -292,8 +372,7 @@ HWTEST2_F(CacheReservationTest, GivenCacheReservationSupportedWhenCallingSetCach
 
     ze_cache_ext_region_t cacheRegion = ze_cache_ext_region_t::ZE_CACHE_EXT_REGION_ZE_CACHE_NON_RESERVED_REGION;
 
-    result = cache->setCacheAdvice(ptr, size, cacheRegion);
-    EXPECT_TRUE(result);
+    EXPECT_EQ(MemoryOperationsStatus::success, cache->setCacheAdvice(ptr, size, cacheRegion));
 
     auto svmData = device->getDriverHandle()->getSvmAllocsManager()->getSVMAlloc(ptr);
     ASSERT_NE(nullptr, svmData);
@@ -376,7 +455,7 @@ HWTEST2_F(L2CacheReservationTest, GivenCacheReservationSupportedWhenCallingSetCa
     device->getDriverHandle()->getSvmAllocsManager()->insertSVMAlloc(allocData);
 
     constexpr auto l2CacheRegionId{1U + static_cast<uint32_t>(ze_cache_ext_region_t::ZE_CACHE_EXT_REGION_NON_RESERVED)};
-    EXPECT_TRUE(cache->setCacheAdviceImpl(ptr, size, l2CacheRegionId));
+    EXPECT_EQ(MemoryOperationsStatus::success, cache->setCacheAdviceImpl(ptr, size, l2CacheRegionId));
 
     auto svmData = device->getDriverHandle()->getSvmAllocsManager()->getSVMAlloc(ptr);
     ASSERT_NE(nullptr, svmData);

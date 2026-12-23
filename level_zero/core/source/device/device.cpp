@@ -45,6 +45,7 @@
 #include "shared/source/memory_manager/allocation_properties.h"
 #include "shared/source/memory_manager/allocations_list.h"
 #include "shared/source/memory_manager/memory_manager.h"
+#include "shared/source/memory_manager/memory_operations_status.h"
 #include "shared/source/memory_manager/unified_memory_manager.h"
 #include "shared/source/memory_manager/unified_memory_properties.h"
 #include "shared/source/os_interface/driver_info.h"
@@ -1398,12 +1399,14 @@ ze_result_t Device::setCacheAdvice(void *ptr, size_t regionSize, ze_cache_ext_re
         return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
     }
 
-    auto result = cacheReservation->setCacheAdvice(ptr, regionSize, cacheRegion);
-    if (result == false) {
+    switch (cacheReservation->setCacheAdvice(ptr, regionSize, cacheRegion)) {
+    case NEO::MemoryOperationsStatus::success:
+        return ZE_RESULT_SUCCESS;
+    case NEO::MemoryOperationsStatus::inUse:
+        return ZE_RESULT_ERROR_NOT_AVAILABLE;
+    default:
         return ZE_RESULT_ERROR_UNINITIALIZED;
     }
-
-    return ZE_RESULT_SUCCESS;
 }
 
 ze_result_t Device::imageGetProperties(const ze_image_desc_t *desc,

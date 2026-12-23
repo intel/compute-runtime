@@ -39,7 +39,7 @@ class DrmMemoryOperationsHandler : public MemoryOperationsHandler {
 
     virtual bool obtainAndResetNewResourcesSinceLastRingSubmit() { return false; }
 
-    virtual MemoryOperationsStatus changeBindingAttributes(DrmAllocation &drmAllocation, const std::function<void()> &applyChange, const std::function<void()> &revertChange) {
+    virtual MemoryOperationsStatus changeBindingAttributes(DrmAllocation &drmAllocation, const std::function<bool()> &isAllocationInUse, const std::function<void()> &applyChange, const std::function<void()> &revertChange) {
         applyChange();
         return MemoryOperationsStatus::success;
     }
