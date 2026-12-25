@@ -1987,6 +1987,10 @@ GraphicsAllocation *DrmMemoryManager::createGraphicsAllocationFromMultipleShared
     gmmRequirements.allowLargePages = true;
     gmmRequirements.preferCompressed = false;
     gmmRequirements.overriderCpuCacheable = {true, true};
+    // The memory may belong to another device. As for a single handle, describe it as system memory: for a local memory
+    // placement gmmlib clears the cacheable flag, and xe refuses to bind another device's memory with a non-coherent PAT index.
+    StorageInfo gmmStorageInfo = allocationData.storageInfo;
+    gmmStorageInfo.systemMemoryPlacement = true;
     for (i = 0u; i < handles.size(); i++) {
         auto bo = bos[i];
         StorageInfo limitedStorageInfo = allocationData.storageInfo;
@@ -1997,7 +2001,7 @@ GraphicsAllocation *DrmMemoryManager::createGraphicsAllocationFromMultipleShared
                                                     bo->peekSize(),
                                                     0u,
                                                     usageType,
-                                                    allocationData.storageInfo,
+                                                    gmmStorageInfo,
                                                     gmmRequirements),
                               i);
 
