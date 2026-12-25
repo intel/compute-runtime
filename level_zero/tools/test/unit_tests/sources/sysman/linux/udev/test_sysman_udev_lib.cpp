@@ -72,7 +72,7 @@ TEST(SysmanUdevLibTest, GivenLibraryWithAllEntryPointsWhenCreatingUdevLibThenUde
     VariableBackup<std::string> loadedLibraryNameBackup(&MockUdevOsLibrary::loadedLibraryName, "");
     std::unique_ptr<L0::UdevLib> pUdevLib(L0::UdevLib::create());
     EXPECT_NE(nullptr, pUdevLib);
-    EXPECT_EQ("libudev.so", MockUdevOsLibrary::loadedLibraryName);
+    EXPECT_EQ("libudev.so.1", MockUdevOsLibrary::loadedLibraryName);
 }
 
 TEST(SysmanUdevLibTest, GivenLibraryWithMissingEntryPointWhenLoadingEntryPointsThenFailureIsReturned) {
