@@ -120,6 +120,14 @@ bool DrmDirectSubmission<GfxFamily, Dispatcher>::submit(uint64_t gpuAddress, siz
     const auto &drmContextIds = osContextLinux.getDrmContextIds();
     const auto &deviceBitfield = osContextLinux.getDeviceBitfield();
 
+    // Each ring start is an execbuf. Without VM_BIND, only this execbuf binds evicted BOs again.
+    ResidencyContainer fullResidency;
+    if (allocationsForResidency) {
+        fullResidency = *allocationsForResidency;
+        static_cast<DrmMemoryOperationsHandler *>(this->memoryOperationHandler)->appendMissingResidency(fullResidency);
+        allocationsForResidency = &fullResidency;
+    }
+
     if (!allocationsForResidency) {
         this->handleResidency(nullptr);
     } else {
