@@ -474,7 +474,9 @@ DecodeError decodeZebin(ProgramInfo &dst, NEO::Elf::Elf<numBits> &elf, std::stri
     DBG_LOG(LogZEInfo, logStr.c_str());
 
     setKernelMiscInfoPosition(zeinfo, dst);
-    const bool keepKernelMiscInfo = isRequiredLibsTagAfterKernelMiscInfoTag(zeinfo, dst);
+    const auto l1CachePolicyPos = zeinfo.str().find(ZeInfo::Tags::l1CachePolicy.str());
+    const bool keepKernelMiscInfo = isRequiredLibsTagAfterKernelMiscInfoTag(zeinfo, dst) ||
+                                    (std::string::npos != l1CachePolicyPos && dst.kernelMiscInfoPos < l1CachePolicyPos);
     if ((not keepKernelMiscInfo) && std::string::npos != dst.kernelMiscInfoPos) {
         zeinfo = zeinfo.substr(static_cast<size_t>(0), dst.kernelMiscInfoPos);
     }
