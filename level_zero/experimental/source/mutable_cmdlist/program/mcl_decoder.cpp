@@ -235,6 +235,10 @@ bool MclDecoder::decodeElf(std::span<const uint8_t> mclElfBinary) {
 
     const auto symbolCount = program.elfSymbolData.size();
     for (const auto &elfSymbol : program.elfSymbolData) {
+        if (elfSymbol.shndx >= program.elfSh.size()) {
+            return false;
+        }
+
         const auto symbolType = static_cast<Symbols::SymbolType>(elfSymbol.getType());
         if ((symbolType == Symbols::SymbolType::var && Symbols::VariableSymbolValue(elfSymbol.value).id >= symbolCount) ||
             (symbolType == Symbols::SymbolType::dispatch && Symbols::DispatchSymbolValue(elfSymbol.value).dispatchId >= symbolCount)) {

@@ -206,6 +206,13 @@ class MclDecoderSymbolIdTest : public ::testing::Test {
         return encoder.encodeProgram();
     }
 
+    std::vector<uint8_t> encodeSectionIndex(uint16_t sectionIndex) {
+        MockMclEncoder encoder;
+        encoder.addSymbol("symbol", static_cast<Sections::SectionType>(sectionIndex),
+                          Symbols::SymbolType::var, 0u, 4u);
+        return encoder.encodeProgram();
+    }
+
     std::vector<uint8_t> encodeVar(uint32_t id) {
         Symbols::VariableSymbolValue varSymbol{};
         varSymbol.id = id;
@@ -222,10 +229,12 @@ class MclDecoderSymbolIdTest : public ::testing::Test {
         MockMclDecoder decoder;
         auto decoded = decoder.decodeElf({binary.data(), binary.size()});
         symbolCount = decoder.program.elfSymbolData.size();
+        sectionCount = decoder.program.elfSh.size();
         return decoded;
     }
 
     size_t symbolCount = 0u;
+    size_t sectionCount = 0u;
 };
 
 TEST_F(MclDecoderSymbolIdTest, givenVarSymbolIdWhenDecodingElfThenOnlyIdsBelowSymbolCountAreAccepted) {
@@ -244,6 +253,15 @@ TEST_F(MclDecoderSymbolIdTest, givenDispatchSymbolIdWhenDecodingElfThenOnlyIdsBe
     EXPECT_TRUE(decodeElf(encodeDispatch(static_cast<uint16_t>(symbolCount - 1))));
     EXPECT_FALSE(decodeElf(encodeDispatch(static_cast<uint16_t>(symbolCount))));
     EXPECT_FALSE(decodeElf(encodeDispatch(std::numeric_limits<uint16_t>::max())));
+}
+
+TEST_F(MclDecoderSymbolIdTest, givenSymbolSectionIndexWhenDecodingElfThenOnlyIndicesBelowSectionCountAreAccepted) {
+    ASSERT_TRUE(decodeElf(encodeSectionIndex(0u)));
+    ASSERT_LT(0u, sectionCount);
+
+    EXPECT_TRUE(decodeElf(encodeSectionIndex(static_cast<uint16_t>(sectionCount - 1))));
+    EXPECT_FALSE(decodeElf(encodeSectionIndex(static_cast<uint16_t>(sectionCount))));
+    EXPECT_FALSE(decodeElf(encodeSectionIndex(std::numeric_limits<uint16_t>::max())));
 }
 
 class MclEncoderZebinTest : public ::testing::Test {
