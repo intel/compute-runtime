@@ -8,6 +8,10 @@
 #include <level_zero/zes_api.h>
 #include <level_zero/zes_intel_gpu_sysman.h>
 
+#if !defined(ZE_API_VERSION_CURRENT_M) || ZE_API_VERSION_CURRENT_M < ZE_MAKE_VERSION(1, 22)
+#error "zello_sysman requires Level Zero API 1.22 or newer"
+#else
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -4537,3 +4541,5 @@ int main(int argc, char *argv[]) {
 
     return 0;
 }
+
+#endif
