@@ -39,7 +39,7 @@ bool ProductHelperHw<gfxProduct>::isPageFaultSupported() const {
     if (debugManager.flags.EnableRecoverablePageFaults.get() != -1) {
         return !!debugManager.flags.EnableRecoverablePageFaults.get();
     }
-    return false;
+    return true;
 }
 
 template <>

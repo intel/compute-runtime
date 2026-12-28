@@ -61,8 +61,8 @@ CRITEST_F(CriProductHelperLinux, givenProductHelperWhenAskedIfPatIndexProgrammin
     EXPECT_TRUE(productHelper->isVmBindPatIndexProgrammingSupported());
 }
 
-CRITEST_F(CriProductHelperLinux, givenProductHelperWhenAskedIsPageFaultSupportedThenReturnFalse) {
-    EXPECT_FALSE(productHelper->isPageFaultSupported());
+CRITEST_F(CriProductHelperLinux, givenProductHelperWhenAskedIsPageFaultSupportedThenReturnTrue) {
+    EXPECT_TRUE(productHelper->isPageFaultSupported());
 }
 
 CRITEST_F(CriProductHelperLinux, givenProductHelperAndEnableRecoverablePageFaultsDebugFlagWhenAskedIsPageFaultSupportedThenReturnProperValue) {
