@@ -47,6 +47,18 @@ NEO::GraphicsAllocation *importCbAllocationForIpc(Context &context, Device &devi
     NEO::SvmAllocationData importedAllocData(device.getRootDeviceIndex());
     return context.importMemHandle(device.toHandle(), handle, allocationType, isHostIpcAllocation, processId, 0, reservedHandleData, false, isOpaqueHandle, 0u, importedAllocData).first;
 }
+
+template <size_t size>
+void *getReservedHandleDataIfSet(const uint8_t (&reservedHandleData)[size]) {
+    const bool isSet = std::any_of(std::begin(reservedHandleData), std::end(reservedHandleData), [](uint8_t byte) { return byte != 0; });
+    return isSet ? const_cast<uint8_t *>(reservedHandleData) : nullptr;
+}
+
+void setWriteMemoryOnlyIfTbxMode(NEO::Device &neoDevice, NEO::GraphicsAllocation &allocation) {
+    if (neoDevice.getDefaultEngine().commandStreamReceiver->isTbxMode()) {
+        allocation.setWriteMemoryOnly(true);
+    }
+}
 } // namespace
 
 template Event *Event::create<uint64_t>(EventPool *, const ze_event_desc_t *, Device *, ze_result_t &);
@@ -74,34 +86,21 @@ ze_result_t EventPool::initialize(DriverHandle *driver, Context *context, uint32
 
     RootDeviceIndicesContainer rootDeviceIndices;
     uint32_t maxRootDeviceIndex = 0u;
-    uint32_t currentNumDevices = numDevices;
 
-    bool useDevicesFromApi = true;
+    const bool useDevicesFromApi = (numDevices != 0);
+    const auto currentNumDevices = useDevicesFromApi ? numDevices : static_cast<uint32_t>(driver->devices.size());
     this->isDeviceEventPoolAllocation = isEventPoolDeviceAllocationFlagSet();
 
-    if (numDevices == 0) {
-        currentNumDevices = static_cast<uint32_t>(driver->devices.size());
-        useDevicesFromApi = false;
-    }
-
     for (uint32_t i = 0u; i < currentNumDevices; i++) {
-        Device *eventDevice = nullptr;
-
-        if (useDevicesFromApi) {
-            eventDevice = Device::fromHandle(deviceHandles[i]);
-        } else {
-            eventDevice = driver->devices[i];
-        }
-
+        auto eventDevice = useDevicesFromApi ? Device::fromHandle(deviceHandles[i]) : driver->devices[i];
         if (!eventDevice) {
             return ZE_RESULT_ERROR_INVALID_ARGUMENT;
         }
 
+        const auto rootDeviceIndex = eventDevice->getNEODevice()->getRootDeviceIndex();
         devices.push_back(eventDevice);
-        rootDeviceIndices.pushUnique(eventDevice->getNEODevice()->getRootDeviceIndex());
-        if (maxRootDeviceIndex < eventDevice->getNEODevice()->getRootDeviceIndex()) {
-            maxRootDeviceIndex = eventDevice->getNEODevice()->getRootDeviceIndex();
-        }
+        rootDeviceIndices.pushUnique(rootDeviceIndex);
+        maxRootDeviceIndex = std::max(maxRootDeviceIndex, rootDeviceIndex);
 
         isImplicitScalingCapable |= eventDevice->isImplicitScalingCapable();
     }
@@ -112,13 +111,8 @@ ze_result_t EventPool::initialize(DriverHandle *driver, Context *context, uint32
 
     initializeSizeParameters(numDevices, deviceHandles, *driver, rootDeviceEnvironment);
 
-    NEO::AllocationType allocationType = NEO::AllocationType::timestampPacketTagBuffer;
     if (this->devices.size() > 1) {
         this->isDeviceEventPoolAllocation = false;
-    }
-
-    if (this->isDeviceEventPoolAllocation) {
-        allocationType = NEO::AllocationType::gpuTimestampDeviceBuffer;
     }
 
     eventPoolAllocations = std::make_unique<NEO::MultiGraphicsAllocation>(maxRootDeviceIndex);
@@ -126,6 +120,13 @@ ze_result_t EventPool::initialize(DriverHandle *driver, Context *context, uint32
     bool allocatedMemory = false;
 
     auto neoDevice = devices[0]->getNEODevice();
+    auto createAllocationProperties = [&](NEO::DeviceBitfield deviceBitfield) {
+        NEO::AllocationProperties allocationProperties{*rootDeviceIndices.begin(), this->eventPoolSize, getAllocationType(), deviceBitfield};
+        allocationProperties.alignment = eventAlignment;
+        allocationProperties.flags.uncacheable = neoDevice->getProductHelper().isDcFlushAllowed();
+        return allocationProperties;
+    };
+
     if (this->isDeviceEventPoolAllocation) {
         this->isHostVisibleEventPoolAllocation = !(isEventPoolDeviceAllocationFlagSet());
 
@@ -140,9 +141,7 @@ ze_result_t EventPool::initialize(DriverHandle *driver, Context *context, uint32
         }
 
         if (!allocatedMemory) {
-            NEO::AllocationProperties allocationProperties{*rootDeviceIndices.begin(), this->eventPoolSize, allocationType, neoDevice->getDeviceBitfield()};
-            allocationProperties.alignment = eventAlignment;
-            allocationProperties.flags.uncacheable = neoDevice->getProductHelper().isDcFlushAllowed();
+            auto allocationProperties = createAllocationProperties(neoDevice->getDeviceBitfield());
 
             auto memoryManager = driver->getMemoryManager();
             auto graphicsAllocation = memoryManager->allocateGraphicsMemoryWithProperties(allocationProperties);
@@ -160,9 +159,7 @@ ze_result_t EventPool::initialize(DriverHandle *driver, Context *context, uint32
         }
     } else {
         this->isHostVisibleEventPoolAllocation = true;
-        NEO::AllocationProperties allocationProperties{*rootDeviceIndices.begin(), this->eventPoolSize, allocationType, NEO::systemMemoryBitfield};
-        allocationProperties.alignment = eventAlignment;
-        allocationProperties.flags.uncacheable = neoDevice->getProductHelper().isDcFlushAllowed();
+        auto allocationProperties = createAllocationProperties(NEO::systemMemoryBitfield);
 
         eventPoolPtr = driver->getMemoryManager()->createMultiGraphicsAllocationInSystemMemoryPool(rootDeviceIndices,
                                                                                                    allocationProperties,
@@ -176,9 +173,7 @@ ze_result_t EventPool::initialize(DriverHandle *driver, Context *context, uint32
     if (!allocatedMemory) {
         return ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY;
     }
-    if (neoDevice->getDefaultEngine().commandStreamReceiver->isTbxMode()) {
-        eventPoolAllocations->getDefaultGraphicsAllocation()->setWriteMemoryOnly(true);
-    }
+    setWriteMemoryOnlyIfTbxMode(*neoDevice, *eventPoolAllocations->getDefaultGraphicsAllocation());
     return ZE_RESULT_SUCCESS;
 }
 
@@ -292,14 +287,14 @@ void EventPool::setupDescriptorFlags(const ze_event_pool_desc_t *desc) {
 }
 
 bool EventPool::isEventPoolTimestampFlagSet() const {
-    if (NEO::debugManager.flags.OverrideTimestampEvents.get() != -1) {
-        auto timestampOverride = !!NEO::debugManager.flags.OverrideTimestampEvents.get();
-        return timestampOverride;
+    if (const auto timestampOverride = NEO::debugManager.flags.OverrideTimestampEvents.get(); timestampOverride != -1) {
+        return !!timestampOverride;
     }
-    if (eventPoolFlags & ZE_EVENT_POOL_FLAG_KERNEL_TIMESTAMP) {
-        return true;
-    }
-    return false;
+    return !!(eventPoolFlags & ZE_EVENT_POOL_FLAG_KERNEL_TIMESTAMP);
+}
+
+NEO::AllocationType EventPool::getAllocationType() const {
+    return this->isDeviceEventPoolAllocation ? NEO::AllocationType::gpuTimestampDeviceBuffer : NEO::AllocationType::timestampPacketTagBuffer;
 }
 
 ze_result_t EventPool::closeIpcHandle() {
@@ -452,27 +447,21 @@ ImportedCbAllocationsForIpc Event::importCbAllocationsForIpcFor2WaySharing(Devic
         return out;
     }
 
-    NEO::UniqueGraphicsAllocation deviceAlloc;
-
-    auto memoryManager = device.getNEODevice()->getMemoryManager();
+    auto &neoDevice = *device.getNEODevice();
     auto context = Context::fromHandle(device.getDriverHandle()->getDefaultContext());
-    const auto isTbxMode = device.getNEODevice()->getDefaultEngine().commandStreamReceiver->isTbxMode();
     const bool useOpaqueHandle = (context->settings.useOpaqueHandle != OpaqueHandlingType::none);
 
     const auto hasHostIpcHandle = (importedInOrderExecEventData.hostAllocIpcHandle != 0);
 
-    deviceAlloc = NEO::makeUniqueGraphicsAllocation(memoryManager,
-                                                    importCbAllocationForIpc(*context, device, importedInOrderExecEventData.deviceAllocIpcHandle, NEO::DeviceAllocNodeType<true>::getAllocationType(),
-                                                                             !hasHostIpcHandle, importedInOrderExecEventData.exporterProcessId, nullptr, useOpaqueHandle));
+    auto deviceAlloc = NEO::makeUniqueGraphicsAllocation(neoDevice.getMemoryManager(),
+                                                         importCbAllocationForIpc(*context, device, importedInOrderExecEventData.deviceAllocIpcHandle, NEO::DeviceAllocNodeType<true>::getAllocationType(),
+                                                                                  !hasHostIpcHandle, importedInOrderExecEventData.exporterProcessId, nullptr, useOpaqueHandle));
 
     if (!deviceAlloc) {
         out.result = ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY;
         return out;
     }
-
-    if (isTbxMode) {
-        deviceAlloc->setWriteMemoryOnly(true);
-    }
+    setWriteMemoryOnlyIfTbxMode(neoDevice, *deviceAlloc);
 
     if (hasHostIpcHandle) {
         out.hostAlloc = importCbAllocationForIpc(*context, device, importedInOrderExecEventData.hostAllocIpcHandle, NEO::DeviceAllocNodeType<false>::getAllocationType(), true, importedInOrderExecEventData.exporterProcessId, nullptr, useOpaqueHandle);
@@ -481,9 +470,7 @@ ImportedCbAllocationsForIpc Event::importCbAllocationsForIpcFor2WaySharing(Devic
             out.result = ZE_RESULT_ERROR_OUT_OF_HOST_MEMORY;
             return out;
         }
-        if (isTbxMode) {
-            out.hostAlloc->setWriteMemoryOnly(true);
-        }
+        setWriteMemoryOnlyIfTbxMode(neoDevice, *out.hostAlloc);
     } else {
         out.hostAlloc = deviceAlloc.get();
     }
@@ -518,32 +505,23 @@ ze_result_t Event::exportCbAllocationsFor2WayIpcSharing(bool allowEventWithoutAs
     }
 
     uint64_t handle = 0;
-    if (int retCode = deviceAlloc->createInternalHandle(memoryManager, 0, handle, nullptr); retCode != 0) {
+    if (deviceAlloc->createInternalHandle(memoryManager, 0, handle, nullptr) != 0) {
         return ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY;
     }
 
-    memoryManager->registerIpcExportedAllocation(deviceAlloc);
-
     auto deviceOffset = static_cast<size_t>(inOrderExecHelper.getBaseDeviceAddress() - deviceAlloc->getGpuAddress());
     inOrderExecHelper.setDeviceAllocIpcHandle(handle, deviceOffset, NEO::SysCalls::getProcessId());
-    if (context->isSocketHandleSharingSupported()) {
-        context->registerIpcHandleWithServer(handle);
-        exportedIpcServerHandles.push_back(handle);
-    }
+    registerExportedIpcHandle(*context, *deviceAlloc, handle);
 
     uint64_t hostHandle = 0;
     size_t hostOffset = 0;
 
     if (inOrderExecHelper.isHostStorageDuplicated()) {
         auto hostAlloc = inOrderExecHelper.getHostCounterAllocation();
-        if (int retCode = hostAlloc->createInternalHandle(memoryManager, 0, hostHandle, nullptr); retCode != 0) {
+        if (hostAlloc->createInternalHandle(memoryManager, 0, hostHandle, nullptr) != 0) {
             return ZE_RESULT_ERROR_OUT_OF_HOST_MEMORY;
         }
-        memoryManager->registerIpcExportedAllocation(hostAlloc);
-        if (context->isSocketHandleSharingSupported()) {
-            context->registerIpcHandleWithServer(hostHandle);
-            exportedIpcServerHandles.push_back(hostHandle);
-        }
+        registerExportedIpcHandle(*context, *hostAlloc, hostHandle);
 
         hostOffset = ptrDiff(inOrderExecHelper.getBaseHostCpuAddress(), hostAlloc->getUnderlyingBuffer());
     }
@@ -577,7 +555,6 @@ ze_result_t Event::openCounterBasedIpcHandle(const IpcCounterBasedEventData &ipc
                                              DriverHandle *driver, Context *context, uint32_t numDevices, ze_device_handle_t *deviceHandles) {
 
     auto device = Device::fromHandle(*deviceHandles);
-    auto neoDevice = device->getNEODevice();
     auto memoryManager = driver->getMemoryManager();
 
     NEO::UniqueGraphicsAllocation communicationAlloc;
@@ -590,14 +567,9 @@ ze_result_t Event::openCounterBasedIpcHandle(const IpcCounterBasedEventData &ipc
     if (useOpaqueHandle) {
         // Non-empty reservedHandleData: exporter captured a fallback handle for importMemHandle to
         // retry with if the primary import fails. Only the 2-way path populates it on export.
-        static const uint8_t emptyReservedHandleData[sizeof(ipcData.reservedHandleData)] = {0};
-        void *reservedHandleData = nullptr;
-        if (std::memcmp(ipcData.reservedHandleData, emptyReservedHandleData, sizeof(ipcData.reservedHandleData)) != 0) {
-            reservedHandleData = const_cast<uint8_t *>(ipcData.reservedHandleData);
-        }
-
         communicationAlloc = NEO::makeUniqueGraphicsAllocation(memoryManager,
-                                                               importCbAllocationForIpc(*context, *device, ipcData.communicationAllocHandle, NEO::InOrderExecEventDataNodeType::getAllocationType(), true, ipcData.processId, reservedHandleData, true));
+                                                               importCbAllocationForIpc(*context, *device, ipcData.communicationAllocHandle, NEO::InOrderExecEventDataNodeType::getAllocationType(), true, ipcData.processId,
+                                                                                        getReservedHandleDataIfSet(ipcData.reservedHandleData), true));
 
         if (!communicationAlloc) {
             return ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY;
@@ -616,10 +588,7 @@ ze_result_t Event::openCounterBasedIpcHandle(const IpcCounterBasedEventData &ipc
         if (!imported.deviceAlloc) {
             return ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY;
         }
-
-        if (neoDevice->getDefaultEngine().commandStreamReceiver->isTbxMode()) {
-            imported.deviceAlloc->setWriteMemoryOnly(true);
-        }
+        setWriteMemoryOnlyIfTbxMode(*device->getNEODevice(), *imported.deviceAlloc);
     }
 
     const EventDescriptor eventDescriptor = {
@@ -682,11 +651,7 @@ ze_result_t Event::openCounterBasedIpcHandle(const IpcCounterBasedEventData &ipc
 }
 
 ze_result_t Event::getCounterBasedIpcHandle(IpcCounterBasedEventData &ipcData) {
-    if (!this->isSharableCounterBased) {
-        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
-    }
-
-    if (!isCounterBasedExplicitlyEnabled() || isEventTimestampFlagSet() || inOrderExecHelper.isFromExternalMemory()) {
+    if (!this->isSharableCounterBased || !isCounterBasedExplicitlyEnabled() || isEventTimestampFlagSet() || inOrderExecHelper.isFromExternalMemory()) {
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
 
@@ -723,27 +688,23 @@ ze_result_t Event::getCounterBasedIpcHandle(IpcCounterBasedEventData &ipcData) {
         return ZE_RESULT_SUCCESS;
     }
 
+    auto &communicationAlloc = *sharableEventDataHelper.getAllocation();
     uint64_t communicationHandle = 0;
     // Primary handle first - must not be affected by reserved handle data availability.
-    if (int retCode = sharableEventDataHelper.getAllocation()->createInternalHandle(memoryManager, 0, communicationHandle, nullptr); retCode != 0) {
+    if (communicationAlloc.createInternalHandle(memoryManager, 0, communicationHandle, nullptr) != 0) {
         return ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY;
     }
-    memoryManager->registerIpcExportedAllocation(sharableEventDataHelper.getAllocation());
-    if (context->isSocketHandleSharingSupported()) {
-        context->registerIpcHandleWithServer(communicationHandle);
-        exportedIpcServerHandles.push_back(communicationHandle);
-    }
+    registerExportedIpcHandle(*context, communicationAlloc, communicationHandle);
 
     ipcData.communicationAllocHandle = communicationHandle;
     ipcData.allocOffset = static_cast<uint32_t>(sharableEventDataHelper.getAllocationOffset());
 
     // Best-effort reserved fallback handle for the importer, only when fabric access is supported.
     // Never fails the export - reservedHandleData is left zero-filled if unavailable.
-    if (context->settings.useOpaqueHandle != OpaqueHandlingType::none &&
-        device->getDriverHandle()->isFabricAccessSupported()) {
+    if (device->getDriverHandle()->isFabricAccessSupported()) {
         uint64_t unusedHandle = communicationHandle;
-        uint8_t reservedHandleDataStorage[32] = {0};
-        if (sharableEventDataHelper.getAllocation()->createInternalHandle(memoryManager, 0, unusedHandle, reservedHandleDataStorage) == 0) {
+        uint8_t reservedHandleDataStorage[sizeof(ipcData.reservedHandleData)] = {0};
+        if (communicationAlloc.createInternalHandle(memoryManager, 0, unusedHandle, reservedHandleDataStorage) == 0) {
             memcpy_s(ipcData.reservedHandleData, sizeof(ipcData.reservedHandleData), reservedHandleDataStorage, sizeof(reservedHandleDataStorage));
         }
     }
@@ -841,14 +802,10 @@ ze_result_t EventPool::openEventPoolIpcHandle(const ze_ipc_event_pool_handle_t &
 
     // Non-empty reservedHandleData: exporter captured a fallback handle. Only trust it if this side
     // also enables useOpaqueHandle.
-    static const uint8_t emptyReservedHandleData[sizeof(poolData.reservedHandleData)] = {0};
     void *reservedHandleData = nullptr;
-    if (context->settings.useOpaqueHandle &&
-        std::memcmp(poolData.reservedHandleData, emptyReservedHandleData, sizeof(poolData.reservedHandleData)) != 0) {
-        reservedHandleData = const_cast<uint8_t *>(poolData.reservedHandleData);
-    }
 
     if (context->settings.useOpaqueHandle) {
+        reservedHandleData = getReservedHandleDataIfSet(poolData.reservedHandleData);
         parentID = poolData.processId;
 
         // Check if opaque handle should be used (similar to IPC memory)
@@ -898,27 +855,26 @@ ze_result_t EventPool::openEventPoolIpcHandle(const ze_ipc_event_pool_handle_t &
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
 
-    NEO::AllocationType allocationType = NEO::AllocationType::timestampPacketTagBuffer;
-    if (eventPool->isDeviceEventPoolAllocation) {
-        allocationType = NEO::AllocationType::gpuTimestampDeviceBuffer;
-    }
-
     NEO::AllocationProperties unifiedMemoryProperties{rootDeviceIndex,
                                                       eventPool->getEventPoolSize(),
-                                                      allocationType,
+                                                      eventPool->getAllocationType(),
                                                       NEO::systemMemoryBitfield};
 
     unifiedMemoryProperties.flags.ipcSupportedAllocationByDefault = shareWithNoNTHandle;
     unifiedMemoryProperties.subDevicesBitfield = neoDevice->getDeviceBitfield();
     auto memoryManager = driver->getMemoryManager();
+    auto importFromSharedHandle = [&]() {
+        return memoryManager->createGraphicsAllocationFromSharedHandle(osHandleData,
+                                                                       unifiedMemoryProperties,
+                                                                       false,
+                                                                       eventPool->isHostVisibleEventPoolAllocation,
+                                                                       false,
+                                                                       nullptr);
+    };
+
     NEO::GraphicsAllocation *alloc = nullptr;
     if (!importOnlyFromReservedHandleData) {
-        alloc = memoryManager->createGraphicsAllocationFromSharedHandle(osHandleData,
-                                                                        unifiedMemoryProperties,
-                                                                        false,
-                                                                        eventPool->isHostVisibleEventPoolAllocation,
-                                                                        false,
-                                                                        nullptr);
+        alloc = importFromSharedHandle();
         if (alloc == nullptr && ownsImportHandle) {
             memoryManager->closeInternalHandle(importHandle, 0u, nullptr);
         }
@@ -930,12 +886,7 @@ ze_result_t EventPool::openEventPoolIpcHandle(const ze_ipc_event_pool_handle_t &
         fallbackFd = memoryManager->getImportHandleFromReservedHandleData(reservedHandleData, rootDeviceIndex);
         if (fallbackFd >= 0) {
             osHandleData.handle = static_cast<NEO::osHandle>(fallbackFd);
-            alloc = memoryManager->createGraphicsAllocationFromSharedHandle(osHandleData,
-                                                                            unifiedMemoryProperties,
-                                                                            false,
-                                                                            eventPool->isHostVisibleEventPoolAllocation,
-                                                                            false,
-                                                                            nullptr);
+            alloc = importFromSharedHandle();
             if (alloc == nullptr) {
                 uint64_t fallbackHandle = static_cast<uint64_t>(fallbackFd);
                 memoryManager->closeInternalHandle(fallbackHandle, 0u, nullptr);
@@ -948,10 +899,7 @@ ze_result_t EventPool::openEventPoolIpcHandle(const ze_ipc_event_pool_handle_t &
     if (alloc == nullptr) {
         return getErrorCodeForFabricError(fallbackFd, ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY);
     }
-
-    if (neoDevice->getDefaultEngine().commandStreamReceiver->isTbxMode()) {
-        alloc->setWriteMemoryOnly(true);
-    }
+    setWriteMemoryOnlyIfTbxMode(*neoDevice, *alloc);
 
     eventPool->context = context;
     const auto maxRootDeviceIndex = *std::max_element(context->rootDeviceIndices.begin(), context->rootDeviceIndices.end());
@@ -1049,6 +997,14 @@ void Event::unregisterExportedIpcHandles() {
     exportedIpcServerHandles.clear();
 }
 
+void Event::registerExportedIpcHandle(Context &context, NEO::GraphicsAllocation &allocation, uint64_t handle) {
+    device->getNEODevice()->getMemoryManager()->registerIpcExportedAllocation(&allocation);
+    if (context.isSocketHandleSharingSupported()) {
+        context.registerIpcHandleWithServer(handle);
+        exportedIpcServerHandles.push_back(handle);
+    }
+}
+
 void Event::enableCounterBasedMode(bool apiRequest, uint32_t flags) {
     if (counterBasedMode == CounterBasedMode::initiallyDisabled) {
         counterBasedMode = apiRequest ? CounterBasedMode::explicitlyEnabled : CounterBasedMode::implicitlyEnabled;
@@ -1057,10 +1013,6 @@ void Event::enableCounterBasedMode(bool apiRequest, uint32_t flags) {
 }
 
 void Event::disableImplicitCounterBasedMode() {
-    if (isCounterBasedExplicitlyEnabled()) {
-        return;
-    }
-
     if (counterBasedMode == CounterBasedMode::implicitlyEnabled || counterBasedMode == CounterBasedMode::initiallyDisabled) {
         counterBasedMode = CounterBasedMode::implicitlyDisabled;
         counterBasedFlags = 0;
@@ -1182,7 +1134,7 @@ void Event::unsetCmdQueue() {
 }
 
 void Event::setReferenceTs(uint64_t currentCpuTimeStamp) {
-    NEO::TimeStampData *referenceTs = static_cast<NEO::TimeStampData *>(ptrOffset(getHostAddress(), maxPacketCount * singlePacketSize));
+    auto referenceTs = peekReferenceTs();
     const auto recalculate =
         (currentCpuTimeStamp - referenceTs->cpuTimeinNS) > timestampRefreshIntervalInNanoSec;
     if (referenceTs->cpuTimeinNS == 0 || recalculate) {
@@ -1197,6 +1149,12 @@ void Event::unsetInOrderExecInfo() {
     isSignalledAsGraphInternalEvent = false;
 }
 
+void Event::clearTimestampTagDataIfRequired(uint32_t partitionCount, NEO::TagNodeBase *node) {
+    if (NEO::debugManager.flags.ClearStandaloneInOrderTimestampAllocation.get() != 0) {
+        clearTimestampTagData(partitionCount, node);
+    }
+}
+
 void Event::resetInOrderTimestampNode(NEO::TagNodeBase *newNode, uint32_t partitionCount) {
     if (inOrderExecHelper.getIncrementValue() == 0 || !newNode) {
         inOrderExecHelper.moveTimestampNodeToReleaseList();
@@ -1204,9 +1162,7 @@ void Event::resetInOrderTimestampNode(NEO::TagNodeBase *newNode, uint32_t partit
 
     if (newNode) {
         inOrderExecHelper.addTimestampNode(newNode);
-        if (NEO::debugManager.flags.ClearStandaloneInOrderTimestampAllocation.get() != 0) {
-            clearTimestampTagData(partitionCount, inOrderExecHelper.getLatestTimestampNode());
-        }
+        clearTimestampTagDataIfRequired(partitionCount, newNode);
     }
 }
 
@@ -1214,9 +1170,7 @@ void Event::resetAdditionalTimestampNode(NEO::TagNodeBase *newNode, uint32_t par
     if (inOrderExecHelper.getIncrementValue() > 0) {
         if (newNode) {
             inOrderExecHelper.addAdditionalTimestampNode(newNode);
-            if (NEO::debugManager.flags.ClearStandaloneInOrderTimestampAllocation.get() != 0) {
-                clearTimestampTagData(partitionCount, newNode);
-            }
+            clearTimestampTagDataIfRequired(partitionCount, newNode);
         } else if (resetAggregatedEvent) {
             // If we are resetting aggregated event, we need to clear all additional timestamp nodes
             inOrderExecHelper.moveAdditionalTimestampNodesToReleaseList();
@@ -1229,9 +1183,7 @@ void Event::resetAdditionalTimestampNode(NEO::TagNodeBase *newNode, uint32_t par
 
     if (newNode) {
         inOrderExecHelper.addAdditionalTimestampNode(newNode);
-        if (NEO::debugManager.flags.ClearStandaloneInOrderTimestampAllocation.get() != 0) {
-            clearTimestampTagData(partitionCount, newNode);
-        }
+        clearTimestampTagDataIfRequired(partitionCount, newNode);
     }
 }
 
@@ -1245,12 +1197,7 @@ NEO::GraphicsAllocation *Event::getExternalCounterAllocationFromAddress(uint64_t
 }
 
 ze_result_t Event::getCounterBasedFlags(ze_event_counter_based_flags_t *pFlags) const {
-    if (this->isCounterBased()) {
-        *pFlags = this->counterBasedFlags;
-    } else {
-        *pFlags = 0;
-    }
-
+    *pFlags = this->isCounterBased() ? this->counterBasedFlags : 0;
     return ZE_RESULT_SUCCESS;
 }
 
@@ -1259,95 +1206,86 @@ ze_result_t Event::enableExtensions(const EventDescriptor &eventDescriptor) {
     bool kmdWaitMode = false;
     bool externalInterruptWait = false;
 
-    auto extendedDesc = reinterpret_cast<const ze_base_desc_t *>(eventDescriptor.extensions);
+    auto applySyncMode = [&](const auto &syncModeDesc, uint32_t signalInterruptFlag, uint32_t lowPowerWaitFlag, uint32_t externalInterruptWaitFlag) {
+        interruptMode = !!(syncModeDesc.syncModeFlags & signalInterruptFlag);
+        kmdWaitMode = !!(syncModeDesc.syncModeFlags & lowPowerWaitFlag);
+        externalInterruptWait = !!(syncModeDesc.syncModeFlags & externalInterruptWaitFlag);
 
-    while (extendedDesc) {
-        auto stype = static_cast<uint32_t>(extendedDesc->stype);
-        if (stype == ZEX_INTEL_STRUCTURE_TYPE_EVENT_SYNC_MODE_EXP_DESC || stype == ZE_STRUCTURE_TYPE_EVENT_SYNC_MODE_DESC) {
-            uint32_t externalInterruptId = 0;
-            if (stype == ZE_STRUCTURE_TYPE_EVENT_SYNC_MODE_DESC) {
-                auto eventSyncModeDesc = reinterpret_cast<const ze_event_sync_mode_desc_t *>(extendedDesc);
-                interruptMode = (eventSyncModeDesc->syncModeFlags & ZE_EVENT_SYNC_MODE_FLAG_SIGNAL_INTERRUPT);
-                kmdWaitMode = (eventSyncModeDesc->syncModeFlags & ZE_EVENT_SYNC_MODE_FLAG_LOW_POWER_WAIT);
-                externalInterruptWait = (eventSyncModeDesc->syncModeFlags & ZE_EVENT_SYNC_MODE_FLAG_EXTERNAL_INTERRUPT_WAIT);
-                externalInterruptId = eventSyncModeDesc->externalInterruptId;
-            } else {
-                auto eventSyncModeDesc = reinterpret_cast<const zex_intel_event_sync_mode_exp_desc_t *>(extendedDesc);
-                interruptMode = (eventSyncModeDesc->syncModeFlags & ZEX_INTEL_EVENT_SYNC_MODE_EXP_FLAG_SIGNAL_INTERRUPT);
-                kmdWaitMode = (eventSyncModeDesc->syncModeFlags & ZEX_INTEL_EVENT_SYNC_MODE_EXP_FLAG_LOW_POWER_WAIT);
-                externalInterruptWait = (eventSyncModeDesc->syncModeFlags & ZEX_INTEL_EVENT_SYNC_MODE_EXP_FLAG_EXTERNAL_INTERRUPT_WAIT);
-                externalInterruptId = eventSyncModeDesc->externalInterruptId;
-            }
-
-            if (interruptMode && !device->getProductHelper().isInterruptSupported(device->getNEODevice()->getRootDeviceEnvironment())) {
-                return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
-            }
-
-            if (externalInterruptWait) {
-                setExternalInterruptId(externalInterruptId);
-                UNRECOVERABLE_IF(externalInterruptId > 0 && eventDescriptor.eventPoolAllocation);
-            }
-        } else if (stype == ZEX_STRUCTURE_COUNTER_BASED_EVENT_EXTERNAL_SYNC_ALLOC_PROPERTIES || stype == ZE_STRUCTURE_TYPE_EVENT_COUNTER_BASED_EXTERNAL_SYNC_ALLOCATION_DESC) {
-            uint64_t *deviceAddress = nullptr;
-            uint64_t *hostAddress = nullptr;
-            uint64_t completionValue = 0;
-
-            if (stype == ZE_STRUCTURE_TYPE_EVENT_COUNTER_BASED_EXTERNAL_SYNC_ALLOCATION_DESC) {
-                auto externalSyncAllocProperties = reinterpret_cast<const ze_event_counter_based_external_sync_allocation_desc_t *>(extendedDesc);
-                deviceAddress = externalSyncAllocProperties->deviceAddress;
-                hostAddress = externalSyncAllocProperties->hostAddress;
-                completionValue = externalSyncAllocProperties->completionValue;
-            } else {
-                auto externalSyncAllocProperties = reinterpret_cast<const zex_counter_based_event_external_sync_alloc_properties_t *>(extendedDesc);
-                deviceAddress = externalSyncAllocProperties->deviceAddress;
-                hostAddress = externalSyncAllocProperties->hostAddress;
-                completionValue = externalSyncAllocProperties->completionValue;
-            }
-
-            if (!deviceAddress || completionValue > device->getL0GfxCoreHelper().getCounterBasedEventMaxValue()) {
-                return ZE_RESULT_ERROR_INVALID_ARGUMENT;
-            }
-
-            auto deviceAlloc = getExternalCounterAllocationFromAddress(deviceAddress);
-            auto hostAlloc = getExternalCounterAllocationFromAddress(hostAddress);
-
-            inOrderExecHelper.assignData(completionValue, 0, 1, 1, deviceAlloc, hostAlloc, castToUint64(deviceAddress), 0, hostAddress, 0, 0, (deviceAlloc != hostAlloc), true);
-
-            disableHostCaching(true);
-        } else if (stype == ZEX_STRUCTURE_COUNTER_BASED_EVENT_EXTERNAL_STORAGE_ALLOC_PROPERTIES || stype == ZE_STRUCTURE_TYPE_EVENT_COUNTER_BASED_EXTERNAL_AGGREGATE_STORAGE_DESC) {
-            uint64_t *deviceAddress = nullptr;
-            uint64_t completionValue = 0;
-            uint64_t incrementValue = 0;
-
-            if (stype == ZE_STRUCTURE_TYPE_EVENT_COUNTER_BASED_EXTERNAL_AGGREGATE_STORAGE_DESC) {
-                auto externalStorageProperties = reinterpret_cast<const ze_event_counter_based_external_aggregate_storage_desc_t *>(extendedDesc);
-                deviceAddress = externalStorageProperties->deviceAddress;
-                completionValue = externalStorageProperties->completionValue;
-                incrementValue = externalStorageProperties->incrementValue;
-            } else {
-                auto externalStorageProperties = reinterpret_cast<const zex_counter_based_event_external_storage_properties_t *>(extendedDesc);
-                deviceAddress = externalStorageProperties->deviceAddress;
-                completionValue = externalStorageProperties->completionValue;
-                incrementValue = externalStorageProperties->incrementValue;
-            }
-            auto deviceAlloc = getExternalCounterAllocationFromAddress(deviceAddress);
-
-            if (!deviceAlloc || incrementValue == 0 || completionValue > device->getL0GfxCoreHelper().getCounterBasedEventMaxValue()) {
-                return ZE_RESULT_ERROR_INVALID_ARGUMENT;
-            }
-
-            auto offset = ptrDiff(deviceAddress, deviceAlloc->getGpuAddress());
-            auto hostAddress = ptrOffset(device->getNEODevice()->getMemoryManager()->lockResource(deviceAlloc), offset);
-
-            inOrderExecHelper.assignData(completionValue, 0, 1, 1, deviceAlloc, deviceAlloc, castToUint64(deviceAddress), castToUint64(deviceAddress), reinterpret_cast<uint64_t *>(hostAddress), incrementValue, 0, false, true);
-            disableHostCaching(true);
+        if (interruptMode && !device->getProductHelper().isInterruptSupported(device->getNEODevice()->getRootDeviceEnvironment())) {
+            return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
         }
 
-        extendedDesc = reinterpret_cast<const ze_base_desc_t *>(extendedDesc->pNext);
+        if (externalInterruptWait) {
+            setExternalInterruptId(syncModeDesc.externalInterruptId);
+            UNRECOVERABLE_IF(syncModeDesc.externalInterruptId > 0 && eventDescriptor.eventPoolAllocation);
+        }
+        return ZE_RESULT_SUCCESS;
+    };
+
+    auto applyExternalSyncAllocation = [&](const auto &externalSyncAllocDesc) {
+        if (!externalSyncAllocDesc.deviceAddress || externalSyncAllocDesc.completionValue > device->getL0GfxCoreHelper().getCounterBasedEventMaxValue()) {
+            return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+        }
+
+        auto deviceAlloc = getExternalCounterAllocationFromAddress(externalSyncAllocDesc.deviceAddress);
+        auto hostAlloc = getExternalCounterAllocationFromAddress(externalSyncAllocDesc.hostAddress);
+
+        inOrderExecHelper.assignData(externalSyncAllocDesc.completionValue, 0, 1, 1, deviceAlloc, hostAlloc, castToUint64(externalSyncAllocDesc.deviceAddress), 0,
+                                     externalSyncAllocDesc.hostAddress, 0, 0, (deviceAlloc != hostAlloc), true);
+        disableHostCaching(true);
+        return ZE_RESULT_SUCCESS;
+    };
+
+    auto applyExternalAggregateStorage = [&](const auto &externalStorageDesc) {
+        auto deviceAlloc = getExternalCounterAllocationFromAddress(externalStorageDesc.deviceAddress);
+        if (!deviceAlloc || externalStorageDesc.incrementValue == 0 || externalStorageDesc.completionValue > device->getL0GfxCoreHelper().getCounterBasedEventMaxValue()) {
+            return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+        }
+
+        const auto deviceAddress = castToUint64(externalStorageDesc.deviceAddress);
+        auto hostAddress = ptrOffset(device->getNEODevice()->getMemoryManager()->lockResource(deviceAlloc), ptrDiff(deviceAddress, deviceAlloc->getGpuAddress()));
+
+        inOrderExecHelper.assignData(externalStorageDesc.completionValue, 0, 1, 1, deviceAlloc, deviceAlloc, deviceAddress, deviceAddress, reinterpret_cast<uint64_t *>(hostAddress),
+                                     externalStorageDesc.incrementValue, 0, false, true);
+        disableHostCaching(true);
+        return ZE_RESULT_SUCCESS;
+    };
+
+    for (auto extendedDesc = reinterpret_cast<const ze_base_desc_t *>(eventDescriptor.extensions); extendedDesc; extendedDesc = reinterpret_cast<const ze_base_desc_t *>(extendedDesc->pNext)) {
+        auto result = ZE_RESULT_SUCCESS;
+        switch (static_cast<uint32_t>(extendedDesc->stype)) {
+        case ZE_STRUCTURE_TYPE_EVENT_SYNC_MODE_DESC:
+            result = applySyncMode(*reinterpret_cast<const ze_event_sync_mode_desc_t *>(extendedDesc), ZE_EVENT_SYNC_MODE_FLAG_SIGNAL_INTERRUPT,
+                                   ZE_EVENT_SYNC_MODE_FLAG_LOW_POWER_WAIT, ZE_EVENT_SYNC_MODE_FLAG_EXTERNAL_INTERRUPT_WAIT);
+            break;
+        case ZEX_INTEL_STRUCTURE_TYPE_EVENT_SYNC_MODE_EXP_DESC:
+            result = applySyncMode(*reinterpret_cast<const zex_intel_event_sync_mode_exp_desc_t *>(extendedDesc), ZEX_INTEL_EVENT_SYNC_MODE_EXP_FLAG_SIGNAL_INTERRUPT,
+                                   ZEX_INTEL_EVENT_SYNC_MODE_EXP_FLAG_LOW_POWER_WAIT, ZEX_INTEL_EVENT_SYNC_MODE_EXP_FLAG_EXTERNAL_INTERRUPT_WAIT);
+            break;
+        case ZE_STRUCTURE_TYPE_EVENT_COUNTER_BASED_EXTERNAL_SYNC_ALLOCATION_DESC:
+            result = applyExternalSyncAllocation(*reinterpret_cast<const ze_event_counter_based_external_sync_allocation_desc_t *>(extendedDesc));
+            break;
+        case ZEX_STRUCTURE_COUNTER_BASED_EVENT_EXTERNAL_SYNC_ALLOC_PROPERTIES:
+            result = applyExternalSyncAllocation(*reinterpret_cast<const zex_counter_based_event_external_sync_alloc_properties_t *>(extendedDesc));
+            break;
+        case ZE_STRUCTURE_TYPE_EVENT_COUNTER_BASED_EXTERNAL_AGGREGATE_STORAGE_DESC:
+            result = applyExternalAggregateStorage(*reinterpret_cast<const ze_event_counter_based_external_aggregate_storage_desc_t *>(extendedDesc));
+            break;
+        case ZEX_STRUCTURE_COUNTER_BASED_EVENT_EXTERNAL_STORAGE_ALLOC_PROPERTIES:
+            result = applyExternalAggregateStorage(*reinterpret_cast<const zex_counter_based_event_external_storage_properties_t *>(extendedDesc));
+            break;
+        default:
+            break;
+        }
+
+        if (result != ZE_RESULT_SUCCESS) {
+            return result;
+        }
     }
 
-    interruptMode |= (NEO::debugManager.flags.WaitForUserFenceOnEventHostSynchronize.get() == 1);
-    kmdWaitMode |= (NEO::debugManager.flags.WaitForUserFenceOnEventHostSynchronize.get() == 1);
+    const bool waitForUserFenceOnHostSynchronize = (NEO::debugManager.flags.WaitForUserFenceOnEventHostSynchronize.get() == 1);
+    interruptMode |= waitForUserFenceOnHostSynchronize;
+    kmdWaitMode |= waitForUserFenceOnHostSynchronize;
 
     if (interruptMode) {
         enableInterruptMode();
@@ -1388,5 +1326,13 @@ uint64_t Event::getInOrderExecBaseSignalValue() const { return inOrderExecHelper
 uint32_t Event::getInOrderAllocationOffset() const { return inOrderExecHelper.getEventData()->counterOffset; }
 
 bool Event::hasInOrderTimestampNode() const { return inOrderExecHelper.hasTimestampNodes(); }
+
+uint64_t *Event::getInOrderCounterHostAddress() const {
+    return ptrOffset(inOrderExecHelper.getBaseHostCpuAddress(), getInOrderAllocationOffset());
+}
+
+NEO::GraphicsAllocation *Event::getInOrderCounterHostAllocation() const {
+    return inOrderExecHelper.isHostStorageDuplicated() ? inOrderExecHelper.getHostCounterAllocation() : inOrderExecHelper.getDeviceCounterAllocation();
+}
 
 } // namespace L0

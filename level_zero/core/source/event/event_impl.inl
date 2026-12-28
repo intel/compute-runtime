@@ -44,20 +44,16 @@ Event *Event::create(const EventDescriptor &eventDescriptor, Device *device, ze_
     auto &hwInfo = neoDevice->getHardwareInfo();
 
     auto event = std::make_unique<EventImp<TagSizeT>>(eventDescriptor.index, device, csr->isTbxMode());
-    UNRECOVERABLE_IF(!event.get());
 
     event->eventPoolAllocation = eventDescriptor.eventPoolAllocation;
 
     if (eventDescriptor.timestampPool) {
         event->setEventTimestampFlag(true);
-        event->setSinglePacketSize(NEO::TimestampPackets<TagSizeT, NEO::TimestampPacketConstants::preferredPacketCount>::getSinglePacketSize());
+        event->setSinglePacketSize(EventImp<TagSizeT>::TimestampPacketsT::getSinglePacketSize());
     }
     event->hasKernelMappedTsCapability = eventDescriptor.kernelMappedTsPoolFlag;
 
-    void *baseHostAddress = 0;
-    if (event->eventPoolAllocation) {
-        baseHostAddress = event->eventPoolAllocation->getGraphicsAllocation(neoDevice->getRootDeviceIndex())->getUnderlyingBuffer();
-    }
+    void *baseHostAddress = event->eventPoolAllocation ? event->eventPoolAllocation->getGraphicsAllocation(neoDevice->getRootDeviceIndex())->getUnderlyingBuffer() : nullptr;
 
     event->totalEventSize = eventDescriptor.totalEventSize;
     event->eventPoolOffset = eventDescriptor.index * event->totalEventSize;
@@ -65,10 +61,9 @@ Event *Event::create(const EventDescriptor &eventDescriptor, Device *device, ze_
     event->hostAddressFromPool = ptrOffset(baseHostAddress, event->eventPoolOffset + event->offsetInSharedAlloc);
     event->signalScope = eventDescriptor.signalScope;
 
-    if (NEO::debugManager.flags.ForceHostSignalScope.get() == 1) {
+    if (const auto forceHostSignalScope = NEO::debugManager.flags.ForceHostSignalScope.get(); forceHostSignalScope == 1) {
         event->signalScope |= ZE_EVENT_SCOPE_FLAG_HOST;
-    }
-    if (NEO::debugManager.flags.ForceHostSignalScope.get() == 0) {
+    } else if (forceHostSignalScope == 0) {
         event->signalScope &= ~ZE_EVENT_SCOPE_FLAG_HOST;
     }
 
@@ -80,17 +75,16 @@ Event *Event::create(const EventDescriptor &eventDescriptor, Device *device, ze_
         event->disableImplicitCounterBasedMode();
     }
 
-    const auto frequency = device->getNEODevice()->getDeviceInfo().profilingTimerResolution;
-    const auto maxKernelTsValue = maxNBitValue(hwInfo.capabilityTable.kernelTimestampValidBits);
-    if (hwInfo.capabilityTable.kernelTimestampValidBits < 64u) {
-        event->timestampRefreshIntervalInNanoSec = static_cast<uint64_t>(maxKernelTsValue * frequency) / 2;
-    } else {
-        event->timestampRefreshIntervalInNanoSec = maxKernelTsValue / 2;
-    }
-    if (NEO::debugManager.flags.EventTimestampRefreshIntervalInMilliSec.get() != -1) {
+    if (const auto refreshIntervalInMilliSec = NEO::debugManager.flags.EventTimestampRefreshIntervalInMilliSec.get(); refreshIntervalInMilliSec != -1) {
         constexpr uint32_t milliSecondsToNanoSeconds = 1000000u;
-        const uint32_t refreshTime = NEO::debugManager.flags.EventTimestampRefreshIntervalInMilliSec.get();
-        event->timestampRefreshIntervalInNanoSec = refreshTime * milliSecondsToNanoSeconds;
+        event->timestampRefreshIntervalInNanoSec = static_cast<uint32_t>(refreshIntervalInMilliSec) * milliSecondsToNanoSeconds;
+    } else {
+        const auto maxKernelTsValue = maxNBitValue(hwInfo.capabilityTable.kernelTimestampValidBits);
+        if (hwInfo.capabilityTable.kernelTimestampValidBits < 64u) {
+            event->timestampRefreshIntervalInNanoSec = static_cast<uint64_t>(maxKernelTsValue * neoDevice->getDeviceInfo().profilingTimerResolution) / 2;
+        } else {
+            event->timestampRefreshIntervalInNanoSec = maxKernelTsValue / 2;
+        }
     }
 
     if (eventDescriptor.counterBasedFlags != 0 || NEO::debugManager.flags.ForceInOrderEvents.get() == 1) {
@@ -104,9 +98,7 @@ Event *Event::create(const EventDescriptor &eventDescriptor, Device *device, ze_
                 event->getInOrderExecEventHelper().initializeLocalTempStorage();
             }
         }
-        if (eventDescriptor.ipcPool) {
-            event->isSharableCounterBased = true;
-        }
+        event->isSharableCounterBased = eventDescriptor.ipcPool;
     }
 
     // do not reset even if it has been imported, since event pool
@@ -127,9 +119,11 @@ Event *Event::create(const EventDescriptor &eventDescriptor, Device *device, ze_
 
 template <typename TagSizeT>
 Event *Event::create(EventPool *eventPool, const ze_event_desc_t *desc, Device *device, ze_result_t &result) {
-    EventDescriptor eventDescriptor = {
-        .eventPoolAllocation = &eventPool->getAllocation(),
+    const auto &sharedTimestampAllocation = eventPool->getSharedTimestampAllocation();
+    const EventDescriptor eventDescriptor = {
+        .eventPoolAllocation = (eventPool->getCounterBasedFlags() != 0) ? nullptr : &eventPool->getAllocation(),
         .extensions = desc->pNext,
+        .offsetInSharedAlloc = sharedTimestampAllocation ? sharedTimestampAllocation->getOffset() : 0,
         .totalEventSize = eventPool->getEventSize(),
         .maxPacketsCount = eventPool->getEventMaxPackets(),
         .counterBasedFlags = eventPool->getCounterBasedFlags(),
@@ -143,16 +137,6 @@ Event *Event::create(EventPool *eventPool, const ze_event_desc_t *desc, Device *
         .externalEvent = false,
         .hostVisibleEventPoolAllocation = !eventPool->isEventPoolDeviceAllocationFlagSet(),
     };
-
-    if (eventPool->getCounterBasedFlags() != 0) {
-        eventDescriptor.eventPoolAllocation = nullptr;
-    }
-
-    if (eventPool->getSharedTimestampAllocation()) {
-        eventDescriptor.offsetInSharedAlloc = eventPool->getSharedTimestampAllocation()->getOffset();
-    }
-
-    result = ZE_RESULT_SUCCESS;
 
     Event *event = Event::create<TagSizeT>(eventDescriptor, device, result);
 
@@ -169,10 +153,10 @@ EventImp<TagSizeT>::EventImp(int index, Device *device, bool tbxMode)
       isHeaplessModeEnabled(device->getCompilerProductHelper().isHeaplessModeEnabled(device->getHwInfo())),
       isDcFlushAllowed(device->getProductHelper().isDcFlushAllowed()),
       isNonCoherentTimestampsModeEnabled(device->getProductHelper().isNonCoherentTimestampsModeEnabled()) {
-    contextStartOffset = NEO::TimestampPackets<TagSizeT, NEO::TimestampPacketConstants::preferredPacketCount>::getContextStartOffset();
-    contextEndOffset = NEO::TimestampPackets<TagSizeT, NEO::TimestampPacketConstants::preferredPacketCount>::getContextEndOffset();
-    globalStartOffset = NEO::TimestampPackets<TagSizeT, NEO::TimestampPacketConstants::preferredPacketCount>::getGlobalStartOffset();
-    globalEndOffset = NEO::TimestampPackets<TagSizeT, NEO::TimestampPacketConstants::preferredPacketCount>::getGlobalEndOffset();
+    contextStartOffset = TimestampPacketsT::getContextStartOffset();
+    contextEndOffset = TimestampPacketsT::getContextEndOffset();
+    globalStartOffset = TimestampPacketsT::getGlobalStartOffset();
+    globalEndOffset = TimestampPacketsT::getGlobalEndOffset();
     timestampSizeInDw = (sizeof(TagSizeT) / sizeof(uint32_t));
     singlePacketSize = device->getL0GfxCoreHelper().getImmediateWritePostSyncOffset();
 }
@@ -180,56 +164,55 @@ EventImp<TagSizeT>::EventImp(int index, Device *device, bool tbxMode)
 inline uint64_t getEndTimestamp(bool &isOverflowed, const std::pair<uint64_t, uint64_t> &currTs, uint64_t end) {
     const auto &[currStartTs, currEndTs] = currTs;
 
-    if (isOverflowed == false) {
-        if (currEndTs < currStartTs) {
+    if (currEndTs < currStartTs) {
+        if (!isOverflowed) {
             isOverflowed = true;
             return currEndTs;
-        } else {
-            return std::max(end, currEndTs);
         }
-    } else {
         // if already overflowed, then track the endTs of new overflowing ones
-        if (currEndTs < currStartTs) {
-            return std::max(end, currEndTs);
-        }
+        return std::max(end, currEndTs);
     }
-    return end;
+    return isOverflowed ? end : std::max(end, currEndTs);
+}
+
+struct EventTimestampRange {
+    uint64_t start = 0;
+    uint64_t end = 0;
+    bool isOverflowed = false;
+
+    void fold(uint64_t currentStart, uint64_t currentEnd) {
+        end = getEndTimestamp(isOverflowed, {currentStart, currentEnd}, end);
+        start = std::min(start, currentStart);
+    }
+};
+
+inline bool isUsableTaskCountForHostSync(TaskCountType taskCount) {
+    return taskCount && (taskCount != NEO::GraphicsAllocation::objectNotUsed);
 }
 
 template <typename TagSizeT>
 ze_result_t EventImp<TagSizeT>::calculateProfilingData() {
-    globalStartTS = kernelEventCompletionData.getGlobalStartValue(0);
-    globalEndTS = kernelEventCompletionData.getGlobalEndValue(0);
-    contextStartTS = kernelEventCompletionData.getContextStartValue(0);
-    contextEndTS = kernelEventCompletionData.getContextEndValue(0);
-
-    bool isGlobalTsOverflowed = false;
-    bool isContextTsOverflowed = false;
+    EventTimestampRange global{kernelEventCompletionData.getGlobalStartValue(0), kernelEventCompletionData.getGlobalEndValue(0)};
+    EventTimestampRange context{kernelEventCompletionData.getContextStartValue(0), kernelEventCompletionData.getContextEndValue(0)};
 
     // Aggregated storage folds every node and packet into a single packet (slot 0).
     // Otherwise the additional timestamp nodes are kept as separate packets.
-    uint32_t numPackets = 1;
-    if (!isAggregatedEvent(this)) {
-        numPackets = kernelEventCompletionData.getPacketsUsed() +
-                     static_cast<uint32_t>(inOrderExecHelper.getAdditionalTimestampNodesCount());
-    }
+    const uint32_t numPackets = isAggregatedEvent(this) ? 1u
+                                                        : kernelEventCompletionData.getPacketsUsed() + static_cast<uint32_t>(inOrderExecHelper.getAdditionalTimestampNodesCount());
 
     for (auto packetId = 0u; packetId < numPackets; packetId++) {
-        const std::pair<uint64_t, uint64_t> currentGlobal(kernelEventCompletionData.getGlobalStartValue(packetId),
-                                                          kernelEventCompletionData.getGlobalEndValue(packetId));
-        const std::pair<uint64_t, uint64_t> currentContext(kernelEventCompletionData.getContextStartValue(packetId),
-                                                           kernelEventCompletionData.getContextEndValue(packetId));
-
-        auto calculatedGlobalEndTs = getEndTimestamp(isGlobalTsOverflowed, currentGlobal, globalEndTS);
-        auto calculatedContextEndTs = getEndTimestamp(isContextTsOverflowed, currentContext, contextEndTS);
+        const auto currentGlobalStart = kernelEventCompletionData.getGlobalStartValue(packetId);
+        const auto currentContextStart = kernelEventCompletionData.getContextStartValue(packetId);
+        global.fold(currentGlobalStart, kernelEventCompletionData.getGlobalEndValue(packetId));
+        context.fold(currentContextStart, kernelEventCompletionData.getContextEndValue(packetId));
         PRINT_STRING(NEO::debugManager.flags.PrintTimestampPacketContents.get(), stdout, "packet: %d, globalStartTS: %llu, globalEndTS: %llu, contextStartTS: %llu, contextEndTS: %llu\n",
-                     packetId, currentGlobal.first, calculatedGlobalEndTs, currentContext.first, calculatedContextEndTs);
-
-        globalStartTS = std::min(globalStartTS, currentGlobal.first);
-        contextStartTS = std::min(contextStartTS, currentContext.first);
-        globalEndTS = calculatedGlobalEndTs;
-        contextEndTS = calculatedContextEndTs;
+                     packetId, currentGlobalStart, global.end, currentContextStart, context.end);
     }
+
+    globalStartTS = global.start;
+    globalEndTS = global.end;
+    contextStartTS = context.start;
+    contextEndTS = context.end;
     return ZE_RESULT_SUCCESS;
 }
 
@@ -268,76 +251,82 @@ void EventImp<TagSizeT>::assignKernelEventCompletionData(void *address) {
 
     const uint32_t packetsUsed = kernelEventCompletionData.getPacketsUsed();
 
-    for (uint32_t packetId = 0; packetId < packetsUsed; packetId++) {
-        kernelEventCompletionData.assignDataToAllTimestamps(packetId, address);
-        address = ptrOffset(address, singlePacketSize);
-    }
+    uint32_t packetId = 0;
+    auto assignNodePackets = [&](void *nodeAddress) {
+        for (uint32_t nodePacketId = 0; nodePacketId < packetsUsed; nodePacketId++, packetId++) {
+            kernelEventCompletionData.assignDataToAllTimestamps(packetId, ptrOffset(nodeAddress, nodePacketId * singlePacketSize));
+        }
+    };
+
+    assignNodePackets(address);
 
     // Account for additional timestamp nodes
-    const uint32_t remainingPackets = packetsUsed * static_cast<uint32_t>(inOrderExecHelper.getAdditionalTimestampNodesCount());
-    if (remainingPackets == 0) {
-        return;
+    for (size_t nodeId = 0; nodeId < inOrderExecHelper.getAdditionalTimestampNodesCount(); nodeId++) {
+        assignNodePackets(inOrderExecHelper.getAdditionalTimestampNode(nodeId)->getCpuBase());
     }
+}
 
-    uint32_t nodeId = 0;
-    uint32_t normalizedPacketId = 0;
-    for (uint32_t packetId = packetsUsed; packetId < packetsUsed + remainingPackets; packetId++) {
-        if (normalizedPacketId % packetsUsed == 0) {
-            address = inOrderExecHelper.getAdditionalTimestampNode(nodeId++)->getCpuBase();
+template <typename TagSizeT>
+template <typename PredicateT>
+bool EventImp<TagSizeT>::allTimestampNodes(PredicateT &&predicate) const {
+    for (size_t nodeId = 0; nodeId < inOrderExecHelper.getTimestampNodesCount(); nodeId++) {
+        if (!predicate(inOrderExecHelper.getTimestampNode(nodeId))) {
+            return false;
         }
-
-        kernelEventCompletionData.assignDataToAllTimestamps(packetId, address);
-        address = ptrOffset(address, singlePacketSize);
-        normalizedPacketId++;
     }
+    for (size_t nodeId = 0; nodeId < inOrderExecHelper.getAdditionalTimestampNodesCount(); nodeId++) {
+        if (!predicate(inOrderExecHelper.getAdditionalTimestampNode(nodeId))) {
+            return false;
+        }
+    }
+    return true;
 }
 
 template <typename TagSizeT>
 void EventImp<TagSizeT>::assignAggregatedEventCompletionData() {
     const uint32_t packetsPerNode = kernelEventCompletionData.getPacketsUsed();
-    uint64_t globalStart = 0;
-    uint64_t contextStart = 0;
-    uint64_t globalEnd = 0;
-    uint64_t contextEnd = 0;
-    bool isGlobalTsOverflowed = false;
-    bool isContextTsOverflowed = false;
-    bool initialized = false;
+    std::optional<EventTimestampRange> global;
+    std::optional<EventTimestampRange> context;
 
-    auto foldNode = [&](NEO::TagNodeBase *node) {
-        for (uint32_t packetId = 0; packetId < packetsPerNode; packetId++) {
-            const void *packetAddress = ptrOffset(node->getCpuBase(), packetId * this->singlePacketSize);
-            const uint64_t currentGlobalStart = *static_cast<const TagSizeT *>(ptrOffset(packetAddress, this->getGlobalStartOffset()));
-            const uint64_t currentContextStart = *static_cast<const TagSizeT *>(ptrOffset(packetAddress, this->getContextStartOffset()));
-            const uint64_t currentGlobalEnd = *static_cast<const TagSizeT *>(ptrOffset(packetAddress, this->getGlobalEndOffset()));
-            const uint64_t currentContextEnd = *static_cast<const TagSizeT *>(ptrOffset(packetAddress, this->getContextEndOffset()));
-
-            if (!initialized) {
-                globalStart = currentGlobalStart;
-                contextStart = currentContextStart;
-                globalEnd = currentGlobalEnd;
-                contextEnd = currentContextEnd;
-                initialized = true;
-            }
-            globalEnd = getEndTimestamp(isGlobalTsOverflowed, {currentGlobalStart, currentGlobalEnd}, globalEnd);
-            contextEnd = getEndTimestamp(isContextTsOverflowed, {currentContextStart, currentContextEnd}, contextEnd);
-            globalStart = std::min<uint64_t>(globalStart, currentGlobalStart);
-            contextStart = std::min<uint64_t>(contextStart, currentContextStart);
+    auto foldPacket = [](std::optional<EventTimestampRange> &range, uint64_t currentStart, uint64_t currentEnd) {
+        if (!range) {
+            range = EventTimestampRange{currentStart, currentEnd};
         }
+        range->fold(currentStart, currentEnd);
     };
 
-    const uint32_t timestampNodesCount = static_cast<uint32_t>(inOrderExecHelper.getTimestampNodesCount());
-    for (uint32_t nodeId = 0; nodeId < timestampNodesCount; nodeId++) {
-        foldNode(inOrderExecHelper.getTimestampNode(nodeId));
-    }
+    allTimestampNodes([&](NEO::TagNodeBase *node) {
+        for (uint32_t packetId = 0; packetId < packetsPerNode; packetId++) {
+            const void *packetAddress = ptrOffset(node->getCpuBase(), packetId * this->singlePacketSize);
+            auto readTimestamp = [packetAddress](size_t offset) -> uint64_t { return *static_cast<const TagSizeT *>(ptrOffset(packetAddress, offset)); };
 
-    const uint32_t additionalNodesCount = static_cast<uint32_t>(inOrderExecHelper.getAdditionalTimestampNodesCount());
-    for (uint32_t nodeId = 0; nodeId < additionalNodesCount; nodeId++) {
-        foldNode(inOrderExecHelper.getAdditionalTimestampNode(nodeId));
-    }
+            foldPacket(global, readTimestamp(this->getGlobalStartOffset()), readTimestamp(this->getGlobalEndOffset()));
+            foldPacket(context, readTimestamp(this->getContextStartOffset()), readTimestamp(this->getContextEndOffset()));
+        }
+        return true;
+    });
 
-    const std::array<TagSizeT, 4> folded = {static_cast<TagSizeT>(contextStart), static_cast<TagSizeT>(globalStart),
-                                            static_cast<TagSizeT>(contextEnd), static_cast<TagSizeT>(globalEnd)};
+    const auto globalRange = global.value_or(EventTimestampRange{});
+    const auto contextRange = context.value_or(EventTimestampRange{});
+    const std::array<TagSizeT, 4> folded = {static_cast<TagSizeT>(contextRange.start), static_cast<TagSizeT>(globalRange.start),
+                                            static_cast<TagSizeT>(contextRange.end), static_cast<TagSizeT>(globalRange.end)};
     kernelEventCompletionData.assignDataToAllTimestamps(0, folded.data());
+}
+
+template <typename TagSizeT>
+bool EventImp<TagSizeT>::pollHostPartitionCounters(const uint64_t *hostAddress, uint64_t waitValue, int64_t timeSinceWait, bool blockOnMiss) const {
+    const auto hostPartitions = inOrderExecHelper.getEventData()->hostPartitions;
+    const auto partitionOffset = device->getL0GfxCoreHelper().getImmediateWritePostSyncOffset();
+
+    for (uint32_t partition = 0; partition < hostPartitions; partition++) {
+        if (!NEO::WaitUtils::pollFunctionWithPredicate<const uint64_t>(hostAddress, waitValue, std::greater_equal<uint64_t>(), timeSinceWait,
+                                                                       NEO::WaitUtils::counterValueForHostSync,
+                                                                       NEO::WaitUtils::waitPkgThresholdForHostSyncInMicroSeconds, blockOnMiss)) {
+            return false;
+        }
+        hostAddress = ptrOffset(hostAddress, partitionOffset);
+    }
+    return true;
 }
 
 template <typename TagSizeT>
@@ -351,26 +340,14 @@ ze_result_t EventImp<TagSizeT>::queryCounterBasedEventStatus(int64_t timeSinceWa
     }
 
     const auto waitValue = getInOrderExecBaseSignalValue();
-    const auto partitionOffset = device->getL0GfxCoreHelper().getImmediateWritePostSyncOffset();
 
     if (!inOrderExecHelper.isCounterAlreadyDone(waitValue, this->getInOrderAllocationOffset())) {
-        bool signaled = true;
-
+        bool signaled = false;
         if (this->cbEventWithProfiling) {
             this->refreshTimestampCompletionData();
             signaled = this->isTimestampPopulated();
         } else {
-            const uint64_t *hostAddress = ptrOffset(inOrderExecHelper.getBaseHostCpuAddress(), inOrderExecHelper.getEventData()->counterOffset);
-            for (uint32_t i = 0; i < inOrderExecHelper.getEventData()->hostPartitions; i++) {
-                if (!NEO::WaitUtils::pollFunctionWithPredicate<const uint64_t>(hostAddress, waitValue, std::greater_equal<uint64_t>(), timeSinceWait,
-                                                                               NEO::WaitUtils::counterValueForHostSync,
-                                                                               NEO::WaitUtils::waitPkgThresholdForHostSyncInMicroSeconds, blockOnMiss)) {
-                    signaled = false;
-                    break;
-                }
-
-                hostAddress = ptrOffset(hostAddress, partitionOffset);
-            }
+            signaled = pollHostPartitionCounters(getInOrderCounterHostAddress(), waitValue, timeSinceWait, blockOnMiss);
         }
 
         if (!signaled) {
@@ -385,10 +362,31 @@ ze_result_t EventImp<TagSizeT>::queryCounterBasedEventStatus(int64_t timeSinceWa
 }
 
 template <typename TagSizeT>
+ze_result_t EventImp<TagSizeT>::queryCounterBasedEventWithProfilingStatus(int64_t timeSinceWait, bool blockOnMiss) {
+    if (handlePreQueryStatusOperationsAndCheckCompletion()) {
+        return ZE_RESULT_SUCCESS;
+    }
+    if (!isPatchPreambleReady(timeSinceWait, blockOnMiss)) {
+        return ZE_RESULT_NOT_READY;
+    }
+
+    assignKernelEventCompletionData(getHostAddress());
+    calculateProfilingData();
+    if (!this->isTimestampPopulated()) {
+        return ZE_RESULT_NOT_READY;
+    }
+
+    inOrderExecHelper.setLastWaitedCounterValue(getInOrderExecBaseSignalValue(), this->getInOrderAllocationOffset());
+    handleSuccessfulHostSynchronization();
+    return ZE_RESULT_SUCCESS;
+}
+
+template <typename TagSizeT>
 TaskCountType EventImp<TagSizeT>::getTaskCount(const NEO::CommandStreamReceiver &csr) const {
     auto contextId = csr.getOsContext().getContextId();
 
-    TaskCountType taskCount = getAllocation(this->device) ? getAllocation(this->device)->getTaskCount(contextId) : 0;
+    auto allocation = getAllocation(this->device);
+    TaskCountType taskCount = allocation ? allocation->getTaskCount(contextId) : 0;
 
     if (inOrderExecHelper.isDataAssigned()) {
         if (inOrderExecHelper.getDeviceCounterAllocation()) {
@@ -407,46 +405,35 @@ NEO::WaitStatus EventImp<TagSizeT>::tryKmdWaitForHostSynchronize(NEO::CommandStr
                                                                  TaskCountType &taskCountToWaitForCacheFlush,
                                                                  bool &taskCountWaitedForCacheFlush,
                                                                  uint64_t timeoutNanoseconds) {
-    auto isUsableTaskCount = [](TaskCountType taskCount) {
-        return taskCount && (taskCount != NEO::GraphicsAllocation::objectNotUsed);
-    };
-
-    NEO::CommandStreamReceiver *csrForTaskCountWait = nullptr;
-    TaskCountType taskCountToWait = 0;
-    bool cacheFlushTaskCount = false;
-
-    if (cacheFlushRequiredForHostSync) {
-        if (!isUsableTaskCount(taskCountToWaitForCacheFlush)) {
-            taskCountToWaitForCacheFlush = flushTagUpdateForHostSync(csrForCacheFlush);
-        }
-        if (isUsableTaskCount(taskCountToWaitForCacheFlush)) {
-            csrForTaskCountWait = &csrForCacheFlush;
-            taskCountToWait = taskCountToWaitForCacheFlush;
-            cacheFlushTaskCount = true;
-        }
-    }
-
-    if ((csrForTaskCountWait == nullptr) || !isUsableTaskCount(taskCountToWait)) {
+    if (!cacheFlushRequiredForHostSync) {
         return NEO::WaitStatus::notReady;
     }
 
-    auto flushStampToWait = csrForTaskCountWait->obtainCurrentFlushStamp();
+    if (!isUsableTaskCountForHostSync(taskCountToWaitForCacheFlush)) {
+        taskCountToWaitForCacheFlush = flushTagUpdateForHostSync(csrForCacheFlush);
+    }
+    const auto taskCountToWait = taskCountToWaitForCacheFlush;
+    if (!isUsableTaskCountForHostSync(taskCountToWait)) {
+        return NEO::WaitStatus::notReady;
+    }
+
+    auto flushStampToWait = csrForCacheFlush.obtainCurrentFlushStamp();
     if (flushStampToWait == 0) {
         flushStampToWait = taskCountToWait;
     }
 
     const auto waitStatus = timeoutNanoseconds == std::numeric_limits<uint64_t>::max()
-                                ? csrForTaskCountWait->waitForTaskCountWithKmdNotifyFallback(taskCountToWait,
-                                                                                             flushStampToWait,
-                                                                                             false,
-                                                                                             NEO::QueueThrottle::LOW)
-                                : csrForTaskCountWait->waitForTaskCountWithKmdNotifyFallback(taskCountToWait,
-                                                                                             flushStampToWait,
-                                                                                             false,
-                                                                                             NEO::QueueThrottle::LOW,
-                                                                                             timeoutNanoseconds);
-    if ((waitStatus == NEO::WaitStatus::ready) && cacheFlushTaskCount) {
-        csrForTaskCountWait->updateHostObservedCompletedTaskCount(taskCountToWait);
+                                ? csrForCacheFlush.waitForTaskCountWithKmdNotifyFallback(taskCountToWait,
+                                                                                         flushStampToWait,
+                                                                                         false,
+                                                                                         NEO::QueueThrottle::LOW)
+                                : csrForCacheFlush.waitForTaskCountWithKmdNotifyFallback(taskCountToWait,
+                                                                                         flushStampToWait,
+                                                                                         false,
+                                                                                         NEO::QueueThrottle::LOW,
+                                                                                         timeoutNanoseconds);
+    if (waitStatus == NEO::WaitStatus::ready) {
+        csrForCacheFlush.updateHostObservedCompletedTaskCount(taskCountToWait);
         taskCountWaitedForCacheFlush = true;
         taskCountToWaitForCacheFlush = 0;
     }
@@ -464,7 +451,7 @@ NEO::WaitStatus EventImp<TagSizeT>::tryUserFenceWaitForHostSynchronize(int64_t t
         return NEO::WaitStatus::ready;
     }
 
-    if (isActiveExternalCbEvent() && !isPatchPreambleCounterCompleted(timeSinceWait, true)) {
+    if (!isPatchPreambleReady(timeSinceWait, true)) {
         return NEO::WaitStatus::notReady;
     }
 
@@ -484,33 +471,25 @@ NEO::WaitStatus EventImp<TagSizeT>::tryUserFenceWaitForHostSynchronize(int64_t t
                                   packetWaitTimeout, false, this->externalInterruptId, getAllocation(this->device), nullptr);
     };
 
+    auto waitForPackets = [&](const void *baseAddress, uint32_t packetsToCheck) -> bool {
+        for (uint32_t packetId = 0; packetId < packetsToCheck; packetId++) {
+            if (!waitForPacket(ptrOffset(baseAddress, packetId * this->singlePacketSize + this->getCompletionFieldOffset()))) {
+                return false;
+            }
+        }
+        return true;
+    };
+
+    auto toWaitStatus = [](bool ready) { return ready ? NEO::WaitStatus::ready : NEO::WaitStatus::notReady; };
+
     if (this->cbEventWithProfiling && inOrderExecHelper.hasTimestampNodes()) {
         if (!packetUserFenceWaitSupported) {
             return NEO::WaitStatus::notReady;
         }
 
-        auto waitForTimestampNode = [&](NEO::TagNodeBase *node) -> bool {
-            uint32_t packetsToCheck = kernelEventCompletionData.getPacketsUsed();
-            for (uint32_t packetId = 0; packetId < packetsToCheck; packetId++) {
-                auto queryAddress = ptrOffset(node->getCpuBase(), packetId * this->singlePacketSize + this->getCompletionFieldOffset());
-                if (!waitForPacket(queryAddress)) {
-                    return false;
-                }
-            }
-            return true;
-        };
-
-        for (size_t nodeId = 0; nodeId < inOrderExecHelper.getTimestampNodesCount(); nodeId++) {
-            if (!waitForTimestampNode(inOrderExecHelper.getTimestampNode(nodeId))) {
-                return NEO::WaitStatus::notReady;
-            }
-        }
-        for (size_t nodeId = 0; nodeId < inOrderExecHelper.getAdditionalTimestampNodesCount(); nodeId++) {
-            if (!waitForTimestampNode(inOrderExecHelper.getAdditionalTimestampNode(nodeId))) {
-                return NEO::WaitStatus::notReady;
-            }
-        }
-        return NEO::WaitStatus::ready;
+        return toWaitStatus(allTimestampNodes([&](NEO::TagNodeBase *node) {
+            return waitForPackets(node->getCpuBase(), kernelEventCompletionData.getPacketsUsed());
+        }));
     }
 
     if (isCounterBased() || inOrderExecHelper.isDataAssigned()) {
@@ -518,40 +497,15 @@ NEO::WaitStatus EventImp<TagSizeT>::tryUserFenceWaitForHostSynchronize(int64_t t
             return NEO::WaitStatus::notReady;
         }
 
-        auto waitAddress = castToUint64(ptrOffset(inOrderExecHelper.getBaseHostCpuAddress(), inOrderExecHelper.getEventData()->counterOffset));
-        auto *hostAlloc = inOrderExecHelper.isHostStorageDuplicated() ? inOrderExecHelper.getHostCounterAllocation() : inOrderExecHelper.getDeviceCounterAllocation();
-        if (!csr->waitUserFence(static_cast<TaskCountType>(getInOrderExecBaseSignalValue()), waitAddress, packetWaitTimeout, false, this->externalInterruptId, hostAlloc, nullptr)) {
-            return NEO::WaitStatus::notReady;
-        }
-
-        return NEO::WaitStatus::ready;
+        return toWaitStatus(csr->waitUserFence(static_cast<TaskCountType>(getInOrderExecBaseSignalValue()), castToUint64(getInOrderCounterHostAddress()), packetWaitTimeout, false,
+                                               this->externalInterruptId, getInOrderCounterHostAllocation(), nullptr));
     }
 
-    if (!packetUserFenceWaitSupported) {
+    if (!packetUserFenceWaitSupported || !getAllocation(this->device)) {
         return NEO::WaitStatus::notReady;
     }
 
-    if (!getAllocation(this->device)) {
-        return NEO::WaitStatus::notReady;
-    }
-
-    uint32_t packets = kernelEventCompletionData.getPacketsUsed();
-    for (uint32_t packetId = 0; packetId < packets; packetId++) {
-        auto queryAddress = ptrOffset(getHostAddress(), packetId * this->singlePacketSize + this->getCompletionFieldOffset());
-        if (!waitForPacket(queryAddress)) {
-            return NEO::WaitStatus::notReady;
-        }
-    }
-
-    if (packets < getMaxPacketsCount()) {
-        for (uint32_t packetId = packets; packetId < getMaxPacketsCount(); packetId++) {
-            auto queryAddress = ptrOffset(getHostAddress(), packetId * this->singlePacketSize + this->getCompletionFieldOffset());
-            if (!waitForPacket(queryAddress)) {
-                return NEO::WaitStatus::notReady;
-            }
-        }
-    }
-    return NEO::WaitStatus::ready;
+    return toWaitStatus(waitForPackets(getHostAddress(), std::max(kernelEventCompletionData.getPacketsUsed(), getMaxPacketsCount())));
 }
 
 template <typename TagSizeT>
@@ -588,7 +542,6 @@ void EventImp<TagSizeT>::handleSuccessfulHostSynchronization() {
         downloadAllTbxAllocations();
     }
     this->setIsCompleted();
-    unsetCmdQueue();
 
     for (auto &csr : csrs) {
         // Prefer this event's own completed task count, captured on the signaling CSR at signal
@@ -612,43 +565,27 @@ void EventImp<TagSizeT>::handleSuccessfulHostSynchronization() {
 template <typename TagSizeT>
 ze_result_t EventImp<TagSizeT>::queryStatusEventPackets(int64_t timeSinceWait, bool blockOnMiss) {
     assignKernelEventCompletionData(getHostAddress());
-    uint32_t queryVal = Event::STATE_CLEARED;
-    uint32_t packets = kernelEventCompletionData.getPacketsUsed();
+    const uint32_t packets = kernelEventCompletionData.getPacketsUsed();
+
+    auto isPacketSignaled = [&](const void *queryAddress) {
+        return NEO::WaitUtils::pollFunctionWithPredicate<const TagSizeT>(static_cast<const TagSizeT *>(queryAddress), static_cast<TagSizeT>(Event::STATE_CLEARED),
+                                                                         std::not_equal_to<TagSizeT>(), timeSinceWait, NEO::WaitUtils::counterValueForHostSync,
+                                                                         NEO::WaitUtils::waitPkgThresholdForHostSyncInMicroSeconds, blockOnMiss);
+    };
 
     for (uint32_t packetId = 0; packetId < packets; packetId++) {
-        void const *queryAddress = isEventTimestampFlagSet()
+        const void *queryAddress = isEventTimestampFlagSet()
                                        ? kernelEventCompletionData.getContextEndAddress(packetId)
                                        : kernelEventCompletionData.getContextStartAddress(packetId);
-        bool ready = NEO::WaitUtils::pollFunctionWithPredicate<const TagSizeT>(
-            static_cast<TagSizeT const *>(queryAddress),
-            queryVal,
-            std::not_equal_to<TagSizeT>(),
-            timeSinceWait,
-            NEO::WaitUtils::counterValueForHostSync,
-            NEO::WaitUtils::waitPkgThresholdForHostSyncInMicroSeconds,
-            blockOnMiss);
-        if (!ready) {
+        if (!isPacketSignaled(queryAddress)) {
             return ZE_RESULT_NOT_READY;
         }
     }
-    if (packets < getMaxPacketsCount()) {
-        uint32_t remainingPackets = getMaxPacketsCount() - packets;
-        auto remainingPacketSyncAddress = ptrOffset(getHostAddress(), packets * this->singlePacketSize);
-        remainingPacketSyncAddress = ptrOffset(remainingPacketSyncAddress, this->getCompletionFieldOffset());
-        for (uint32_t i = 0; i < remainingPackets; i++) {
-            void const *queryAddress = remainingPacketSyncAddress;
-            bool ready = NEO::WaitUtils::pollFunctionWithPredicate<const TagSizeT>(
-                static_cast<TagSizeT const *>(queryAddress),
-                queryVal,
-                std::not_equal_to<TagSizeT>(),
-                timeSinceWait,
-                NEO::WaitUtils::counterValueForHostSync,
-                NEO::WaitUtils::waitPkgThresholdForHostSyncInMicroSeconds,
-                blockOnMiss);
-            if (!ready) {
-                return ZE_RESULT_NOT_READY;
-            }
-            remainingPacketSyncAddress = ptrOffset(remainingPacketSyncAddress, this->singlePacketSize);
+
+    const auto completionFieldHostAddress = getCompletionFieldHostAddress();
+    for (uint32_t packetId = packets; packetId < getMaxPacketsCount(); packetId++) {
+        if (!isPacketSignaled(ptrOffset(completionFieldHostAddress, packetId * this->singlePacketSize))) {
+            return ZE_RESULT_NOT_READY;
         }
     }
 
@@ -659,54 +596,32 @@ ze_result_t EventImp<TagSizeT>::queryStatusEventPackets(int64_t timeSinceWait, b
 }
 
 template <typename TagSizeT>
-bool EventImp<TagSizeT>::tbxDownload(NEO::CommandStreamReceiver &csr, bool &downloadedAllocation, bool &downloadedInOrdedAllocation, bool &downloadedPatchPreambleAllocation) {
-    if (!downloadedAllocation) {
-        if (auto &alloc = *this->getAllocation(this->device); alloc.isUsedByOsContext(csr.getOsContext().getContextId())) {
-            csr.downloadAllocation(alloc);
-            downloadedAllocation = true;
+bool EventImp<TagSizeT>::tbxDownload(NEO::CommandStreamReceiver &csr, TbxDownloadState &state) {
+    const auto contextId = csr.getOsContext().getContextId();
+    auto downloadIfUsed = [&](NEO::GraphicsAllocation *allocation, bool &downloaded) {
+        if (!downloaded && allocation && allocation->isUsedByOsContext(contextId)) {
+            csr.downloadAllocation(*allocation);
+            downloaded = true;
         }
-    }
+    };
 
-    if (!downloadedInOrdedAllocation) {
-        auto alloc = inOrderExecHelper.isHostStorageDuplicated() ? inOrderExecHelper.getHostCounterAllocation() : inOrderExecHelper.getDeviceCounterAllocation();
+    downloadIfUsed(this->getAllocation(this->device), state.eventAllocation);
+    downloadIfUsed(getInOrderCounterHostAllocation(), state.inOrderAllocation);
+    downloadIfUsed(inOrderExecHelper.getPatchPreambleHostAllocation(), state.patchPreambleAllocation);
 
-        if (alloc->isUsedByOsContext(csr.getOsContext().getContextId())) {
-            csr.downloadAllocation(*alloc);
-            downloadedInOrdedAllocation = true;
-        }
-    }
-
-    if (!downloadedPatchPreambleAllocation) {
-        auto alloc = inOrderExecHelper.getPatchPreambleHostAllocation();
-        if (alloc && alloc->isUsedByOsContext(csr.getOsContext().getContextId())) {
-            csr.downloadAllocation(*alloc);
-            downloadedPatchPreambleAllocation = true;
-        }
-    }
-
-    if (downloadedAllocation && downloadedInOrdedAllocation && downloadedPatchPreambleAllocation) {
-        return false;
-    }
-
-    return true;
+    return !state.isComplete();
 }
 
 template <typename TagSizeT>
-void EventImp<TagSizeT>::tbxDownload(NEO::Device &device, bool &downloadedAllocation, bool &downloadedInOrdedAllocation, bool &downloadedPatchPreambleAllocation) {
+void EventImp<TagSizeT>::tbxDownload(NEO::Device &device, TbxDownloadState &state) {
     for (auto const &engine : device.getAllEngines()) {
-        if (!engine.commandStreamReceiver->isInitialized()) {
-            continue;
-        }
-        if (!tbxDownload(*engine.commandStreamReceiver, downloadedAllocation, downloadedInOrdedAllocation, downloadedPatchPreambleAllocation)) {
+        if (engine.commandStreamReceiver->isInitialized() && !tbxDownload(*engine.commandStreamReceiver, state)) {
             break;
         }
     }
 
     for (auto &csr : device.getSecondaryCsrs()) {
-        if (!csr->isInitialized()) {
-            continue;
-        }
-        if (!tbxDownload(*csr, downloadedAllocation, downloadedInOrdedAllocation, downloadedPatchPreambleAllocation)) {
+        if (csr->isInitialized() && !tbxDownload(*csr, state)) {
             break;
         }
     }
@@ -714,16 +629,19 @@ void EventImp<TagSizeT>::tbxDownload(NEO::Device &device, bool &downloadedAlloca
 
 template <typename TagSizeT>
 void EventImp<TagSizeT>::downloadTbxAllocationsForQuery() {
-    bool downloadedAllocation = (this->getAllocation(this->device) == nullptr);
-    bool downloadedInOrdedAllocation = (inOrderExecHelper.getDeviceCounterAllocation() == nullptr);
-    bool downloadedPatchPreambleAllocation = (inOrderExecHelper.getPatchPreambleHostAllocation() == nullptr);
+    TbxDownloadState state{
+        .eventAllocation = (this->getAllocation(this->device) == nullptr),
+        .inOrderAllocation = (inOrderExecHelper.getDeviceCounterAllocation() == nullptr),
+        .patchPreambleAllocation = (inOrderExecHelper.getPatchPreambleHostAllocation() == nullptr),
+    };
 
     DEBUG_BREAK_IF(inOrderExecHelper.isDataAssigned() && (inOrderExecHelper.getDeviceCounterAllocation() == nullptr)); //  external allocation - not able to download
 
-    tbxDownload(*this->device->getNEODevice(), downloadedAllocation, downloadedInOrdedAllocation, downloadedPatchPreambleAllocation);
-    if (!downloadedAllocation || !downloadedInOrdedAllocation || !downloadedPatchPreambleAllocation) {
-        for (auto &subDevice : this->device->getNEODevice()->getRootDevice()->getSubDevices()) {
-            tbxDownload(*subDevice, downloadedAllocation, downloadedInOrdedAllocation, downloadedPatchPreambleAllocation);
+    auto neoDevice = this->device->getNEODevice();
+    tbxDownload(*neoDevice, state);
+    if (!state.isComplete()) {
+        for (auto &subDevice : neoDevice->getRootDevice()->getSubDevices()) {
+            tbxDownload(*subDevice, state);
         }
     }
 }
@@ -742,11 +660,7 @@ bool EventImp<TagSizeT>::handlePreQueryStatusOperationsAndCheckCompletion() {
         downloadTbxAllocationsForQuery();
     }
 
-    if (!this->isFromIpcPool && isAlreadyCompleted()) {
-        return true;
-    }
-
-    return false;
+    return !this->isFromIpcPool && isAlreadyCompleted();
 }
 
 template <typename TagSizeT>
@@ -755,17 +669,12 @@ ze_result_t EventImp<TagSizeT>::queryStatus(int64_t timeSinceWait, bool blockOnM
         return ZE_RESULT_SUCCESS;
     }
 
-    if (isActiveExternalCbEvent()) {
-        if (!isPatchPreambleCounterCompleted(timeSinceWait, blockOnMiss)) {
-            return ZE_RESULT_NOT_READY;
-        }
+    if (!isPatchPreambleReady(timeSinceWait, blockOnMiss)) {
+        return ZE_RESULT_NOT_READY;
     }
 
-    if (isCounterBased() || this->inOrderExecHelper.isDataAssigned()) {
-        return queryCounterBasedEventStatus(timeSinceWait, blockOnMiss);
-    } else {
-        return queryStatusEventPackets(timeSinceWait, blockOnMiss);
-    }
+    return (isCounterBased() || this->inOrderExecHelper.isDataAssigned()) ? queryCounterBasedEventStatus(timeSinceWait, blockOnMiss)
+                                                                          : queryStatusEventPackets(timeSinceWait, blockOnMiss);
 }
 
 template <typename TagSizeT>
@@ -793,20 +702,15 @@ ze_result_t EventImp<TagSizeT>::hostEventSetValueTimestamps(Event::State eventSt
         }
     }
 
-    auto hostAddress = getHostAddress();
+    const auto writeRegionEnd = castToUint64(ptrOffset(baseHostAddr, static_cast<size_t>(maxPacketCount) * singlePacketSize));
 
-    const size_t writeRegionSize = static_cast<size_t>(maxPacketCount) * singlePacketSize;
-
-    const std::array<TagSizeT, 4> copyData = {{timestampStart, timestampStart, timestampEnd, timestampEnd}};
+    constexpr uint32_t timestampsPerPacket = 4u;
+    const std::array<TagSizeT, timestampsPerPacket> copyData = {{timestampStart, timestampStart, timestampEnd, timestampEnd}};
     constexpr size_t copySize = copyData.size() * sizeof(TagSizeT);
 
     const uint32_t packetsToSet = kernelEventCompletionData.getPacketsUsed();
     uint32_t packets = 0;
-    for (; packets < packetsToSet; packets++) {
-        if (castToUint64(baseHostAddr) >= castToUint64(ptrOffset(hostAddress, writeRegionSize))) {
-            break;
-        }
-
+    for (; (packets < packetsToSet) && (castToUint64(baseHostAddr) < writeRegionEnd); packets++) {
         copyDataToEventAlloc(baseHostAddr, baseGpuAddr, copySize, copyData.data());
 
         baseHostAddr = ptrOffset(baseHostAddr, singlePacketSize);
@@ -821,15 +725,9 @@ ze_result_t EventImp<TagSizeT>::hostEventSetValueTimestamps(Event::State eventSt
         return ZE_RESULT_SUCCESS;
     }
 
-    constexpr uint32_t timestampsPerPacket = 4u;
-    constexpr uint32_t dataSize = timestampsPerPacket * NEO::TimestampPacketConstants::preferredPacketCount;
-    TagSizeT tagValues[dataSize];
-
-    for (uint32_t index = 0u; index < dataSize; index++) {
-        tagValues[index] = eventVal;
-    }
-
-    assignKernelEventCompletionData(tagValues);
+    std::array<TagSizeT, timestampsPerPacket * NEO::TimestampPacketConstants::preferredPacketCount> tagValues;
+    tagValues.fill(eventVal);
+    assignKernelEventCompletionData(tagValues.data());
 
     return ZE_RESULT_SUCCESS;
 }
@@ -879,35 +777,25 @@ ze_result_t EventImp<TagSizeT>::hostEventSetValue(Event::State eventState) {
         return ZE_RESULT_SUCCESS;
     }
 
+    static_assert(sizeof(TagSizeT) <= sizeof(uint64_t));
     auto eventVal = static_cast<TagSizeT>(eventState);
 
     auto basePacketHostAddr = getCompletionFieldHostAddress();
     auto basePacketGpuAddr = getCompletionFieldGpuAddress(device);
-
-    UNRECOVERABLE_IF(sizeof(TagSizeT) > sizeof(uint64_t));
-
-    uint32_t packets = 0;
+    const auto eventEnd = castToUint64(ptrOffset(getHostAddress(), totalEventSize));
 
     auto packetHostAddr = basePacketHostAddr;
     auto packetGpuAddr = basePacketGpuAddr;
 
-    size_t totalSizeToCopy = 0;
-
-    auto hostAddress = getHostAddress();
-
     const uint32_t packetsToSet = kernelEventCompletionData.getPacketsUsed();
-    for (; packets < packetsToSet; packets++) {
-        if (castToUint64(packetHostAddr) >= castToUint64(ptrOffset(hostAddress, totalEventSize))) {
-            break;
-        }
-
+    uint32_t packets = 0;
+    for (; (packets < packetsToSet) && (castToUint64(packetHostAddr) < eventEnd); packets++) {
         packetHostAddr = ptrOffset(packetHostAddr, this->singlePacketSize);
         packetGpuAddr = ptrOffset(packetGpuAddr, this->singlePacketSize);
-
-        totalSizeToCopy += this->singlePacketSize;
     }
 
     if (packets > 0) {
+        const size_t totalSizeToCopy = packets * this->singlePacketSize;
         const size_t numElements = totalSizeToCopy / sizeof(uint64_t);
         StackVec<uint64_t, 16 * 4> tempCopyData; // 16 packets, 4 timestamps
         tempCopyData.resize(numElements, static_cast<uint64_t>(eventVal));
@@ -942,20 +830,16 @@ ze_result_t EventImp<TagSizeT>::waitForUserFence(uint64_t timeout, int64_t timeS
         return ZE_RESULT_SUCCESS;
     }
 
-    if (isActiveExternalCbEvent()) {
-        if (!isPatchPreambleCounterCompleted(timeSinceWait, timeout != 0)) {
-            return ZE_RESULT_NOT_READY;
-        }
+    if (!isPatchPreambleReady(timeSinceWait, timeout != 0)) {
+        return ZE_RESULT_NOT_READY;
     }
 
     if (!inOrderExecHelper.isDataAssigned()) {
         return ZE_RESULT_SUCCESS;
     }
 
-    uint64_t waitAddress = castToUint64(ptrOffset(inOrderExecHelper.getBaseHostCpuAddress(), inOrderExecHelper.getEventData()->counterOffset));
-    NEO::GraphicsAllocation *hostAlloc = inOrderExecHelper.isHostStorageDuplicated() ? inOrderExecHelper.getHostCounterAllocation() : inOrderExecHelper.getDeviceCounterAllocation();
-
-    if (!csrs[0]->waitUserFence(getInOrderExecBaseSignalValue(), waitAddress, timeout, true, this->externalInterruptId, hostAlloc, inOrderExecHelper.getInterruptFence())) {
+    if (!csrs[0]->waitUserFence(getInOrderExecBaseSignalValue(), castToUint64(getInOrderCounterHostAddress()), timeout, true, this->externalInterruptId,
+                                getInOrderCounterHostAllocation(), inOrderExecHelper.getInterruptFence())) {
         return ZE_RESULT_NOT_READY;
     }
 
@@ -974,12 +858,6 @@ ze_result_t EventImp<TagSizeT>::hostSynchronize(uint64_t timeout) {
         return ZE_RESULT_ERROR_GRAPH_INTERNAL_EVENT;
     }
 
-    NEO::HostClock::TimestampNs waitStartTime = 0, lastHangCheckTime = 0, currentTime = 0;
-    int64_t elapsedTimeSinceWaitStartUs = 0;
-    uint64_t elapsedTimeSinceWaitStartNs = 0;
-
-    ze_result_t ret = ZE_RESULT_NOT_READY;
-
     if (NEO::debugManager.flags.AbortHostSyncOnNonHostVisibleEvent.get()) {
         UNRECOVERABLE_IF(!this->isSignalScope(ZE_EVENT_SCOPE_FLAG_HOST));
     }
@@ -992,21 +870,21 @@ ze_result_t EventImp<TagSizeT>::hostSynchronize(uint64_t timeout) {
     if (NEO::debugManager.flags.OverrideEventSynchronizeTimeout.get() != -1) {
         timeout = NEO::debugManager.flags.OverrideEventSynchronizeTimeout.get();
     }
+    constexpr uint64_t infiniteTimeout = std::numeric_limits<uint64_t>::max();
+
     auto neoDevice = this->device->getNEODevice();
-    auto csrForCacheFlush = neoDevice->getDefaultEngine().commandStreamReceiver;
-    auto *selectedCsrForCacheFlush = this->getCsrForCacheFlush();
-    if (selectedCsrForCacheFlush != nullptr) {
-        csrForCacheFlush = selectedCsrForCacheFlush;
-    }
+    auto selectedCsrForCacheFlush = this->getCsrForCacheFlush();
+    auto csrForCacheFlush = selectedCsrForCacheFlush ? selectedCsrForCacheFlush : neoDevice->getDefaultEngine().commandStreamReceiver;
     const bool cacheFlushRequiredForHostSync = this->isCacheFlushRequiredForHostSync();
     const bool secondaryContextsSupported = this->device->getGfxCoreHelper().areSecondaryContextsSupported();
-    const bool waitForTaskCountUsingKmd = (NEO::debugManager.flags.EventHostSynchronizeWaitStrategy.get() == 3) &&
+    const bool kmdWaitStrategy = (NEO::debugManager.flags.EventHostSynchronizeWaitStrategy.get() == 3);
+    const bool waitForTaskCountUsingKmd = kmdWaitStrategy &&
                                           cacheFlushRequiredForHostSync &&
                                           EventHostSynchronize::isNativeWddm(*csrForCacheFlush) &&
                                           neoDevice->getHardwareInfo().capabilityTable.isIntegratedDevice;
-    const bool waitForUserFenceUsingKmd = (NEO::debugManager.flags.EventHostSynchronizeWaitStrategy.get() == 3) &&
+    const bool waitForUserFenceUsingKmd = kmdWaitStrategy &&
                                           NEO::debugManager.flags.EventHostSynchronizeLinuxUserFenceKmdWait.get() &&
-                                          (timeout == std::numeric_limits<uint64_t>::max()) &&
+                                          (timeout == infiniteTimeout) &&
                                           EventHostSynchronize::isDrm(*csrs[0]) &&
                                           !NEO::EngineHelpers::isBcs(csrs[0]->getOsContext().getEngineType()) &&
                                           csrs[0]->waitUserFenceSupported(nullptr) &&
@@ -1014,7 +892,7 @@ ze_result_t EventImp<TagSizeT>::hostSynchronize(uint64_t timeout) {
                                           (this->metricNotification == nullptr);
     const auto monitoredFenceKmdWaitTimeoutNs = static_cast<uint64_t>(std::max<int64_t>(NEO::debugManager.flags.EventHostSynchronizeWindowsDiscreteKmdWaitTimeoutNanoseconds.get(), 0));
     NEO::FlushStamp signalFlushStamp = 0;
-    bool waitForMonitoredFenceUsingKmd = (NEO::debugManager.flags.EventHostSynchronizeWaitStrategy.get() == 3) &&
+    bool waitForMonitoredFenceUsingKmd = kmdWaitStrategy &&
                                          this->isWindowsDiscreteKmdWaitEnabled() &&
                                          !cacheFlushRequiredForHostSync &&
                                          (this->csrs.size() == 1u) &&
@@ -1025,58 +903,57 @@ ze_result_t EventImp<TagSizeT>::hostSynchronize(uint64_t timeout) {
     TaskCountType taskCountToWaitForCacheFlush = 0;
     bool taskCountWaitedForCacheFlush = false;
 
-    auto isUsableTaskCount = [](TaskCountType taskCount) {
-        return taskCount && (taskCount != NEO::GraphicsAllocation::objectNotUsed);
-    };
-
     if (cacheFlushRequiredForHostSync && !secondaryContextsSupported) {
         taskCountToWaitForCacheFlush = flushTagUpdateForHostSync(*csrForCacheFlush);
     }
 
-    waitStartTime = NEO::HostClock::getCurrentTimeInNs();
-    lastHangCheckTime = waitStartTime;
+    const auto waitStartTime = NEO::HostClock::getCurrentTimeInNs();
+    auto lastHangCheckTime = waitStartTime;
+    NEO::HostClock::TimestampNs currentTime = 0;
+    int64_t elapsedTimeSinceWaitStartUs = 0;
+    uint64_t elapsedTimeSinceWaitStartNs = 0;
+    auto updateElapsedTime = [&]() {
+        currentTime = NEO::HostClock::getCurrentTimeInNs();
+        elapsedTimeSinceWaitStartUs = NEO::HostClock::getElapsedTimeInUs(waitStartTime, currentTime);
+        elapsedTimeSinceWaitStartNs = static_cast<uint64_t>(NEO::HostClock::getElapsedTimeInNs(waitStartTime, currentTime));
+    };
 
     const bool fenceWait = isKmdWaitModeEnabled() && isCounterBased() && !this->cbEventWithProfiling && csrs[0]->waitUserFenceSupported(inOrderExecHelper.getInterruptFence());
     EventHostSynchronize::WaitController waitController(*csrs[0]);
     std::unique_ptr<NEO::KmdWaiter> kmdWaiter;
 
     auto *assertHndlr = neoDevice->getRootDeviceEnvironment().assertHandler.get();
+    auto printAssertAndReturn = [assertHndlr](ze_result_t result) {
+        if (assertHndlr) {
+            assertHndlr->printAssertAndAbort();
+        }
+        return result;
+    };
+
+    ze_result_t ret = ZE_RESULT_NOT_READY;
 
     do {
         if (this->cbEventWithProfiling && !isAlreadyCompleted()) {
-            ret = ZE_RESULT_NOT_READY;
-            if (handlePreQueryStatusOperationsAndCheckCompletion()) {
-                ret = ZE_RESULT_SUCCESS;
-            } else if (!isActiveExternalCbEvent() || isPatchPreambleCounterCompleted(elapsedTimeSinceWaitStartUs, timeout != 0)) {
-                assignKernelEventCompletionData(getHostAddress());
-                calculateProfilingData();
-                if (this->isTimestampPopulated()) {
-                    inOrderExecHelper.setLastWaitedCounterValue(getInOrderExecBaseSignalValue(), this->getInOrderAllocationOffset());
-                    handleSuccessfulHostSynchronization();
-                    ret = ZE_RESULT_SUCCESS;
-                }
-            }
+            ret = queryCounterBasedEventWithProfilingStatus(elapsedTimeSinceWaitStartUs, timeout != 0);
+        } else if (fenceWait) {
+            ret = waitForUserFence(timeout, elapsedTimeSinceWaitStartUs);
         } else {
-            if (fenceWait) {
-                ret = waitForUserFence(timeout, elapsedTimeSinceWaitStartUs);
-            } else {
-                ret = queryStatus(elapsedTimeSinceWaitStartUs, timeout != 0);
-            }
+            ret = queryStatus(elapsedTimeSinceWaitStartUs, timeout != 0);
         }
-        if ((ret == ZE_RESULT_SUCCESS) && cacheFlushRequiredForHostSync && !taskCountWaitedForCacheFlush) {
-            if (secondaryContextsSupported || !isUsableTaskCount(taskCountToWaitForCacheFlush)) {
-                taskCountToWaitForCacheFlush = flushTagUpdateForHostSync(*csrForCacheFlush);
-            }
+
+        if ((ret == ZE_RESULT_SUCCESS) && cacheFlushRequiredForHostSync && !taskCountWaitedForCacheFlush &&
+            (secondaryContextsSupported || !isUsableTaskCountForHostSync(taskCountToWaitForCacheFlush))) {
+            taskCountToWaitForCacheFlush = flushTagUpdateForHostSync(*csrForCacheFlush);
         }
-        if ((ret == ZE_RESULT_SUCCESS) && this->cacheFlushDeferredToHostSync && (timeout != std::numeric_limits<uint64_t>::max()) &&
-            isUsableTaskCount(taskCountToWaitForCacheFlush) && !csrForCacheFlush->testTaskCountReady(csrForCacheFlush->getTagAddress(), taskCountToWaitForCacheFlush)) {
+        if ((ret == ZE_RESULT_SUCCESS) && this->cacheFlushDeferredToHostSync && (timeout != infiniteTimeout) &&
+            isUsableTaskCountForHostSync(taskCountToWaitForCacheFlush) && !csrForCacheFlush->testTaskCountReady(csrForCacheFlush->getTagAddress(), taskCountToWaitForCacheFlush)) {
             ret = ZE_RESULT_NOT_READY;
         }
         if (ret == ZE_RESULT_SUCCESS) {
-            if (this->getKernelWithPrintfDeviceMutex() != nullptr) {
-                std::lock_guard<std::mutex> lock(*this->getKernelWithPrintfDeviceMutex());
-                if (!this->getKernelForPrintf().expired()) {
-                    this->getKernelForPrintf().lock()->printPrintfOutput(true);
+            if (auto printfMutex = this->getKernelWithPrintfDeviceMutex()) {
+                std::lock_guard<std::mutex> lock(*printfMutex);
+                if (auto kernelWithPrintf = this->getKernelForPrintf().lock()) {
+                    kernelWithPrintf->printPrintfOutput(true);
                 }
                 this->resetKernelForPrintf();
                 this->resetKernelWithPrintfDeviceMutex();
@@ -1084,13 +961,10 @@ ze_result_t EventImp<TagSizeT>::hostSynchronize(uint64_t timeout) {
             if (assertHndlr) {
                 assertHndlr->printAssertAndAbort();
             }
-            if (NEO::debugManager.flags.ForceGpuStatusCheckOnSuccessfulEventHostSynchronize.get() == 1) {
-                const bool hangDetected = this->isGpuHangDetectedOnSignalingContexts(*csrForCacheFlush);
-                if (hangDetected) {
-                    return ZE_RESULT_ERROR_DEVICE_LOST;
-                }
+            if ((NEO::debugManager.flags.ForceGpuStatusCheckOnSuccessfulEventHostSynchronize.get() == 1) && this->isGpuHangDetectedOnSignalingContexts(*csrForCacheFlush)) {
+                return ZE_RESULT_ERROR_DEVICE_LOST;
             }
-            if (isUsableTaskCount(taskCountToWaitForCacheFlush)) {
+            if (isUsableTaskCountForHostSync(taskCountToWaitForCacheFlush)) {
                 const auto cacheFlushWaitStatus = csrForCacheFlush->waitForTaskCount(taskCountToWaitForCacheFlush);
                 if (cacheFlushWaitStatus == NEO::WaitStatus::gpuHang) {
                     return ZE_RESULT_ERROR_DEVICE_LOST;
@@ -1102,21 +976,18 @@ ze_result_t EventImp<TagSizeT>::hostSynchronize(uint64_t timeout) {
             return ret;
         }
 
-        currentTime = NEO::HostClock::getCurrentTimeInNs();
-        elapsedTimeSinceWaitStartUs = NEO::HostClock::getElapsedTimeInUs(waitStartTime, currentTime);
-        elapsedTimeSinceWaitStartNs = static_cast<uint64_t>(NEO::HostClock::getElapsedTimeInNs(waitStartTime, currentTime));
+        updateElapsedTime();
 
         if (csrForCacheFlush->isGpuHangCheckPeriodElapsed(NEO::HostClock::getElapsedTimeInUs(lastHangCheckTime, currentTime))) {
             lastHangCheckTime = currentTime;
             if (this->isGpuHangDetectedOnSignalingContexts(*csrForCacheFlush)) {
-                if (assertHndlr) {
-                    assertHndlr->printAssertAndAbort();
-                }
-                return ZE_RESULT_ERROR_DEVICE_LOST;
+                return printAssertAndReturn(ZE_RESULT_ERROR_DEVICE_LOST);
             }
         }
 
-        if (waitForTaskCountUsingKmd && (elapsedTimeSinceWaitStartUs >= kmdWaitInitialPollUs)) {
+        const bool kmdWaitInitialPollElapsed = (elapsedTimeSinceWaitStartUs >= kmdWaitInitialPollUs);
+
+        if (waitForTaskCountUsingKmd && kmdWaitInitialPollElapsed) {
             const auto kmdWaitTimeoutNanoseconds = EventHostSynchronize::getKmdWaitTimeout(timeout, elapsedTimeSinceWaitStartNs);
             const auto waitStatus = kmdWaitTimeoutNanoseconds == 0
                                         ? NEO::WaitStatus::notReady
@@ -1126,65 +997,46 @@ ze_result_t EventImp<TagSizeT>::hostSynchronize(uint64_t timeout) {
                                                                        taskCountWaitedForCacheFlush,
                                                                        kmdWaitTimeoutNanoseconds);
             if (waitStatus == NEO::WaitStatus::gpuHang) {
-                if (assertHndlr) {
-                    assertHndlr->printAssertAndAbort();
-                }
-                return ZE_RESULT_ERROR_DEVICE_LOST;
+                return printAssertAndReturn(ZE_RESULT_ERROR_DEVICE_LOST);
             }
             if (waitStatus == NEO::WaitStatus::ready) {
                 continue;
             }
         }
 
-        if (!fenceWait && waitForUserFenceUsingKmd && (elapsedTimeSinceWaitStartUs >= kmdWaitInitialPollUs)) {
-            const auto waitStatus = tryUserFenceWaitForHostSynchronize(elapsedTimeSinceWaitStartUs);
-            if (waitStatus == NEO::WaitStatus::ready) {
-                continue;
-            }
-        }
-
-        if (!fenceWait && waitForMonitoredFenceUsingKmd && (elapsedTimeSinceWaitStartUs >= kmdWaitInitialPollUs)) {
-            const auto kmdWaitTimeoutNs = std::min(EventHostSynchronize::getKmdWaitTimeout(timeout, elapsedTimeSinceWaitStartNs), monitoredFenceKmdWaitTimeoutNs);
-            if (!kmdWaiter && (kmdWaitTimeoutNs > 0)) {
-                kmdWaiter = csrs[0]->createKmdWaiter(signalFlushStamp, this->cleanupTaskCount);
-                waitForMonitoredFenceUsingKmd = (kmdWaiter != nullptr);
-            }
-            if (kmdWaiter && (kmdWaitTimeoutNs > 0)) {
-                const auto waitStatus = kmdWaiter->wait(kmdWaitTimeoutNs);
-                if (waitStatus == NEO::WaitStatus::gpuHang) {
-                    if (assertHndlr) {
-                        assertHndlr->printAssertAndAbort();
-                    }
-                    return ZE_RESULT_ERROR_DEVICE_LOST;
-                }
-                waitForMonitoredFenceUsingKmd = (waitStatus == NEO::WaitStatus::notReady);
-                continue;
-            }
-        }
-
-        if (!fenceWait) {
-            auto waitAction = waitController.getAction(elapsedTimeSinceWaitStartUs, timeout, elapsedTimeSinceWaitStartNs);
-            if (waitAction.sleepUs > 0) {
-                NEO::sleepUs(waitAction.sleepUs);
-
-                currentTime = NEO::HostClock::getCurrentTimeInNs();
-                elapsedTimeSinceWaitStartUs = NEO::HostClock::getElapsedTimeInUs(waitStartTime, currentTime);
-                elapsedTimeSinceWaitStartNs = static_cast<uint64_t>(NEO::HostClock::getElapsedTimeInNs(waitStartTime, currentTime));
-            }
-        }
-
-        if (timeout == std::numeric_limits<uint64_t>::max()) {
+        if (fenceWait) {
             continue;
-        } else if (timeout == 0) {
-            break;
         }
 
+        if (waitForUserFenceUsingKmd && kmdWaitInitialPollElapsed && (tryUserFenceWaitForHostSynchronize(elapsedTimeSinceWaitStartUs) == NEO::WaitStatus::ready)) {
+            continue;
+        }
+
+        if (waitForMonitoredFenceUsingKmd && kmdWaitInitialPollElapsed) {
+            const auto kmdWaitTimeoutNs = std::min(EventHostSynchronize::getKmdWaitTimeout(timeout, elapsedTimeSinceWaitStartNs), monitoredFenceKmdWaitTimeoutNs);
+            if (kmdWaitTimeoutNs > 0) {
+                if (!kmdWaiter) {
+                    kmdWaiter = csrs[0]->createKmdWaiter(signalFlushStamp, this->cleanupTaskCount);
+                    waitForMonitoredFenceUsingKmd = (kmdWaiter != nullptr);
+                }
+                if (kmdWaiter) {
+                    const auto waitStatus = kmdWaiter->wait(kmdWaitTimeoutNs);
+                    if (waitStatus == NEO::WaitStatus::gpuHang) {
+                        return printAssertAndReturn(ZE_RESULT_ERROR_DEVICE_LOST);
+                    }
+                    waitForMonitoredFenceUsingKmd = (waitStatus == NEO::WaitStatus::notReady);
+                    continue;
+                }
+            }
+        }
+
+        if (const auto waitAction = waitController.getAction(elapsedTimeSinceWaitStartUs, timeout, elapsedTimeSinceWaitStartNs); waitAction.sleepUs > 0) {
+            NEO::sleepUs(waitAction.sleepUs);
+            updateElapsedTime();
+        }
     } while (elapsedTimeSinceWaitStartNs < timeout);
 
-    if (assertHndlr) {
-        assertHndlr->printAssertAndAbort();
-    }
-    return ret;
+    return printAssertAndReturn(ret);
 }
 
 template <typename TagSizeT>
@@ -1273,29 +1125,16 @@ ze_result_t EventImp<TagSizeT>::queryKernelTimestamp(ze_kernel_timestamp_result_
         } else {
             this->refreshTimestampCompletionData();
         }
-        if (inOrderExecHelper.hasTimestampNodes()) {
-            if (!isTimestampPopulated()) {
-                return ZE_RESULT_NOT_READY;
-            }
+        if (inOrderExecHelper.hasTimestampNodes() && !isTimestampPopulated()) {
+            return ZE_RESULT_NOT_READY;
         }
     }
 
-    auto eventTsSetFunc = [&](uint64_t &timestampFieldToCopy, uint64_t &timestampFieldForWriting) {
-        memcpy_s(&(timestampFieldForWriting), sizeof(uint64_t), static_cast<void *>(&timestampFieldToCopy), sizeof(uint64_t));
-    };
-
-    auto &gfxCoreHelper = this->device->getGfxCoreHelper();
-    if (!gfxCoreHelper.useOnlyGlobalTimestamps()) {
-        eventTsSetFunc(contextStartTS, result.context.kernelStart);
-        eventTsSetFunc(globalStartTS, result.global.kernelStart);
-        eventTsSetFunc(contextEndTS, result.context.kernelEnd);
-        eventTsSetFunc(globalEndTS, result.global.kernelEnd);
-    } else {
-        eventTsSetFunc(globalStartTS, result.context.kernelStart);
-        eventTsSetFunc(globalStartTS, result.global.kernelStart);
-        eventTsSetFunc(globalEndTS, result.context.kernelEnd);
-        eventTsSetFunc(globalEndTS, result.global.kernelEnd);
-    }
+    const bool useOnlyGlobalTimestamps = this->device->getGfxCoreHelper().useOnlyGlobalTimestamps();
+    result.global.kernelStart = globalStartTS;
+    result.global.kernelEnd = globalEndTS;
+    result.context.kernelStart = useOnlyGlobalTimestamps ? globalStartTS : contextStartTS;
+    result.context.kernelEnd = useOnlyGlobalTimestamps ? globalEndTS : contextEndTS;
     PRINT_STRING(NEO::debugManager.flags.PrintCalculatedTimestamps.get(), stdout, "globalStartTS: %llu, globalEndTS: %llu, contextStartTS: %llu, contextEndTS: %llu\n",
                  result.global.kernelStart, result.global.kernelEnd, result.context.kernelStart, result.context.kernelEnd);
 
@@ -1304,51 +1143,24 @@ ze_result_t EventImp<TagSizeT>::queryKernelTimestamp(ze_kernel_timestamp_result_
 
 template <typename TagSizeT>
 ze_result_t EventImp<TagSizeT>::queryTimestampsExp(Device *device, uint32_t *count, ze_kernel_timestamp_result_t *timestamps) {
-    uint64_t globalStartTs, globalEndTs, contextStartTs, contextEndTs;
-    globalStartTs = globalEndTs = contextStartTs = contextEndTs = Event::STATE_INITIAL;
-    bool isStaticPartitioning = true;
-
     if (NEO::debugManager.flags.EnableStaticPartitioning.get() == 0) {
-        isStaticPartitioning = false;
-    }
-
-    if (!isStaticPartitioning) {
         return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
     }
 
-    uint32_t numPacketsUsed = 0u;
-    if (isAggregatedEvent(this)) {
-        numPacketsUsed = 1u;
-    } else {
-        numPacketsUsed = this->getPacketsInUse();
-    }
-
-    if ((*count == 0) ||
-        (*count > numPacketsUsed)) {
+    const uint32_t numPacketsUsed = isAggregatedEvent(this) ? 1u : this->getPacketsInUse();
+    if ((*count == 0) || (*count > numPacketsUsed)) {
         *count = numPacketsUsed;
         return ZE_RESULT_SUCCESS;
     }
 
     assignKernelEventCompletionData(getHostAddress());
 
-    for (auto i = 0u; i < *count; i++) {
-        ze_kernel_timestamp_result_t &result = *(timestamps + i);
-
-        auto queryTsEventAssignFunc = [&](uint64_t &timestampFieldForWriting, uint64_t &timestampFieldToCopy) {
-            memcpy_s(&timestampFieldForWriting, sizeof(uint64_t), static_cast<void *>(&timestampFieldToCopy), sizeof(uint64_t));
-        };
-
-        auto packetId = i;
-
-        globalStartTs = kernelEventCompletionData.getGlobalStartValue(packetId);
-        contextStartTs = kernelEventCompletionData.getContextStartValue(packetId);
-        contextEndTs = kernelEventCompletionData.getContextEndValue(packetId);
-        globalEndTs = kernelEventCompletionData.getGlobalEndValue(packetId);
-
-        queryTsEventAssignFunc(result.global.kernelStart, globalStartTs);
-        queryTsEventAssignFunc(result.context.kernelStart, contextStartTs);
-        queryTsEventAssignFunc(result.global.kernelEnd, globalEndTs);
-        queryTsEventAssignFunc(result.context.kernelEnd, contextEndTs);
+    for (uint32_t packetId = 0u; packetId < *count; packetId++) {
+        auto &result = timestamps[packetId];
+        result.global.kernelStart = kernelEventCompletionData.getGlobalStartValue(packetId);
+        result.context.kernelStart = kernelEventCompletionData.getContextStartValue(packetId);
+        result.context.kernelEnd = kernelEventCompletionData.getContextEndValue(packetId);
+        result.global.kernelEnd = kernelEventCompletionData.getGlobalEndValue(packetId);
     }
 
     return ZE_RESULT_SUCCESS;
@@ -1372,7 +1184,7 @@ void EventImp<TagSizeT>::getSynchronizedKernelTimestamps(ze_synchronized_timesta
         return static_cast<uint64_t>((deviceTs & maxClampedTsValue) * resolution);
     };
 
-    NEO::TimeStampData *referenceTs = static_cast<NEO::TimeStampData *>(ptrOffset(getHostAddress(), maxPacketCount * singlePacketSize));
+    auto referenceTs = peekReferenceTs();
     auto deviceTsInNs = convertDeviceTsToNanoseconds(referenceTs->gpuTimeStamp);
 
     auto getDuration = [&](uint64_t startTs, uint64_t endTs) {
@@ -1490,13 +1302,10 @@ template <typename TagSizeT>
 void EventImp<TagSizeT>::setRemainingPackets(TagSizeT eventVal, uint64_t nextPacketGpuVa, void *nextPacketAddress, uint32_t packetsAlreadySet) {
     const uint64_t copyData = eventVal;
 
-    if (getMaxPacketsCount() > packetsAlreadySet) {
-        uint32_t remainingPackets = getMaxPacketsCount() - packetsAlreadySet;
-        for (uint32_t i = 0; i < remainingPackets; i++) {
-            copyDataToEventAlloc(nextPacketAddress, nextPacketGpuVa, sizeof(TagSizeT), &copyData);
-            nextPacketAddress = ptrOffset(nextPacketAddress, this->singlePacketSize);
-            nextPacketGpuVa = ptrOffset(nextPacketGpuVa, this->singlePacketSize);
-        }
+    for (uint32_t packetId = packetsAlreadySet; packetId < getMaxPacketsCount(); packetId++) {
+        copyDataToEventAlloc(nextPacketAddress, nextPacketGpuVa, sizeof(TagSizeT), &copyData);
+        nextPacketAddress = ptrOffset(nextPacketAddress, this->singlePacketSize);
+        nextPacketGpuVa = ptrOffset(nextPacketGpuVa, this->singlePacketSize);
     }
 }
 
@@ -1539,19 +1348,6 @@ bool EventImp<TagSizeT>::isCacheFlushRequiredForHostSync() const {
 
 template <typename TagSizeT>
 bool EventImp<TagSizeT>::isPatchPreambleCounterCompleted(int64_t timeSinceWait, bool blockOnMiss) {
-    const auto counterValue = inOrderExecHelper.getPatchPreambleCounter();
-    auto hostAddress = inOrderExecHelper.getPatchPreambleHostAddress();
-    const auto hostPartitions = inOrderExecHelper.getEventData()->hostPartitions;
-    const auto partitionOffset = device->getL0GfxCoreHelper().getImmediateWritePostSyncOffset();
-
-    for (uint32_t partition = 0; partition < hostPartitions; partition++) {
-        if (!NEO::WaitUtils::pollFunctionWithPredicate<const uint64_t>(hostAddress, counterValue, std::greater_equal<uint64_t>(), timeSinceWait,
-                                                                       NEO::WaitUtils::counterValueForHostSync,
-                                                                       NEO::WaitUtils::waitPkgThresholdForHostSyncInMicroSeconds, blockOnMiss)) {
-            return false;
-        }
-        hostAddress = ptrOffset(hostAddress, partitionOffset);
-    }
-    return true;
+    return pollHostPartitionCounters(inOrderExecHelper.getPatchPreambleHostAddress(), inOrderExecHelper.getPatchPreambleCounter(), timeSinceWait, blockOnMiss);
 }
 } // namespace L0

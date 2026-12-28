@@ -20,6 +20,7 @@
 
 #include "level_zero/core/source/helpers/api_handle_helper.h"
 
+#include <algorithm>
 #include <atomic>
 #include <limits>
 #include <memory>
@@ -249,12 +250,9 @@ struct Event : _ze_event_handle_t {
         this->csrs[0] = csr;
     }
     void appendAdditionalCsr(NEO::CommandStreamReceiver *additionalCsr) {
-        for (const auto &csr : csrs) {
-            if (csr == additionalCsr) {
-                return;
-            }
+        if (std::find(this->csrs.begin(), this->csrs.end(), additionalCsr) == this->csrs.end()) {
+            this->csrs.push_back(additionalCsr);
         }
-        csrs.push_back(additionalCsr);
     }
     void setCleanupTaskCount(NEO::CommandStreamReceiver *csr, TaskCountType taskCount) {
         this->cleanupCsr = csr;
@@ -496,10 +494,17 @@ struct Event : _ze_event_handle_t {
     ze_result_t exportCbAllocationsFor2WayIpcSharing(bool allowEventWithoutAssignedData);
     bool isCbIpcCommunicationUpdateNeeded(uint64_t newCounterDeviceGpuVa, uint64_t newCounterHostGpuVa) const;
     void unregisterExportedIpcHandles();
+    void registerExportedIpcHandle(Context &context, NEO::GraphicsAllocation &allocation, uint64_t handle);
     MOCKABLE_VIRTUAL uint64_t getCompletionTimeout() const { return completionTimeoutMs; }
 
     void unsetCmdQueue();
     virtual void clearTimestampTagData(uint32_t partitionCount, NEO::TagNodeBase *newNode) = 0;
+    void clearTimestampTagDataIfRequired(uint32_t partitionCount, NEO::TagNodeBase *node);
+    bool isPatchPreambleReady(int64_t timeSinceWait, bool blockOnMiss) {
+        return !isActiveExternalCbEvent() || isPatchPreambleCounterCompleted(timeSinceWait, blockOnMiss);
+    }
+    uint64_t *getInOrderCounterHostAddress() const;
+    NEO::GraphicsAllocation *getInOrderCounterHostAllocation() const;
 
     static const uint64_t completionTimeoutMs;
 
@@ -616,17 +621,11 @@ struct EventPool : _ze_event_pool_handle_t {
     bool isEventPoolTimestampFlagSet() const;
 
     bool isEventPoolDeviceAllocationFlagSet() const {
-        if (!(eventPoolFlags & ZE_EVENT_POOL_FLAG_HOST_VISIBLE)) {
-            return true;
-        }
-        return false;
+        return !(this->eventPoolFlags & ZE_EVENT_POOL_FLAG_HOST_VISIBLE);
     }
 
     bool isEventPoolKernelMappedTsFlagSet() const {
-        if (eventPoolFlags & ZE_EVENT_POOL_FLAG_KERNEL_MAPPED_TIMESTAMP) {
-            return true;
-        }
-        return false;
+        return !!(this->eventPoolFlags & ZE_EVENT_POOL_FLAG_KERNEL_MAPPED_TIMESTAMP);
     }
 
     ze_result_t initialize(DriverHandle *driver, Context *context, uint32_t numDevices, ze_device_handle_t *deviceHandles);
@@ -650,6 +649,7 @@ struct EventPool : _ze_event_pool_handle_t {
     EventPool() = default;
     EventPool(size_t numEvents) : numEvents(numEvents) {}
     void setupDescriptorFlags(const ze_event_pool_desc_t *desc);
+    NEO::AllocationType getAllocationType() const;
 
     std::vector<Device *> devices;
 

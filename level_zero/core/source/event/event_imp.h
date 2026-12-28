@@ -58,6 +58,7 @@ class KernelEventCompletionData {
 
 template <typename TagSizeT>
 struct EventImp : public Event {
+    using TimestampPacketsT = typename KernelEventCompletionData<TagSizeT>::TimestampPacketsT;
 
     EventImp(int index, Device *device, bool tbxMode);
 
@@ -97,13 +98,21 @@ struct EventImp : public Event {
     bool statusQueryAssignedCompletionData = false;
 
   protected:
+    struct TbxDownloadState {
+        bool eventAllocation = false;
+        bool inOrderAllocation = false;
+        bool patchPreambleAllocation = false;
+
+        bool isComplete() const { return eventAllocation && inOrderAllocation && patchPreambleAllocation; }
+    };
+
     ze_result_t waitForUserFence(uint64_t timeout, int64_t timeSinceWait);
     void downloadAllTbxAllocations();
 
     bool handlePreQueryStatusOperationsAndCheckCompletion();
     void downloadTbxAllocationsForQuery();
-    bool tbxDownload(NEO::CommandStreamReceiver &csr, bool &downloadedAllocation, bool &downloadedInOrdedAllocation, bool &downloadedPatchPreambleAllocation);
-    void tbxDownload(NEO::Device &device, bool &downloadedAllocation, bool &downloadedInOrdedAllocation, bool &downloadedPatchPreambleAllocation);
+    bool tbxDownload(NEO::CommandStreamReceiver &csr, TbxDownloadState &state);
+    void tbxDownload(NEO::Device &device, TbxDownloadState &state);
     TaskCountType getTaskCount(const NEO::CommandStreamReceiver &csr) const;
     NEO::WaitStatus tryKmdWaitForHostSynchronize(NEO::CommandStreamReceiver &csrForCacheFlush,
                                                  bool cacheFlushRequiredForHostSync,
@@ -115,6 +124,10 @@ struct EventImp : public Event {
     ze_result_t calculateProfilingData();
     ze_result_t queryStatusEventPackets(int64_t timeSinceWait, bool blockOnMiss);
     ze_result_t queryCounterBasedEventStatus(int64_t timeSinceWait, bool blockOnMiss);
+    ze_result_t queryCounterBasedEventWithProfilingStatus(int64_t timeSinceWait, bool blockOnMiss);
+    bool pollHostPartitionCounters(const uint64_t *hostAddress, uint64_t waitValue, int64_t timeSinceWait, bool blockOnMiss) const;
+    template <typename PredicateT>
+    bool allTimestampNodes(PredicateT &&predicate) const;
     void handleSuccessfulHostSynchronization();
     MOCKABLE_VIRTUAL ze_result_t hostEventSetValueTimestamps(State eventState);
     void clearTimestampTagData(uint32_t partitionCount, NEO::TagNodeBase *newNode) override;
