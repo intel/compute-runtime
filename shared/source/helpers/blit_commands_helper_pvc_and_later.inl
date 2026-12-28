@@ -125,7 +125,7 @@ void BlitCommandsHelper<Family>::appendBlitCommandsForBuffer(const BlitPropertie
 }
 
 template <>
-uint32_t BlitCommandsHelper<Family>::getAvailableBytesPerPixel(size_t copySize, uint32_t srcOrigin, uint32_t dstOrigin, size_t srcSize, size_t dstSize) {
+uint32_t BlitCommandsHelper<Family>::getAvailableBytesPerPixel(size_t copySize, size_t srcOrigin, size_t dstOrigin, size_t srcSize, size_t dstSize) {
     return 1;
 }
 

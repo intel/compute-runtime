@@ -2236,14 +2236,14 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopyBlitRegion(Ali
     if (srcAllocationData->alloc) {
         srcPtr = srcAllocationData->alloc->getGpuAddress();
     }
-    srcRegion.originX += getRegionOffsetForAppendMemoryCopyBlitRegion(srcAllocationData);
+    const size_t srcOriginX = srcRegion.originX + getRegionOffsetForAppendMemoryCopyBlitRegion(srcAllocationData);
     if (dstAllocationData->alloc) {
         dstPtr = dstAllocationData->alloc->getGpuAddress();
     }
-    dstRegion.originX += getRegionOffsetForAppendMemoryCopyBlitRegion(dstAllocationData);
-    uint32_t bytesPerPixel = NEO::BlitCommandsHelper<GfxFamily>::getAvailableBytesPerPixel(copySize.x, srcRegion.originX, dstRegion.originX, srcSize.x, dstSize.x);
-    Vec3<size_t> srcPtrOffset = {srcRegion.originX / bytesPerPixel, srcRegion.originY, srcRegion.originZ};
-    Vec3<size_t> dstPtrOffset = {dstRegion.originX / bytesPerPixel, dstRegion.originY, dstRegion.originZ};
+    const size_t dstOriginX = dstRegion.originX + getRegionOffsetForAppendMemoryCopyBlitRegion(dstAllocationData);
+    uint32_t bytesPerPixel = NEO::BlitCommandsHelper<GfxFamily>::getAvailableBytesPerPixel(copySize.x, srcOriginX, dstOriginX, srcSize.x, dstSize.x);
+    Vec3<size_t> srcPtrOffset = {srcOriginX / bytesPerPixel, srcRegion.originY, srcRegion.originZ};
+    Vec3<size_t> dstPtrOffset = {dstOriginX / bytesPerPixel, dstRegion.originY, dstRegion.originZ};
     auto clearColorAllocation = device->getNEODevice()->getDefaultEngine().commandStreamReceiver->getClearColorAllocation();
 
     Vec3<size_t> copySizeModified = {copySize.x / bytesPerPixel, copySize.y, copySize.z};
@@ -4012,8 +4012,8 @@ inline uint64_t CommandListCoreFamily<gfxCoreFamily>::getOffsetFromAllocationBas
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
-inline uint32_t CommandListCoreFamily<gfxCoreFamily>::getRegionOffsetForAppendMemoryCopyBlitRegion(AlignedAllocationData *allocationData) {
-    return static_cast<uint32_t>(getOffsetFromAllocationBase(*allocationData));
+inline size_t CommandListCoreFamily<gfxCoreFamily>::getRegionOffsetForAppendMemoryCopyBlitRegion(AlignedAllocationData *allocationData) {
+    return getOffsetFromAllocationBase(*allocationData);
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>

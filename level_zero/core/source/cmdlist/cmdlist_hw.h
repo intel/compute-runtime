@@ -505,7 +505,7 @@ struct CommandListCoreFamily : public CommandList {
     void addVirtualReservationToResidency(NEO::SvmAllocationData *svmAlloc, const void *buffer, uint64_t bufferSize);
     size_t getAllocationOffsetForAppendBlitFill(void *ptr, NEO::GraphicsAllocation &gpuAllocation);
     static uint64_t getOffsetFromAllocationBase(const AlignedAllocationData &allocationData);
-    MOCKABLE_VIRTUAL uint32_t getRegionOffsetForAppendMemoryCopyBlitRegion(AlignedAllocationData *allocationData);
+    MOCKABLE_VIRTUAL size_t getRegionOffsetForAppendMemoryCopyBlitRegion(AlignedAllocationData *allocationData);
     void handlePostSubmissionState();
     void setupBlitQueueSwitchPoints(NEO::BlitProperties &blitProperties);
 

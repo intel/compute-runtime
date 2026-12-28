@@ -1928,6 +1928,35 @@ HWTEST2_F(CommandListCreateTests, givenCopyCommandListWhenCopyRegionGreaterThanM
     EXPECT_NE(cmdList.end(), itor);
 }
 
+HWTEST_F(CommandListCreateTests, givenPointersMoreThan4GbIntoAllocationsWhenCopyRegionOnCopyCommandListThenBlitUsesFullAddresses) {
+    using XY_COPY_BLT = typename FamilyType::XY_COPY_BLT;
+
+    auto commandList = std::make_unique<WhiteBox<::L0::CommandListCoreFamily<FamilyType::gfxCoreFamily>>>();
+    commandList->initialize(device, NEO::EngineGroupType::copy, 0u);
+
+    constexpr uint64_t srcOffset = 4 * MemoryConstants::gigaByte + MemoryConstants::pageSize;
+    constexpr uint64_t dstOffset = 8 * MemoryConstants::gigaByte + 2 * MemoryConstants::pageSize;
+    NEO::MockGraphicsAllocation srcAllocation(reinterpret_cast<void *>(0x10000), 0x10000, 16 * MemoryConstants::gigaByte);
+    NEO::MockGraphicsAllocation dstAllocation(reinterpret_cast<void *>(0x10000), 0x10000, 16 * MemoryConstants::gigaByte);
+    AlignedAllocationData srcAllocationData = {nullptr, srcAllocation.getGpuAddress() + srcOffset, 0, &srcAllocation, false};
+    AlignedAllocationData dstAllocationData = {nullptr, dstAllocation.getGpuAddress() + dstOffset, 0, &dstAllocation, false};
+
+    ze_copy_region_t region = {0x10, 0, 0, 0x100, 0x10, 1};
+    Vec3<size_t> copySize = {region.width, region.height, region.depth};
+    size_t slicePitch = copySize.x * copySize.y;
+    CmdListMemoryCopyParams copyParams = {};
+    commandList->appendMemoryCopyBlitRegion(&srcAllocationData, &dstAllocationData, region, region, copySize, copySize.x, slicePitch, copySize.x, slicePitch, copySize, copySize, nullptr, 0, nullptr, copyParams);
+
+    GenCmdList cmdList;
+    ASSERT_TRUE(FamilyType::Parse::parseCommandBuffer(
+        cmdList, ptrOffset(commandList->getCmdContainer().getCommandStream()->getCpuBase(), 0), commandList->getCmdContainer().getCommandStream()->getUsed()));
+    auto itor = find<XY_COPY_BLT *>(cmdList.begin(), cmdList.end());
+    ASSERT_NE(cmdList.end(), itor);
+    auto cmd = genCmdCast<XY_COPY_BLT *>(*itor);
+    EXPECT_EQ(srcAllocation.getGpuAddress() + srcOffset + region.originX, cmd->getSourceBaseAddress());
+    EXPECT_EQ(dstAllocation.getGpuAddress() + dstOffset + region.originX, cmd->getDestinationBaseAddress());
+}
+
 template <GFXCORE_FAMILY gfxCoreFamily>
 class MockCommandListForRegionSize : public WhiteBox<::L0::CommandListCoreFamily<gfxCoreFamily>> {
   public:

@@ -112,7 +112,7 @@ struct BlitCommandsHelper {
                                            bool beforeBlit, RootDeviceEnvironment &rootDeviceEnvironment);
     static size_t getSizeForSingleDebugPause(const RootDeviceEnvironment &rootDeviceEnvironment);
     static size_t getSizeForDebugPauseCommands(const RootDeviceEnvironment &rootDeviceEnvironment);
-    static uint32_t getAvailableBytesPerPixel(size_t copySize, uint32_t srcOrigin, uint32_t dstOrigin, size_t srcSize, size_t dstSize);
+    static uint32_t getAvailableBytesPerPixel(size_t copySize, size_t srcOrigin, size_t dstOrigin, size_t srcSize, size_t dstSize);
     static bool validatePitchesForCopyRegion(size_t srcRowPitch, size_t dstRowPitch);
     static bool isCopyRegionPreferred(const Vec3<size_t> &copySize, const RootDeviceEnvironment &rootDeviceEnvironment, bool isSystemMemoryPoolUsed, bool isWriteSplitCandidate, bool queueSwitchPointsRequired);
     static void programGlobalSequencerFlush(LinearStream &commandStream, bool useSemaphore64bCmd);

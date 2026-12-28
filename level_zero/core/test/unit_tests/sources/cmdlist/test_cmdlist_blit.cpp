@@ -78,8 +78,8 @@ class MockCommandListForMemFill : public WhiteBox<::L0::CommandListCoreFamily<gf
         return {nullptr, 0, 0, nullptr, true};
     }
 
-    uint32_t getRegionOffsetForAppendMemoryCopyBlitRegion(AlignedAllocationData *allocationData) override {
-        uint32_t offset = BaseClass::getRegionOffsetForAppendMemoryCopyBlitRegion(allocationData);
+    size_t getRegionOffsetForAppendMemoryCopyBlitRegion(AlignedAllocationData *allocationData) override {
+        size_t offset = BaseClass::getRegionOffsetForAppendMemoryCopyBlitRegion(allocationData);
         getRegionOffsetForAppendMemoryCopyBlitRegionCalledTimes++;
         if ((allocationData->alloc == nullptr) && (offset)) {
             sharedSystemUsmNonZeroBlitRegionOffset++;
