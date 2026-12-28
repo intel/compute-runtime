@@ -197,6 +197,7 @@ class DirectSubmissionHw {
     void dispatchPartitionRegisterConfiguration();
     size_t getSizePartitionRegisterConfigurationSection();
 
+    virtual bool isGlobalFenceResidentAtInit() const { return true; }
     void dispatchSystemMemoryFenceAddress();
     size_t getSizeSystemMemoryFenceAddress();
 

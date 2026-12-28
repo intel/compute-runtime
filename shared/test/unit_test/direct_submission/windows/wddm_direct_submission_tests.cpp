@@ -186,9 +186,6 @@ HWTEST_F(WddmDirectSubmissionNoPreemptionTest, givenWddmWhenDirectIsInitializedA
     if (gfxCoreHelper.isRelaxedOrderingSupported()) {
         expectedAllocationsCnt += 2;
     }
-    if (wddmDirectSubmission->globalFenceAllocation != nullptr) {
-        expectedAllocationsCnt += 1;
-    }
     EXPECT_EQ(expectedAllocationsCnt, wddm->makeResidentResult.handleCount);
 
     EXPECT_EQ(1u, wddmMockInterface->createMonitoredFenceCalled);
@@ -245,9 +242,6 @@ HWTEST_F(WddmDirectSubmissionTest, givenWddmWhenAllocateOsResourcesThenExpectRin
     if (gfxCoreHelper.isRelaxedOrderingSupported()) {
         expectedAllocationsCnt += 2;
     }
-    if (wddmDirectSubmission.globalFenceAllocation != nullptr) {
-        expectedAllocationsCnt += 1;
-    }
 
     EXPECT_EQ(1u, wddmMockInterface->createMonitoredFenceCalled);
     EXPECT_EQ(expectedAllocationsCnt, wddm->makeResidentResult.handleCount);
@@ -299,9 +293,6 @@ HWTEST_F(WddmDirectSubmissionTest, givenWddmWhenAllocateOsResourcesResidencyFail
     size_t expectedAllocationsCnt = 4;
     if (gfxCoreHelper.isRelaxedOrderingSupported()) {
         expectedAllocationsCnt += 2;
-    }
-    if (wddmDirectSubmission.globalFenceAllocation != nullptr) {
-        expectedAllocationsCnt += 1;
     }
 
     EXPECT_EQ(0u, wddmMockInterface->createMonitoredFenceCalled);

@@ -135,7 +135,7 @@ bool DirectSubmissionHw<GfxFamily, Dispatcher>::allocateResources() {
     UNRECOVERABLE_IF(completionFenceAllocation == nullptr);
     allocations.push_back(completionFenceAllocation);
 
-    if (this->globalFenceAllocation != nullptr) {
+    if (this->globalFenceAllocation != nullptr && isGlobalFenceResidentAtInit()) {
         allocations.push_back(this->globalFenceAllocation);
     }
 
@@ -965,6 +965,11 @@ void DirectSubmissionHw<GfxFamily, Dispatcher>::deallocateResources() {
 
 template <typename GfxFamily, typename Dispatcher>
 void DirectSubmissionHw<GfxFamily, Dispatcher>::dispatchSystemMemoryFenceAddress() {
+    if (!isGlobalFenceResidentAtInit() && this->globalFenceAllocation != nullptr) {
+        DirectSubmissionAllocations allocations;
+        allocations.push_back(this->globalFenceAllocation);
+        UNRECOVERABLE_IF(!this->makeResourcesResident(allocations));
+    }
     EncodeMemoryFence<GfxFamily>::encodeSystemMemoryFence(ringCommandStream, this->globalFenceAllocation);
 }
 

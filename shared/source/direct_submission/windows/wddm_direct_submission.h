@@ -42,6 +42,7 @@ class WddmDirectSubmission : public DirectSubmissionHw<GfxFamily, Dispatcher> {
     uint64_t updateTagValueImpl();
     void updateTagValueImplForSwitchRingBuffer(uint32_t completionBufferIndex);
     TagData getTagAddressValue() override;
+    bool isGlobalFenceResidentAtInit() const override { return false; }
     void dispatchStopRingBufferSection() override;
     size_t dispatchStopRingBufferSectionSize() override;
 
