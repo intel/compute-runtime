@@ -26,7 +26,7 @@
 #include "level_zero/core/source/builtin/builtin_functions_lib.h"
 #include "level_zero/core/source/cmdlist/cmdlist_memory_copy_params.h"
 #include "level_zero/core/source/context/context.h"
-#include "level_zero/core/source/event/event_imp.h"
+#include "level_zero/core/source/event/event.h"
 #include "level_zero/core/source/gfx_core_helpers/l0_gfx_core_helper.h"
 #include "level_zero/core/test/unit_tests/fixtures/device_fixture_extended.h"
 #include "level_zero/core/test/unit_tests/fixtures/module_fixture.h"
@@ -2338,9 +2338,9 @@ HWTEST_F(AppendMemoryLockedCopyTest, givenImmediateCommandListAndTimestampFlagSe
 
 HWTEST_F(AppendMemoryLockedCopyTest, givenImmediateCommandListAndTimestampFlagNotSetWhenCpuMemcpyThenDontSetGpuTimestamps) {
     allocateDeviceBuffer();
-    struct MockGpuTimestampEvent : public EventImp<uint32_t> {
-        using EventImp<uint32_t>::gpuStartTimestamp;
-        using EventImp<uint32_t>::gpuEndTimestamp;
+    struct MockGpuTimestampEvent : public Event {
+        using Event::gpuEndTimestamp;
+        using Event::gpuStartTimestamp;
     };
     ze_command_queue_desc_t queueDesc = {};
     auto queue = std::make_unique<Mock<CommandQueue>>(device, device->getNEODevice()->getDefaultEngine().commandStreamReceiver, &queueDesc);

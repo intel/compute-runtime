@@ -657,7 +657,7 @@ HWTEST_F(EventContextGroupTests, givenKmdWaitStrategyAndCounterBasedEventWithout
 
     event.reset();
     ze_result_t createResult = ZE_RESULT_SUCCESS;
-    event = std::unique_ptr<EventImp<uint32_t>>(static_cast<EventImp<uint32_t> *>(L0::Event::create<uint32_t>(eventPool.get(), &eventDesc, device, createResult)));
+    event = std::unique_ptr<Event>(static_cast<Event *>(L0::Event::create<uint32_t>(eventPool.get(), &eventDesc, device, createResult)));
     ASSERT_EQ(ZE_RESULT_SUCCESS, createResult);
     ASSERT_NE(nullptr, event);
     ASSERT_FALSE(event->isDcFlushAllowed);
@@ -1845,8 +1845,8 @@ HWTEST_F(EventTests, GivenCsrTbxModeWhenEventCreatedAndSignaledThenEventAllocati
 }
 
 template <typename TagSizeT>
-struct MockEventCompletion : public L0::EventImp<TagSizeT> {
-    using BaseClass = L0::EventImp<TagSizeT>;
+struct MockEventCompletion : public L0::Event {
+    using BaseClass = L0::Event;
     using BaseClass::clearTimestampTagData;
     using BaseClass::csrs;
     using BaseClass::gpuEndTimestamp;
@@ -1855,7 +1855,7 @@ struct MockEventCompletion : public L0::EventImp<TagSizeT> {
     using BaseClass::maxPacketCount;
     using BaseClass::statusQueryAssignedCompletionData;
 
-    MockEventCompletion(MultiGraphicsAllocation *alloc, uint32_t eventSize, uint32_t maxPacketsCount, int index, L0::Device *device) : BaseClass::EventImp(index, device, false) {
+    MockEventCompletion(MultiGraphicsAllocation *alloc, uint32_t eventSize, uint32_t maxPacketsCount, int index, L0::Device *device) : BaseClass(index, device, false, sizeof(TagSizeT)) {
         auto neoDevice = device->getNEODevice();
 
         this->eventPoolAllocation = alloc;
@@ -2091,7 +2091,7 @@ TEST_F(EventTests, GivenNotReadyPacketsWhenQueryingStatusThenNotReadyReturnedAnd
     auto event = std::make_unique<MockEventCompletion<uint32_t>>(&eventPool->getAllocation(), eventPool->getEventSize(), eventPool->getEventMaxPackets(), 1u, device);
     const uint32_t clearedPacket[4] = {static_cast<uint32_t>(Event::STATE_CLEARED), static_cast<uint32_t>(Event::STATE_CLEARED),
                                        static_cast<uint32_t>(Event::STATE_CLEARED), static_cast<uint32_t>(Event::STATE_CLEARED)};
-    event->kernelEventCompletionData.assignDataToAllTimestamps(0u, clearedPacket);
+    event->kernelEventCompletionData.assignDataToAllTimestamps(0u, clearedPacket, sizeof(uint32_t));
 
     EXPECT_FALSE(event->statusQueryAssignedCompletionData);
     EXPECT_EQ(event->queryStatus(0), ZE_RESULT_NOT_READY);
@@ -2102,7 +2102,7 @@ TEST_F(EventTests, GivenNotReadyPacketsWhenQueryingStatusThenCoreIsNotYielded) {
     auto event = std::make_unique<MockEventCompletion<uint32_t>>(&eventPool->getAllocation(), eventPool->getEventSize(), eventPool->getEventMaxPackets(), 1u, device);
     const uint32_t clearedPacket[4] = {static_cast<uint32_t>(Event::STATE_CLEARED), static_cast<uint32_t>(Event::STATE_CLEARED),
                                        static_cast<uint32_t>(Event::STATE_CLEARED), static_cast<uint32_t>(Event::STATE_CLEARED)};
-    event->kernelEventCompletionData.assignDataToAllTimestamps(0u, clearedPacket);
+    event->kernelEventCompletionData.assignDataToAllTimestamps(0u, clearedPacket, sizeof(uint32_t));
 
     const auto yieldCountBefore = CpuIntrinsicsTests::yieldCounter.load();
     EXPECT_EQ(event->queryStatus(0), ZE_RESULT_NOT_READY);
@@ -2113,7 +2113,7 @@ TEST_F(EventTests, GivenNotReadyPacketsWhenQueryingKernelTimestampThenNotReadyRe
     auto event = std::make_unique<MockEventCompletion<uint32_t>>(&eventPool->getAllocation(), eventPool->getEventSize(), eventPool->getEventMaxPackets(), 1u, device);
     const uint32_t clearedPacket[4] = {static_cast<uint32_t>(Event::STATE_CLEARED), static_cast<uint32_t>(Event::STATE_CLEARED),
                                        static_cast<uint32_t>(Event::STATE_CLEARED), static_cast<uint32_t>(Event::STATE_CLEARED)};
-    event->kernelEventCompletionData.assignDataToAllTimestamps(0u, clearedPacket);
+    event->kernelEventCompletionData.assignDataToAllTimestamps(0u, clearedPacket, sizeof(uint32_t));
 
     ze_kernel_timestamp_result_t result = {};
     EXPECT_EQ(event->queryKernelTimestamp(&result), ZE_RESULT_NOT_READY);
@@ -3299,9 +3299,9 @@ TEST_F(CounterBasedEventTests, givenCbEventWithApiRequiredExternalFlagSetWhenSet
 
 using EventTemporaryAllocationCleanupTest = Test<DeviceFixture>;
 
-struct MockCleanupEvent : public L0::EventImp<uint32_t> {
-    MockCleanupEvent(int index, L0::Device *device) : EventImp(index, device, false) {}
-    using L0::EventImp<uint32_t>::handleSuccessfulHostSynchronization;
+struct MockCleanupEvent : public L0::Event {
+    MockCleanupEvent(int index, L0::Device *device) : L0::Event(index, device, false, sizeof(uint32_t)) {}
+    using L0::Event::handleSuccessfulHostSynchronization;
 };
 
 HWTEST_F(EventTemporaryAllocationCleanupTest,

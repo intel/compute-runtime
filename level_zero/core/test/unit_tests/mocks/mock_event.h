@@ -6,10 +6,11 @@
  */
 
 #pragma once
+#include "shared/source/memory_manager/memory_manager.h"
 #include "shared/test/common/mocks/mock_graphics_allocation.h"
 #include "shared/test/common/test_macros/mock_method_macros.h"
 
-#include "level_zero/core/source/event/event_imp.h"
+#include "level_zero/core/source/event/event.h"
 #include "level_zero/core/test/unit_tests/mock.h"
 #include "level_zero/core/test/unit_tests/white_box.h"
 
@@ -19,6 +20,7 @@ namespace ult {
 template <>
 struct WhiteBox<::L0::Event> : public ::L0::Event {
     using BaseClass = ::L0::Event;
+    using BaseClass::calculateProfilingData;
     using BaseClass::contextEndTS;
     using BaseClass::contextStartTS;
     using BaseClass::counterBasedMode;
@@ -26,29 +28,6 @@ struct WhiteBox<::L0::Event> : public ::L0::Event {
     using BaseClass::Event;
     using BaseClass::eventPoolAllocation;
     using BaseClass::exportedIpcServerHandles;
-    using BaseClass::externalEvent;
-    using BaseClass::globalEndTS;
-    using BaseClass::globalStartTS;
-    using BaseClass::hostAddressFromPool;
-    using BaseClass::inOrderExecHelper;
-    using BaseClass::isFromIpcPool;
-    using BaseClass::maxPacketCount;
-    using BaseClass::signalCompletesPriorWork;
-    using BaseClass::signalerPreviousContexts;
-    using BaseClass::signalScope;
-    using BaseClass::totalEventSize;
-    using BaseClass::waitScope;
-};
-
-using Event = WhiteBox<::L0::Event>;
-
-template <typename TagSizeT>
-struct WhiteBox<::L0::EventImp<TagSizeT>> : public L0::EventImp<TagSizeT> {
-    using BaseClass = ::L0::EventImp<TagSizeT>;
-    using BaseClass::calculateProfilingData;
-    using BaseClass::contextEndTS;
-    using BaseClass::contextStartTS;
-    using BaseClass::csrs;
     using BaseClass::externalEvent;
     using BaseClass::globalEndTS;
     using BaseClass::globalStartTS;
@@ -60,14 +39,14 @@ struct WhiteBox<::L0::EventImp<TagSizeT>> : public L0::EventImp<TagSizeT> {
     using BaseClass::isDualCopyOffloadEvent;
     using BaseClass::isFromIpcPool;
     using BaseClass::maxPacketCount;
+    using BaseClass::signalCompletesPriorWork;
     using BaseClass::signalerPreviousContexts;
     using BaseClass::signalScope;
     using BaseClass::totalEventSize;
     using BaseClass::waitScope;
 };
 
-template <typename TagSizeT>
-using EventImp = WhiteBox<::L0::EventImp<TagSizeT>>;
+using Event = WhiteBox<::L0::Event>;
 
 template <>
 struct WhiteBox<::L0::EventPool> : public ::L0::EventPool {

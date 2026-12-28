@@ -952,10 +952,10 @@ HWCMDTEST_F(IGFX_XE_HP_CORE, InOrderCmdListTests, givenRegularCmdListWhenAppendC
     EXPECT_EQ(eventAllocationIt, cmdlistResidency.end());
 }
 
-struct TimestampCompletionMockEvent : public L0::EventImp<uint64_t> {
-    using BaseClass = L0::EventImp<uint64_t>;
+struct TimestampCompletionMockEvent : public L0::Event {
+    using BaseClass = L0::Event;
 
-    TimestampCompletionMockEvent(L0::EventPool *pool, L0::Device *device, bool tbxMode) : BaseClass::EventImp(0, device, tbxMode) {
+    TimestampCompletionMockEvent(L0::EventPool *pool, L0::Device *device, bool tbxMode) : BaseClass(0, device, tbxMode, sizeof(uint64_t)) {
         this->eventPool = pool;
 
         this->eventPoolAllocation = &pool->getAllocation();
@@ -984,7 +984,7 @@ struct TimestampCompletionMockEvent : public L0::EventImp<uint64_t> {
             *completionAddress = 0x123;
         }
 
-        L0::EventImp<uint64_t>::assignKernelEventCompletionData(address);
+        L0::Event::assignKernelEventCompletionData(address);
     }
 
     uint64_t getCompletionTimeout() const override {

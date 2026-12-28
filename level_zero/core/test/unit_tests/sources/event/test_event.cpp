@@ -3769,13 +3769,13 @@ HWTEST_F(EventSynchronizeTest, GivenDrmAndKmdWaitStrategyWhenSynchronizingRegula
 }
 
 namespace {
-struct EventCompletingAfterPolling : L0::EventImp<uint32_t> {
-    EventCompletingAfterPolling(L0::Device *device, NEO::CommandStreamReceiver *csr) : L0::EventImp<uint32_t>(0, device, false) {
+struct EventCompletingAfterPolling : L0::Event {
+    EventCompletingAfterPolling(L0::Device *device, NEO::CommandStreamReceiver *csr) : L0::Event(0, device, false, sizeof(uint32_t)) {
         this->setCsr(csr, true);
         this->setWindowsDiscreteKmdWaitEnabled(true);
     }
 
-    using L0::EventImp<uint32_t>::queryStatus;
+    using L0::Event::queryStatus;
     ze_result_t queryStatus(int64_t timeSinceWait, bool blockOnMiss) override {
         return ++this->queryCount == 3 ? ZE_RESULT_SUCCESS : ZE_RESULT_NOT_READY;
     }
@@ -4121,7 +4121,7 @@ HWTEST_F(EventSynchronizeTimestampTest, GivenTbxModeAndCbEventWithProfilingWhenH
 
     ze_result_t result = ZE_RESULT_SUCCESS;
     eventDesc.index = 1;
-    auto tbxEvent = std::unique_ptr<EventImp<uint32_t>>(static_cast<EventImp<uint32_t> *>(L0::Event::create<uint32_t>(eventPool.get(), &eventDesc, device, result)));
+    auto tbxEvent = std::unique_ptr<Event>(static_cast<Event *>(L0::Event::create<uint32_t>(eventPool.get(), &eventDesc, device, result)));
     ASSERT_NE(nullptr, tbxEvent);
 
     MockTagAllocator<TimestampPackets> timestampAllocator(0, neoDevice->getMemoryManager());
@@ -4767,9 +4767,9 @@ TEST_F(EventQueryTimestampExpWithRootDeviceAndSubDevices, givenEventWhenQuerytim
     DebugManagerStateRestore restorer;
 
     std::unique_ptr<L0::EventPool> eventPool;
-    std::unique_ptr<EventImp<uint32_t>> eventRoot;
-    std::unique_ptr<EventImp<uint32_t>> eventSub0;
-    std::unique_ptr<EventImp<uint32_t>> eventSub1;
+    std::unique_ptr<Event> eventRoot;
+    std::unique_ptr<Event> eventSub0;
+    std::unique_ptr<Event> eventSub1;
     uint32_t deviceCount = 1;
     ze_device_handle_t rootDeviceHandle;
 
@@ -4797,7 +4797,7 @@ TEST_F(EventQueryTimestampExpWithRootDeviceAndSubDevices, givenEventWhenQuerytim
     eventPool = std::unique_ptr<L0::EventPool>(L0::EventPool::create(driverHandle.get(), context, 1, &rootDeviceHandle, &eventPoolDesc, result));
     EXPECT_EQ(ZE_RESULT_SUCCESS, result);
     ASSERT_NE(nullptr, eventPool);
-    eventRoot = std::unique_ptr<EventImp<uint32_t>>(static_cast<EventImp<uint32_t> *>(L0::Event::create<uint32_t>(eventPool.get(), &eventDesc, L0::Device::fromHandle(rootDeviceHandle), result)));
+    eventRoot = std::unique_ptr<Event>(static_cast<Event *>(L0::Event::create<uint32_t>(eventPool.get(), &eventDesc, L0::Device::fromHandle(rootDeviceHandle), result)));
     ASSERT_NE(nullptr, eventRoot);
 
     typename MockTimestampPackets32::Packet packetData[2];
@@ -4831,7 +4831,7 @@ TEST_F(EventQueryTimestampExpWithRootDeviceAndSubDevices, givenEventWhenQuerytim
     }
 
     auto subdevice = L0::Device::fromHandle(subDeviceHandle[0]);
-    eventSub0 = std::unique_ptr<EventImp<uint32_t>>(static_cast<EventImp<uint32_t> *>(L0::Event::create<uint32_t>(eventPool.get(), &eventDesc, subdevice, result)));
+    eventSub0 = std::unique_ptr<Event>(static_cast<Event *>(L0::Event::create<uint32_t>(eventPool.get(), &eventDesc, subdevice, result)));
     ASSERT_NE(nullptr, eventSub0);
 
     eventSub0->setPacketsInUse(1u);
@@ -4852,7 +4852,7 @@ TEST_F(EventQueryTimestampExpWithRootDeviceAndSubDevices, givenEventWhenQuerytim
     }
 
     subdevice = L0::Device::fromHandle(subDeviceHandle[1]);
-    eventSub1 = std::unique_ptr<EventImp<uint32_t>>(static_cast<EventImp<uint32_t> *>(L0::Event::create<uint32_t>(eventPool.get(), &eventDesc, subdevice, result)));
+    eventSub1 = std::unique_ptr<Event>(static_cast<Event *>(L0::Event::create<uint32_t>(eventPool.get(), &eventDesc, subdevice, result)));
     ASSERT_NE(nullptr, eventSub1);
 
     eventSub1->setPacketsInUse(1u);
@@ -4896,7 +4896,7 @@ HWTEST_F(EventMultiRootDeviceTimestampTest, givenCounterBasedTimestampEventWithT
     ASSERT_EQ(ZE_RESULT_SUCCESS, result);
 
     ze_event_desc_t eventDesc = {ZE_STRUCTURE_TYPE_EVENT_DESC};
-    std::unique_ptr<EventImp<TagSizeT>> event(static_cast<EventImp<TagSizeT> *>(L0::Event::create<TagSizeT>(eventPool.get(), &eventDesc, eventDevice, result)));
+    std::unique_ptr<Event> event(static_cast<Event *>(L0::Event::create<TagSizeT>(eventPool.get(), &eventDesc, eventDevice, result)));
     ASSERT_EQ(ZE_RESULT_SUCCESS, result);
 
     event->enableCounterBasedMode(false, ZE_EVENT_POOL_COUNTER_BASED_EXP_FLAG_IMMEDIATE);
@@ -5098,7 +5098,7 @@ HWTEST_F(HostMappedEventTests, givenMappedEventsWhenSettingRefereshTimestampThen
     }
 
     ze_event_desc_t eventDesc = {ZE_STRUCTURE_TYPE_EVENT_DESC};
-    auto event = std::unique_ptr<EventImp<uint64_t>>(static_cast<EventImp<uint64_t> *>(L0::Event::create<uint64_t>(eventPool.get(), &eventDesc, device, result)));
+    auto event = std::unique_ptr<Event>(static_cast<Event *>(L0::Event::create<uint64_t>(eventPool.get(), &eventDesc, device, result)));
     ASSERT_NE(nullptr, event);
 
     // Reset before setting
@@ -5128,7 +5128,7 @@ HWTEST_F(HostMappedEventTests, givenEventTimestampRefreshIntervalInMilliSecIsSet
     uint64_t expectedTsRefreshIntervalInNanoSec = refereshIntervalMillisec * 1000000;
 
     ze_event_desc_t eventDesc = {ZE_STRUCTURE_TYPE_EVENT_DESC};
-    auto event = std::unique_ptr<EventImp<uint64_t>>(static_cast<EventImp<uint64_t> *>(L0::Event::create<uint64_t>(eventPool.get(), &eventDesc, device, result)));
+    auto event = std::unique_ptr<Event>(static_cast<Event *>(L0::Event::create<uint64_t>(eventPool.get(), &eventDesc, device, result)));
     ASSERT_NE(nullptr, event);
 
     // Reset before setting
@@ -5158,7 +5158,7 @@ HWTEST_F(HostMappedEventTests, givenEventTimestampRefreshIntervalInMilliSecIsSet
     uint64_t expectedTsRefreshIntervalInNanoSec = refereshIntervalMillisec * 1000000;
 
     ze_event_desc_t eventDesc = {ZE_STRUCTURE_TYPE_EVENT_DESC};
-    auto event = std::unique_ptr<EventImp<uint64_t>>(static_cast<EventImp<uint64_t> *>(L0::Event::create<uint64_t>(eventPool.get(), &eventDesc, device, result)));
+    auto event = std::unique_ptr<Event>(static_cast<Event *>(L0::Event::create<uint64_t>(eventPool.get(), &eventDesc, device, result)));
     ASSERT_NE(nullptr, event);
 
     // Reset before setting
@@ -5182,7 +5182,7 @@ HWTEST_F(HostMappedEventTests, givenMappedTimestampEventWhenResettingAllPacketsT
     ASSERT_NE(nullptr, eventPool);
 
     ze_event_desc_t eventDesc = {ZE_STRUCTURE_TYPE_EVENT_DESC};
-    auto event = std::unique_ptr<EventImp<uint64_t>>(static_cast<EventImp<uint64_t> *>(L0::Event::create<uint64_t>(eventPool.get(), &eventDesc, device, result)));
+    auto event = std::unique_ptr<Event>(static_cast<Event *>(L0::Event::create<uint64_t>(eventPool.get(), &eventDesc, device, result)));
     ASSERT_NE(nullptr, event);
     ASSERT_LT(event->getMaxPacketsCount(), NEO::TimestampPacketConstants::preferredPacketCount);
 
@@ -5319,7 +5319,7 @@ TEST_F(TimestampEventUsedPacketSignalCreate, givenEventWithBlitAdditionalPropert
 
     MockTagAllocator<DeviceAllocNodeType<true>> deviceTagAllocator(0, neoDevice->getMemoryManager());
     MockTagAllocator<NEO::TimestampPackets<uint32_t, 2>> blitTagAllocator(0, neoDevice->getMemoryManager());
-    auto event = std::unique_ptr<EventImp<uint32_t>>(static_cast<EventImp<uint32_t> *>(L0::Event::create<uint32_t>(eventPool.get(), &eventDesc, L0::Device::fromHandle(rootDeviceHandle), result)));
+    auto event = std::unique_ptr<Event>(static_cast<Event *>(L0::Event::create<uint32_t>(eventPool.get(), &eventDesc, L0::Device::fromHandle(rootDeviceHandle), result)));
     ASSERT_NE(nullptr, event);
 
     auto inOrderExecInfo = std::make_shared<NEO::InOrderExecInfo>(deviceTagAllocator.getTag(), nullptr, *neoDevice, 1, false);
@@ -5351,7 +5351,7 @@ TEST_F(TimestampEventUsedPacketSignalCreate, givenEventWithBlitAdditionalPropert
     uint32_t pCount = 3;
 
     for (uint32_t packetId = 0; packetId < pCount; packetId++) {
-        event->kernelEventCompletionData.assignDataToAllTimestamps(packetId, event->hostAddressFromPool);
+        event->kernelEventCompletionData.assignDataToAllTimestamps(packetId, event->hostAddressFromPool, sizeof(uint32_t));
         event->hostAddressFromPool = ptrOffset(event->hostAddressFromPool, NEO::TimestampPackets<uint32_t, NEO::TimestampPacketConstants::preferredPacketCount>::getSinglePacketSize());
     }
     result = event->calculateProfilingData();
@@ -5401,10 +5401,10 @@ TEST_F(TimestampEventUsedPacketSignalCreate, givenNonAggregatedStorageEventWhenC
 HWTEST_EXCLUDE_PRODUCT(TimestampEventCreate, givenEventTimestampsWhenQueryKernelTimestampThenCorrectDataAreSet, IGFX_GEN12LP_CORE);
 
 TEST_F(TimestampEventCreate, givenEventWhenQueryKernelTimestampThenNotReadyReturned) {
-    struct MockEventQuery : public L0::EventImp<uint32_t> {
-        MockEventQuery(int index, L0::Device *device) : EventImp(index, device, false) {}
+    struct MockEventQuery : public L0::Event {
+        MockEventQuery(int index, L0::Device *device) : L0::Event(index, device, false, sizeof(uint32_t)) {}
 
-        using EventImp<uint32_t>::queryStatus;
+        using Event::queryStatus;
         ze_result_t queryStatus(int64_t timeSinceWait, bool blockOnMiss) override {
             return ZE_RESULT_NOT_READY;
         }
@@ -5807,9 +5807,9 @@ TEST_F(EventTests, givenRegularEventUseMultiplePacketsWhenHostSignalThenExpectAl
 
     eventPool->setEventSize(static_cast<uint32_t>(alignUp(packetsUsed * device->getGfxCoreHelper().getSingleTimestampPacketSize(), 64)));
     ze_result_t result;
-    auto event = std::unique_ptr<L0::EventImp<uint32_t>>(static_cast<L0::EventImp<uint32_t> *>(L0::Event::create<uint32_t>(eventPool.get(),
-                                                                                                                           &eventDesc,
-                                                                                                                           device, result)));
+    auto event = std::unique_ptr<L0::Event>(static_cast<L0::Event *>(L0::Event::create<uint32_t>(eventPool.get(),
+                                                                                                 &eventDesc,
+                                                                                                 device, result)));
     ASSERT_NE(event, nullptr);
 
     uint32_t *hostAddr = static_cast<uint32_t *>(event->getCompletionFieldHostAddress());
@@ -5834,9 +5834,9 @@ TEST_F(EventUsedPacketSignalTests, givenEventUseMultiplePacketsWhenHostSignalThe
 
     eventPool->setEventSize(static_cast<uint32_t>(alignUp(packetsUsed * device->getGfxCoreHelper().getSingleTimestampPacketSize(), 64)));
     ze_result_t result;
-    auto event = std::unique_ptr<L0::EventImp<uint32_t>>(static_cast<L0::EventImp<uint32_t> *>(L0::Event::create<uint32_t>(eventPool.get(),
-                                                                                                                           &eventDesc,
-                                                                                                                           device, result)));
+    auto event = std::unique_ptr<L0::Event>(static_cast<L0::Event *>(L0::Event::create<uint32_t>(eventPool.get(),
+                                                                                                 &eventDesc,
+                                                                                                 device, result)));
     ASSERT_NE(event, nullptr);
 
     size_t eventOffset = event->getCompletionFieldOffset();

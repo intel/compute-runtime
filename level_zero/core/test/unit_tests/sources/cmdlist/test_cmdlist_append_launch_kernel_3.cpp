@@ -18,6 +18,7 @@
 #include "shared/source/os_interface/product_helper.h"
 #include "shared/source/utilities/mem_lifetime.h"
 #include "shared/source/utilities/perf_counter.h"
+#include "shared/source/utilities/tag_allocator.h"
 #include "shared/test/common/cmd_parse/gen_cmd_parse.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/default_hw_info.h"

@@ -6,11 +6,12 @@
  */
 
 #include "shared/source/helpers/in_order_cmd_helpers.h"
+#include "shared/source/utilities/tag_allocator.h"
 #include "shared/test/common/mocks/mock_device.h"
 #include "shared/test/common/test_macros/test.h"
 
 #include "level_zero/core/source/device/device.h"
-#include "level_zero/core/source/event/event_imp.h"
+#include "level_zero/core/source/event/event.h"
 #include "level_zero/core/test/unit_tests/fixtures/event_fixture.h"
 #include "level_zero/core/test/unit_tests/mocks/mock_cmdqueue.h"
 
@@ -95,7 +96,7 @@ TEST_F(EventHostSignalMtTests, givenRegularEventWithTemporaryInOrderDataWhenQuer
 TEST(KernelEventCompletionDataMtTest, givenTimestampPacketsNotAllocatedWhenReadFromTwoThreadsThenBothThreadsUseTheSameStorage) {
     constexpr uint32_t iterations = 256u;
     for (uint32_t i = 0; i < iterations; i++) {
-        KernelEventCompletionData<uint32_t> completionData;
+        KernelEventCompletionData completionData;
         std::atomic_bool start = false;
         void const *secondThreadAddress = nullptr;
         std::thread readThread([&]() {

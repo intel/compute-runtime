@@ -37,12 +37,16 @@ static_assert(IsCompliantWithDdiHandlesExt<_ze_event_pool_handle_t>);
 
 namespace NEO {
 class CommandStreamReceiver;
+class Device;
 class GraphicsAllocation;
 class MultiGraphicsAllocation;
 struct RootDeviceEnvironment;
 class InOrderExecInfo;
 class TagNodeBase;
 struct TimeStampData;
+enum class WaitStatus;
+template <typename TSize, uint32_t packetCount>
+class TimestampPackets;
 } // namespace NEO
 
 namespace L0 {
@@ -135,20 +139,52 @@ struct EventDescriptor {
     bool hostVisibleEventPoolAllocation = false;
 };
 
+class KernelEventCompletionData {
+  public:
+    using TimestampPacketsT = NEO::TimestampPackets<uint64_t, NEO::TimestampPacketConstants::preferredPacketCount>;
+
+    KernelEventCompletionData();
+    ~KernelEventCompletionData();
+
+    uint32_t getPacketsUsed() const { return packetsUsed; }
+    void setPacketsUsed(uint32_t value) { packetsUsed = value; }
+
+    void assignDataToAllTimestamps(uint32_t packetIndex, const void *source, size_t timestampTagSize);
+
+    uint64_t getContextStartValue(uint32_t packetIndex);
+    uint64_t getGlobalStartValue(uint32_t packetIndex);
+    uint64_t getContextEndValue(uint32_t packetIndex);
+    uint64_t getGlobalEndValue(uint32_t packetIndex);
+
+    const uint64_t *getContextStartAddress(uint32_t packetIndex);
+    const uint64_t *getContextEndAddress(uint32_t packetIndex);
+
+    bool areTimestampPacketsAllocated() const { return timestampPacketsAllocated.load(std::memory_order_acquire); }
+
+  protected:
+    TimestampPacketsT &getTimestampPackets();
+
+    std::unique_ptr<TimestampPacketsT> timestampPackets;
+    std::once_flag timestampPacketsAllocation;
+    std::atomic<bool> timestampPacketsAllocated{false};
+    uint32_t packetsUsed = 1;
+};
+
 struct Event : _ze_event_handle_t {
+    Event(int index, Device *device, bool tbxMode, size_t timestampTagSize);
     virtual ~Event() = default;
     virtual ze_result_t destroy();
-    virtual ze_result_t hostSignal(bool allowCounterBased) = 0;
-    virtual ze_result_t hostSynchronize(uint64_t timeout) = 0;
-    virtual ze_result_t queryStatus(int64_t timeSinceWait, bool blockOnMiss) = 0;
+    MOCKABLE_VIRTUAL ze_result_t hostSignal(bool allowCounterBased);
+    MOCKABLE_VIRTUAL ze_result_t hostSynchronize(uint64_t timeout);
+    MOCKABLE_VIRTUAL ze_result_t queryStatus(int64_t timeSinceWait, bool blockOnMiss);
     ze_result_t queryStatus(int64_t timeSinceWait) { return queryStatus(timeSinceWait, false); }
-    virtual ze_result_t reset() = 0;
-    virtual ze_result_t queryKernelTimestamp(ze_kernel_timestamp_result_t *dstptr) = 0;
-    virtual ze_result_t queryTimestampsExp(Device *device, uint32_t *count, ze_kernel_timestamp_result_t *timestamps) = 0;
-    virtual ze_result_t queryKernelTimestampsExt(Device *device, uint32_t *pCount, ze_event_query_kernel_timestamps_results_ext_properties_t *pResults) = 0;
-    virtual ze_result_t getEventPool(ze_event_pool_handle_t *phEventPool) = 0;
-    virtual ze_result_t getSignalScope(ze_event_scope_flags_t *pSignalScope) = 0;
-    virtual ze_result_t getWaitScope(ze_event_scope_flags_t *pWaitScope) = 0;
+    MOCKABLE_VIRTUAL ze_result_t reset();
+    MOCKABLE_VIRTUAL ze_result_t queryKernelTimestamp(ze_kernel_timestamp_result_t *dstptr);
+    MOCKABLE_VIRTUAL ze_result_t queryTimestampsExp(Device *device, uint32_t *count, ze_kernel_timestamp_result_t *timestamps);
+    MOCKABLE_VIRTUAL ze_result_t queryKernelTimestampsExt(Device *device, uint32_t *pCount, ze_event_query_kernel_timestamps_results_ext_properties_t *pResults);
+    MOCKABLE_VIRTUAL ze_result_t getEventPool(ze_event_pool_handle_t *phEventPool);
+    MOCKABLE_VIRTUAL ze_result_t getSignalScope(ze_event_scope_flags_t *pSignalScope);
+    MOCKABLE_VIRTUAL ze_result_t getWaitScope(ze_event_scope_flags_t *pWaitScope);
 
     enum State : uint32_t {
         STATE_SIGNALED = 2u,
@@ -167,11 +203,18 @@ struct Event : _ze_event_handle_t {
         implicitlyDisabled
     };
 
-    template <typename TagSizeT>
-    static Event *create(EventPool *eventPool, const ze_event_desc_t *desc, Device *device, ze_result_t &result);
+    static Event *create(EventPool *eventPool, const ze_event_desc_t *desc, Device *device, size_t timestampTagSize, ze_result_t &result);
+    static Event *create(const EventDescriptor &eventDescriptor, Device *device, size_t timestampTagSize, ze_result_t &result);
 
     template <typename TagSizeT>
-    static Event *create(const EventDescriptor &eventDescriptor, Device *device, ze_result_t &result);
+    static Event *create(EventPool *eventPool, const ze_event_desc_t *desc, Device *device, ze_result_t &result) {
+        return create(eventPool, desc, device, sizeof(TagSizeT), result);
+    }
+
+    template <typename TagSizeT>
+    static Event *create(const EventDescriptor &eventDescriptor, Device *device, ze_result_t &result) {
+        return create(eventDescriptor, device, sizeof(TagSizeT), result);
+    }
 
     static ze_result_t counterBasedCreate(ze_context_handle_t hContext, ze_device_handle_t hDevice, const ze_event_counter_based_desc_t *desc, ze_event_handle_t *phEvent);
     static ze_result_t counterBasedGetDeviceAddress(ze_event_handle_t event, uint64_t *completionValue, uint64_t *address);
@@ -199,12 +242,12 @@ struct Event : _ze_event_handle_t {
     EventPool *peekEventPool() { return this->eventPool; }
 
     MOCKABLE_VIRTUAL uint64_t getGpuAddress(Device *device) const;
-    virtual uint32_t getPacketsInUse() const = 0;
-    virtual uint64_t getPacketAddress(Device *device) = 0;
+    MOCKABLE_VIRTUAL uint32_t getPacketsInUse() const;
+    MOCKABLE_VIRTUAL uint64_t getPacketAddress(Device *device);
     MOCKABLE_VIRTUAL void resetPackets(bool resetAllPackets);
-    virtual void resetPacketsUsedCount() = 0;
+    MOCKABLE_VIRTUAL void resetPacketsUsedCount();
     void *getHostAddress() const;
-    virtual void setPacketsInUse(uint32_t value) = 0;
+    MOCKABLE_VIRTUAL void setPacketsInUse(uint32_t value);
     MOCKABLE_VIRTUAL void setGpuStartTimestamp();
     MOCKABLE_VIRTUAL void setGpuEndTimestamp();
     size_t getCompletionFieldOffset() const {
@@ -234,6 +277,9 @@ struct Event : _ze_event_handle_t {
     }
     size_t getTimestampSizeInDw() const {
         return timestampSizeInDw;
+    }
+    size_t getTimestampTagSize() const {
+        return timestampSizeInDw * sizeof(uint32_t);
     }
     void setEventTimestampFlag(bool timestampFlag) {
         isTimestampEvent = timestampFlag;
@@ -392,7 +438,8 @@ struct Event : _ze_event_handle_t {
     bool isIpcImported() const { return isFromIpcPool; }
     void refreshImported2WayIpcCbData();
 
-    virtual ze_result_t hostEventSetValue(State eventState) = 0;
+    MOCKABLE_VIRTUAL ze_result_t hostEventSetValue(State eventState);
+    void resetDeviceCompletionData(bool resetAllPackets);
 
     size_t getOffsetInSharedAlloc() const { return offsetInSharedAlloc; }
     void setReportEmptyCbEventAsReady(bool reportEmptyCbEventAsReady) { this->reportEmptyCbEventAsReady = reportEmptyCbEventAsReady; }
@@ -455,7 +502,7 @@ struct Event : _ze_event_handle_t {
                getIsSignalledAsGraphInternalEvent();
     }
 
-    virtual bool isPatchPreambleCounterCompleted(int64_t timeSinceWait, bool blockOnMiss) = 0;
+    MOCKABLE_VIRTUAL bool isPatchPreambleCounterCompleted(int64_t timeSinceWait, bool blockOnMiss);
 
     static bool isBeingUsedInActiveGraphRecording(const Event *event);
 
@@ -486,6 +533,15 @@ struct Event : _ze_event_handle_t {
                                           !isAggregatedEvent(this);
     }
 
+    KernelEventCompletionData kernelEventCompletionData;
+
+    const bool tbxMode = false;
+    const bool isHeaplessModeEnabled = false;
+    const bool isDcFlushAllowed = false;
+    const bool isNonCoherentTimestampsModeEnabled = false;
+
+    bool statusQueryAssignedCompletionData = false;
+
   protected:
     Event(int index, Device *device) : device(device), index(index) {}
 
@@ -498,13 +554,59 @@ struct Event : _ze_event_handle_t {
     MOCKABLE_VIRTUAL uint64_t getCompletionTimeout() const { return completionTimeoutMs; }
 
     void unsetCmdQueue();
-    virtual void clearTimestampTagData(uint32_t partitionCount, NEO::TagNodeBase *newNode) = 0;
+    MOCKABLE_VIRTUAL void clearTimestampTagData(uint32_t partitionCount, NEO::TagNodeBase *newNode);
     void clearTimestampTagDataIfRequired(uint32_t partitionCount, NEO::TagNodeBase *node);
     bool isPatchPreambleReady(int64_t timeSinceWait, bool blockOnMiss) {
         return !isActiveExternalCbEvent() || isPatchPreambleCounterCompleted(timeSinceWait, blockOnMiss);
     }
     uint64_t *getInOrderCounterHostAddress() const;
     NEO::GraphicsAllocation *getInOrderCounterHostAllocation() const;
+
+    struct TbxDownloadState {
+        bool eventAllocation = false;
+        bool inOrderAllocation = false;
+        bool patchPreambleAllocation = false;
+
+        bool isComplete() const { return eventAllocation && inOrderAllocation && patchPreambleAllocation; }
+    };
+
+    ze_result_t waitForUserFence(uint64_t timeout, int64_t timeSinceWait);
+    void downloadAllTbxAllocations();
+
+    bool handlePreQueryStatusOperationsAndCheckCompletion();
+    void downloadTbxAllocationsForQuery();
+    bool tbxDownload(NEO::CommandStreamReceiver &csr, TbxDownloadState &state);
+    void tbxDownload(NEO::Device &device, TbxDownloadState &state);
+    TaskCountType getTaskCount(const NEO::CommandStreamReceiver &csr) const;
+    NEO::WaitStatus tryKmdWaitForHostSynchronize(NEO::CommandStreamReceiver &csrForCacheFlush,
+                                                 bool cacheFlushRequiredForHostSync,
+                                                 TaskCountType &taskCountToWaitForCacheFlush,
+                                                 bool &taskCountWaitedForCacheFlush,
+                                                 uint64_t timeoutNanoseconds);
+    NEO::WaitStatus tryUserFenceWaitForHostSynchronize(int64_t timeSinceWait);
+
+    ze_result_t calculateProfilingData();
+    ze_result_t queryStatusEventPackets(int64_t timeSinceWait, bool blockOnMiss);
+    ze_result_t queryCounterBasedEventStatus(int64_t timeSinceWait, bool blockOnMiss);
+    ze_result_t queryCounterBasedEventWithProfilingStatus(int64_t timeSinceWait, bool blockOnMiss);
+    bool pollHostPartitionCounters(const uint64_t *hostAddress, uint64_t waitValue, int64_t timeSinceWait, bool blockOnMiss) const;
+    template <typename PredicateT>
+    bool allTimestampNodes(PredicateT &&predicate) const;
+    void handleSuccessfulHostSynchronization();
+    MOCKABLE_VIRTUAL ze_result_t hostEventSetValueTimestamps(State eventState);
+    void assignAggregatedEventCompletionData();
+    MOCKABLE_VIRTUAL void assignKernelEventCompletionData(void *address);
+    void setRemainingPackets(uint64_t eventVal, uint64_t nextPacketGpuVa, void *nextPacketAddress, uint32_t packetsAlreadySet);
+    void getSynchronizedKernelTimestamps(ze_synchronized_timestamp_result_ext_t *pSynchronizedTimestampsBuffer,
+                                         const uint32_t count, const ze_kernel_timestamp_result_t *pKernelTimestampsBuffer);
+    void copyDataToEventAlloc(void *dstHostAddr, uint64_t dstGpuVa, size_t copySize, const void *copyData);
+    void copyTbxData(uint64_t dstGpuVa, size_t copySize);
+    bool isTimestampPopulated() const { return (contextEndTS != Event::STATE_CLEARED || globalEndTS != Event::STATE_CLEARED); }
+    void refreshTimestampCompletionData();
+    void synchronizeTimestampCompletionWithTimeout();
+    bool isCacheFlushRequiredForHostSync() const;
+    TaskCountType flushTagUpdateForHostSync(NEO::CommandStreamReceiver &csrForCacheFlush) const;
+    bool isGpuHangDetectedOnSignalingContexts(const NEO::CommandStreamReceiver &csrForCacheFlush) const;
 
     static const uint64_t completionTimeoutMs;
 

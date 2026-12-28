@@ -11,6 +11,7 @@
 #include "shared/source/helpers/engine_node_helper.h"
 #include "shared/source/helpers/in_order_cmd_helpers.h"
 #include "shared/source/os_interface/product_helper.h"
+#include "shared/source/utilities/tag_allocator.h"
 #include "shared/test/common/cmd_parse/gen_cmd_parse.h"
 #include "shared/test/common/helpers/engine_descriptor_helper.h"
 #include "shared/test/common/helpers/unit_test_helper.h"
@@ -21,7 +22,7 @@
 #include "level_zero/core/source/context/context.h"
 #include "level_zero/core/source/device/bcs_split.h"
 #include "level_zero/core/source/device/device.h"
-#include "level_zero/core/source/event/event_imp.h"
+#include "level_zero/core/source/event/event.h"
 #include "level_zero/core/source/gfx_core_helpers/l0_gfx_core_helper.h"
 #include "level_zero/core/test/unit_tests/fixtures/device_fixture_extended.h"
 #include "level_zero/core/test/unit_tests/fixtures/module_fixture.h"
@@ -33,29 +34,29 @@
 namespace L0 {
 namespace ult {
 
-struct InOrderFixtureMockEvent : public EventImp<uint32_t> {
-    using EventImp<uint32_t>::Event::counterBasedMode;
-    using EventImp<uint32_t>::Event::isFromIpcPool;
-    using EventImp<uint32_t>::Event::counterBasedFlags;
-    using EventImp<uint32_t>::Event::exportedIpcServerHandles;
-    using EventImp<uint32_t>::Event::externalEvent;
-    using EventImp<uint32_t>::Event::unregisterExportedIpcHandles;
-    using EventImp<uint32_t>::Event::isSharableCounterBased;
-    using EventImp<uint32_t>::Event::isTimestampEvent;
-    using EventImp<uint32_t>::Event::cbEventWithProfiling;
-    using EventImp<uint32_t>::Event::inOrderExecHelper;
-    using EventImp<uint32_t>::Event::isCbIpcCommunicationUpdateNeeded;
-    using EventImp<uint32_t>::isTimestampPopulated;
-    using EventImp<uint32_t>::eventPoolAllocation;
-    using EventImp<uint32_t>::maxPacketCount;
-    using EventImp<uint32_t>::csrs;
-    using EventImp<uint32_t>::signalScope;
-    using EventImp<uint32_t>::waitScope;
-    using EventImp<uint32_t>::unsetCmdQueue;
-    using EventImp<uint32_t>::externalInterruptId;
-    using EventImp<uint32_t>::latestUsedCmdQueue;
-    using EventImp<uint32_t>::isCompleted;
-    using EventImp<uint32_t>::isDualCopyOffloadEvent;
+struct InOrderFixtureMockEvent : public Event {
+    using Event::cbEventWithProfiling;
+    using Event::counterBasedFlags;
+    using Event::counterBasedMode;
+    using Event::csrs;
+    using Event::eventPoolAllocation;
+    using Event::exportedIpcServerHandles;
+    using Event::externalEvent;
+    using Event::externalInterruptId;
+    using Event::inOrderExecHelper;
+    using Event::isCbIpcCommunicationUpdateNeeded;
+    using Event::isCompleted;
+    using Event::isDualCopyOffloadEvent;
+    using Event::isFromIpcPool;
+    using Event::isSharableCounterBased;
+    using Event::isTimestampEvent;
+    using Event::isTimestampPopulated;
+    using Event::latestUsedCmdQueue;
+    using Event::maxPacketCount;
+    using Event::signalScope;
+    using Event::unregisterExportedIpcHandles;
+    using Event::unsetCmdQueue;
+    using Event::waitScope;
 
     void makeCounterBasedInitiallyDisabled(MultiGraphicsAllocation &poolAllocation) {
         resetInOrderTimestampNode(nullptr, 0);
@@ -549,7 +550,7 @@ struct MultiTileSynchronizedDispatchFixture : public MultiTileInOrderCmdListFixt
 };
 
 struct AggregatedBcsSplitTests : public ::testing::Test {
-    using MockEvent = WhiteBox<L0::EventImp<uint64_t>>;
+    using MockEvent = WhiteBox<L0::Event>;
 
     virtual bool useAggregatedEventsMode() const { return true; }
 

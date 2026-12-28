@@ -9,7 +9,7 @@
 
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 
-#include "level_zero/core/source/event/event_imp.h"
+#include "level_zero/core/source/event/event.h"
 #include "level_zero/core/test/unit_tests/fixtures/device_fixture.h"
 #include "level_zero/core/test/unit_tests/mocks/mock_event.h"
 
@@ -28,7 +28,7 @@ struct EventFixtureImpl : public DeviceFixture {
     DebugManagerStateRestore restorer;
 
     std::unique_ptr<L0::EventPool> eventPool = nullptr;
-    std::unique_ptr<EventImp<uint32_t>> event;
+    std::unique_ptr<Event> event;
 
     ze_event_pool_desc_t eventPoolDesc = {ZE_STRUCTURE_TYPE_EVENT_POOL_DESC};
     ze_event_desc_t eventDesc = {ZE_STRUCTURE_TYPE_EVENT_DESC};
