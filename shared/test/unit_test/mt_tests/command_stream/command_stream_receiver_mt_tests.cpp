@@ -7,14 +7,20 @@
 
 #include "shared/source/os_interface/os_thread.h"
 #include "shared/test/common/fixtures/device_fixture.h"
+#include "shared/test/common/fixtures/mock_aub_center_fixture.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
+#include "shared/test/common/helpers/engine_descriptor_helper.h"
 #include "shared/test/common/helpers/gtest_helpers.h"
 #include "shared/test/common/helpers/stream_capture.h"
+#include "shared/test/common/mocks/mock_aub_manager.h"
 #include "shared/test/common/mocks/mock_csr.h"
 #include "shared/test/common/mocks/mock_device.h"
+#include "shared/test/common/mocks/mock_tbx_csr.h"
 #include "shared/test/common/test_macros/hw_test.h"
 
+#include <atomic>
 #include <thread>
+#include <vector>
 
 using namespace NEO;
 
@@ -387,4 +393,49 @@ HWTEST_F(CommandStreamReceiverMtTest, givenDebugPauseThreadWhenTerminatingAtSeco
     EXPECT_EQ(1u, confirmationCounter);
     mockCSR->userPauseConfirmation->join();
     mockCSR->userPauseConfirmation.reset();
+}
+
+struct TbxCommandStreamReceiverMtTest : public DeviceFixture,
+                                        public MockAubCenterFixture,
+                                        public ::testing::Test {
+    TbxCommandStreamReceiverMtTest() : MockAubCenterFixture(CommandStreamReceiverType::tbx) {}
+
+    void SetUp() override {
+        DeviceFixture::setUp();
+        setMockAubCenter(*pDevice->getExecutionEnvironment()->rootDeviceEnvironments[0]);
+    }
+
+    void TearDown() override {
+        DeviceFixture::tearDown();
+    }
+};
+
+HWTEST_F(TbxCommandStreamReceiverMtTest, givenSeveralThreadsPollingSameTbxCsrWhenResubmittingStarvedHardwareContextsThenStarvedContextIsResubmittedOnceInInterval) {
+    MockTbxCsrRegisterDownloadedAllocations<FamilyType> waitingCsr{*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield()};
+    MockTbxCsrRegisterDownloadedAllocations<FamilyType> pendingCsr{*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield()};
+    auto osContext = pDevice->getMemoryManager()->createAndRegisterOsContext(&pendingCsr, EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_BCS, EngineUsage::lowPriority}, pDevice->getDeviceBitfield()));
+    pendingCsr.setupContext(*osContext);
+    pendingCsr.initializeTagAllocation();
+    pendingCsr.taskCount = 1u;
+    auto pendingHardwareContext = static_cast<MockHardwareContext *>(pendingCsr.hardwareContextController->hardwareContexts[0].get());
+    constexpr uint64_t intervalLongerThanAnyThreadSchedulingDelayNs = 3600ull * 1'000'000'000ull;
+    waitingCsr.starvedHardwareContextsResubmitIntervalNsOverride = intervalLongerThanAnyThreadSchedulingDelayNs;
+
+    constexpr uint32_t numThreads = 8;
+    std::atomic<bool> start{false};
+    std::vector<std::thread> threads;
+    for (uint32_t i = 0; i < numThreads; i++) {
+        threads.emplace_back([&] {
+            while (!start) {
+                std::this_thread::yield();
+            }
+            waitingCsr.resubmitStarvedHardwareContexts();
+        });
+    }
+    start = true;
+    for (auto &thread : threads) {
+        thread.join();
+    }
+
+    EXPECT_EQ(1u, pendingHardwareContext->resubmitCalledCount);
 }

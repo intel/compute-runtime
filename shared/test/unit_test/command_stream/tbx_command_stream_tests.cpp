@@ -2656,3 +2656,119 @@ HWTEST_F(TbxAllocationMemorySharingTests, givenAllocationMemorySharedWithSimulat
     EXPECT_TRUE(allocation->isSimulationMemoryShared());
     EXPECT_FALSE(aubManager->writeMemory2Called);
 }
+
+struct TbxStarvedHardwareContextsTest : public TbxCommandSteamSimpleTest {
+    template <typename FamilyType>
+    MockHardwareContext *registerCsrWithTaskCount(MockTbxCsrRegisterDownloadedAllocations<FamilyType> &csr, TaskCountType completedTaskCount) {
+        auto osContext = pDevice->getMemoryManager()->createAndRegisterOsContext(&csr, EngineDescriptorHelper::getDefaultDescriptor({aub_stream::ENGINE_BCS, EngineUsage::lowPriority}, pDevice->getDeviceBitfield()));
+        csr.setupContext(*osContext);
+        csr.initializeTagAllocation();
+        csr.taskCount = 1u;
+        *csr.getTagAddress() = 0u;
+        auto hardwareContext = static_cast<MockHardwareContext *>(csr.hardwareContextController->hardwareContexts[0].get());
+        hardwareContext->readMemoryResult.resize(sizeof(TagAddressType));
+        *reinterpret_cast<TagAddressType *>(hardwareContext->readMemoryResult.data()) = completedTaskCount;
+        return hardwareContext;
+    }
+};
+
+HWTEST_F(TbxStarvedHardwareContextsTest, givenOtherTbxCsrWithPendingWorkAndInactiveHardwareContextWhenResubmittingStarvedHardwareContextsThenItsHardwareContextIsResubmitted) {
+    MockTbxCsrRegisterDownloadedAllocations<FamilyType> waitingCsr{*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield()};
+    MockTbxCsrRegisterDownloadedAllocations<FamilyType> pendingCsr{*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield()};
+    auto pendingHardwareContext = registerCsrWithTaskCount(pendingCsr, 0u);
+
+    waitingCsr.resubmitStarvedHardwareContexts();
+
+    EXPECT_TRUE(pendingHardwareContext->resubmitCalled);
+    EXPECT_EQ(pendingCsr.getTagAllocation()->getGpuAddress(), pendingHardwareContext->latestGpuVaForMemoryRead);
+}
+
+HWTEST_F(TbxStarvedHardwareContextsTest, givenOtherTbxCsrWithPendingWorkAndActiveHardwareContextWhenResubmittingStarvedHardwareContextsThenItsHardwareContextIsNotResubmitted) {
+    MockTbxCsrRegisterDownloadedAllocations<FamilyType> waitingCsr{*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield()};
+    MockTbxCsrRegisterDownloadedAllocations<FamilyType> pendingCsr{*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield()};
+    auto pendingHardwareContext = registerCsrWithTaskCount(pendingCsr, 0u);
+    pendingHardwareContext->isActiveReturnValue = true;
+
+    waitingCsr.resubmitStarvedHardwareContexts();
+
+    EXPECT_FALSE(pendingHardwareContext->resubmitCalled);
+}
+
+HWTEST_F(TbxStarvedHardwareContextsTest, givenOtherTbxCsrWithCompletedWorkWhenResubmittingStarvedHardwareContextsThenItsHardwareContextIsNotResubmitted) {
+    MockTbxCsrRegisterDownloadedAllocations<FamilyType> waitingCsr{*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield()};
+    MockTbxCsrRegisterDownloadedAllocations<FamilyType> completedCsr{*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield()};
+    auto completedHardwareContext = registerCsrWithTaskCount(completedCsr, 1u);
+
+    waitingCsr.resubmitStarvedHardwareContexts();
+
+    EXPECT_FALSE(completedHardwareContext->resubmitCalled);
+    EXPECT_TRUE(completedHardwareContext->readMemoryCalled);
+    EXPECT_EQ(0u, *completedCsr.getTagAddress());
+    EXPECT_FALSE(completedCsr.downloadedAllocations.contains(completedCsr.getTagAllocation()));
+}
+
+HWTEST_F(TbxStarvedHardwareContextsTest, givenOtherTbxCsrOwnedByAnotherThreadWhenResubmittingStarvedHardwareContextsThenItIsSkippedAndNextTbxCsrWithPendingWorkIsResubmitted) {
+    MockTbxCsrRegisterDownloadedAllocations<FamilyType> waitingCsr{*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield()};
+    MockTbxCsrRegisterDownloadedAllocations<FamilyType> ownedCsr{*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield()};
+    MockTbxCsrRegisterDownloadedAllocations<FamilyType> pendingCsr{*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield()};
+    auto ownedHardwareContext = registerCsrWithTaskCount(ownedCsr, 0u);
+    auto pendingHardwareContext = registerCsrWithTaskCount(pendingCsr, 0u);
+    ownedCsr.tryObtainUniqueOwnershipFails = true;
+
+    waitingCsr.resubmitStarvedHardwareContexts();
+
+    EXPECT_FALSE(ownedHardwareContext->resubmitCalled);
+    EXPECT_FALSE(ownedHardwareContext->readMemoryCalled);
+    EXPECT_TRUE(pendingHardwareContext->resubmitCalled);
+}
+
+HWTEST_F(TbxStarvedHardwareContextsTest, givenStarvedHardwareContextsResubmittedRecentlyWhenResubmittingAgainThenNothingIsResubmittedUntilIntervalPasses) {
+    MockTbxCsrRegisterDownloadedAllocations<FamilyType> waitingCsr{*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield()};
+    MockTbxCsrRegisterDownloadedAllocations<FamilyType> pendingCsr{*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield()};
+    auto pendingHardwareContext = registerCsrWithTaskCount(pendingCsr, 0u);
+
+    waitingCsr.resubmitStarvedHardwareContexts();
+    EXPECT_TRUE(pendingHardwareContext->resubmitCalled);
+
+    pendingHardwareContext->resubmitCalled = false;
+    waitingCsr.resubmitStarvedHardwareContexts();
+    EXPECT_FALSE(pendingHardwareContext->resubmitCalled);
+
+    waitingCsr.lastStarvedHardwareContextsResubmitTime -= TbxCommandStreamReceiverHw<FamilyType>::starvedHardwareContextsResubmitIntervalNs;
+    waitingCsr.resubmitStarvedHardwareContexts();
+    EXPECT_TRUE(pendingHardwareContext->resubmitCalled);
+}
+
+HWTEST_F(TbxStarvedHardwareContextsTest, givenTwoTbxCsrsWithPendingWorkWhenResubmittingStarvedHardwareContextsThenCsrsAreResubmittedOneAtATimeInTurns) {
+    MockTbxCsrRegisterDownloadedAllocations<FamilyType> waitingCsr{*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield()};
+    MockTbxCsrRegisterDownloadedAllocations<FamilyType> pendingCsr0{*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield()};
+    MockTbxCsrRegisterDownloadedAllocations<FamilyType> pendingCsr1{*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield()};
+    auto pendingHardwareContext0 = registerCsrWithTaskCount(pendingCsr0, 0u);
+    auto pendingHardwareContext1 = registerCsrWithTaskCount(pendingCsr1, 0u);
+
+    waitingCsr.resubmitStarvedHardwareContexts();
+    EXPECT_TRUE(pendingHardwareContext0->resubmitCalled);
+    EXPECT_FALSE(pendingHardwareContext1->resubmitCalled);
+
+    pendingHardwareContext0->resubmitCalled = false;
+    waitingCsr.lastStarvedHardwareContextsResubmitTime -= TbxCommandStreamReceiverHw<FamilyType>::starvedHardwareContextsResubmitIntervalNs;
+    waitingCsr.resubmitStarvedHardwareContexts();
+    EXPECT_FALSE(pendingHardwareContext0->resubmitCalled);
+    EXPECT_TRUE(pendingHardwareContext1->resubmitCalled);
+}
+
+HWTEST_F(TbxStarvedHardwareContextsTest, givenOtherTbxCsrWithPendingWorkWhenTbxCsrPollsTagWhileFlushingSubmissionsThenStarvedHardwareContextIsResubmitted) {
+    MockTbxCsrRegisterDownloadedAllocations<FamilyType> waitingCsr{*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield()};
+    MockOsContext osContext(0, EngineDescriptorHelper::getDefaultDescriptor(pDevice->getDeviceBitfield()));
+    waitingCsr.setupContext(osContext);
+    waitingCsr.initializeTagAllocation();
+    *waitingCsr.getTagAddress() = 0u;
+    waitingCsr.latestFlushedTaskCount = 1u;
+
+    MockTbxCsrRegisterDownloadedAllocations<FamilyType> pendingCsr{*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield()};
+    auto pendingHardwareContext = registerCsrWithTaskCount(pendingCsr, 0u);
+
+    waitingCsr.flushSubmissionsAndDownloadAllocations(1u, true);
+
+    EXPECT_TRUE(pendingHardwareContext->resubmitCalled);
+}

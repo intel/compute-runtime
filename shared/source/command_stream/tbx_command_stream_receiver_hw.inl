@@ -40,6 +40,7 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <vector>
 
 namespace NEO {
 
@@ -447,13 +448,60 @@ TaskCountType TbxCommandStreamReceiverHw<GfxFamily>::peekCompletedTaskCount() co
         return 0u;
     }
 
+    return getCompletedTaskCountFromTags(this->getTagAddress());
+}
+
+template <typename GfxFamily>
+TaskCountType TbxCommandStreamReceiverHw<GfxFamily>::getCompletedTaskCountFromTags(const volatile TagAddressType *tags) const {
     auto completedTaskCount = std::numeric_limits<TaskCountType>::max();
-    volatile TagAddressType *pollAddress = this->getTagAddress();
     for (uint32_t i = 0; i < this->activePartitions; i++) {
-        completedTaskCount = std::min(completedTaskCount, static_cast<TaskCountType>(*pollAddress));
-        pollAddress = ptrOffset(pollAddress, this->immWritePostSyncWriteOffset);
+        completedTaskCount = std::min(completedTaskCount, static_cast<TaskCountType>(*tags));
+        tags = ptrOffset(tags, this->immWritePostSyncWriteOffset);
     }
     return completedTaskCount;
+}
+
+template <typename GfxFamily>
+TaskCountType TbxCommandStreamReceiverHw<GfxFamily>::readCompletedTaskCountFromSimulator() {
+    auto &tagAllocation = *this->getTagAllocation();
+    uint64_t tagsGpuAddress = 0;
+    void *tagsCpuAddress = nullptr;
+    size_t tagAllocationSize = 0;
+    this->getParametersForMemory(tagAllocation, tagsGpuAddress, tagsCpuAddress, tagAllocationSize);
+    const size_t tagsSize = (this->activePartitions - 1) * this->immWritePostSyncWriteOffset + sizeof(TagAddressType);
+    std::vector<uint8_t> tags(tagsSize);
+    hardwareContextController->readMemory(tagsGpuAddress, tags.data(), tagsSize, this->getMemoryBank(&tagAllocation), tagAllocation.getUsedPageSize());
+    return getCompletedTaskCountFromTags(reinterpret_cast<const TagAddressType *>(tags.data()));
+}
+
+template <typename GfxFamily>
+void TbxCommandStreamReceiverHw<GfxFamily>::resubmitStarvedHardwareContexts() {
+    auto lastResubmitTime = lastStarvedHardwareContextsResubmitTime.load();
+    const auto currentTime = HostClock::getCurrentTimeInNs();
+    if ((currentTime - lastResubmitTime) < getStarvedHardwareContextsResubmitIntervalNs() ||
+        !lastStarvedHardwareContextsResubmitTime.compare_exchange_strong(lastResubmitTime, currentTime)) {
+        return;
+    }
+
+    const auto &engines = this->executionEnvironment.memoryManager->getRegisteredEngines(this->rootDeviceIndex);
+    const auto firstEngineIndex = nextStarvedHardwareContextsEngineIndex.load();
+    for (size_t i = 0; i < engines.size(); i++) {
+        const auto engineIndex = (firstEngineIndex + i) % engines.size();
+        auto csr = engines[engineIndex].commandStreamReceiver;
+        if (!csr->isTbxMode() || csr->peekTaskCount() == 0) {
+            continue;
+        }
+        auto tbxCsr = static_cast<TbxCommandStreamReceiverHw<GfxFamily> *>(csr);
+        auto lock = tbxCsr->tryObtainUniqueOwnership();
+        if (!lock.owns_lock() || !tbxCsr->hardwareContextController || !tbxCsr->getTagAllocation()) {
+            continue;
+        }
+        if (tbxCsr->peekTaskCount() > tbxCsr->readCompletedTaskCountFromSimulator()) {
+            tbxCsr->hardwareContextController->resubmitInactiveContexts();
+            nextStarvedHardwareContextsEngineIndex = engineIndex + 1;
+            return;
+        }
+    }
 }
 
 template <typename GfxFamily>
@@ -468,6 +516,7 @@ TaskCountType TbxCommandStreamReceiverHw<GfxFamily>::waitForCompletionOfTaskCoun
                 return this->peekCompletedTaskCount();
             }
             this->downloadAllocation(*this->getTagAllocation());
+            this->resubmitStarvedHardwareContexts();
             const auto elapsedMs = static_cast<uint64_t>(HostClock::getElapsedTimeInMs(waitStartTime, HostClock::getCurrentTimeInNs()));
             if (elapsedMs > this->getNonBlockingDownloadTimeoutMs()) {
                 break;
@@ -558,6 +607,7 @@ void TbxCommandStreamReceiverHw<GfxFamily>::flushSubmissionsAndDownloadAllocatio
                 return;
             }
             this->downloadAllocation(*this->getTagAllocation());
+            this->resubmitStarvedHardwareContexts();
         }
         pollAddress = ptrOffset(pollAddress, this->immWritePostSyncWriteOffset);
     }
@@ -655,6 +705,7 @@ void TbxCommandStreamReceiverHw<GfxFamily>::downloadAllocations(bool blockingWai
     for (uint32_t i = 0; i < this->activePartitions; i++) {
         if (*pollAddress < waitTaskCount) {
             this->downloadAllocation(*this->getTagAllocation());
+            this->resubmitStarvedHardwareContexts();
 
             const auto waitStartTime = HostClock::getCurrentTimeInNs();
 
@@ -672,6 +723,7 @@ void TbxCommandStreamReceiverHw<GfxFamily>::downloadAllocations(bool blockingWai
                     }
                 }
                 this->downloadAllocation(*this->getTagAllocation());
+                this->resubmitStarvedHardwareContexts();
             }
         }
 

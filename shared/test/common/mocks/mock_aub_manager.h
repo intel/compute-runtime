@@ -14,6 +14,8 @@
 #include "aubstream/aubstream.h"
 #include "aubstream/hardware_context.h"
 
+#include <algorithm>
+#include <atomic>
 #include <functional>
 #include <optional>
 #include <unordered_map>
@@ -57,14 +59,19 @@ struct MockHardwareContext : public aub_stream::HardwareContext {
     void readMemory(uint64_t gfxAddress, void *memory, size_t size, uint32_t memoryBank, size_t pageSize) override {
         readMemoryCalled = true;
         latestGpuVaForMemoryRead = gfxAddress;
+        std::copy_n(readMemoryResult.begin(), std::min(size, readMemoryResult.size()), static_cast<uint8_t *>(memory));
     }
     void dumpBufferBIN(uint64_t gfxAddress, size_t size) override { dumpBufferBINCalled = true; }
     void dumpSurface(const SurfaceInfo &surfaceInfo) override { dumpSurfaceCalled = true; }
     void pollForFenceCompletion() override {}
     bool isActive() override { return isActiveReturnValue; }
-    void resubmit() override { resubmitCalled = true; }
+    void resubmit() override {
+        resubmitCalled = true;
+        resubmitCalledCount++;
+    }
 
     std::vector<aub_stream::AllocationParams> storedAllocationParams;
+    std::vector<uint8_t> readMemoryResult;
     std::vector<std::pair<uint32_t, uint32_t>> writtenMmios;
     uint64_t latestGpuVaForMemoryRead = 0;
     bool storeAllocationParams = false;
@@ -75,6 +82,7 @@ struct MockHardwareContext : public aub_stream::HardwareContext {
     bool pollForCompletionWithTimeoutResult = true;
     bool isActiveReturnValue = false;
     bool resubmitCalled = false;
+    std::atomic<uint32_t> resubmitCalledCount{0};
     bool writeAndSubmitCalled = false;
     bool submitCalled = false;
     bool writeMemory2Called = false;
