@@ -787,6 +787,9 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernelIndirect(ze_
     if (ret != ZE_RESULT_SUCCESS) {
         return ret;
     }
+    if (isPeerAccessRefused(&pDispatchArgumentsBuffer, sizeof(ze_group_count_t), nullptr)) {
+        return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+    }
 
     CmdListWaitEventParameters waitEventsParameters = {
         .outWaitCmds = nullptr,
@@ -956,6 +959,10 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchMultipleKernelsInd
         if (validationStatus != ZE_RESULT_SUCCESS) {
             return validationStatus;
         }
+    }
+    if (isPeerAccessRefused(pNumLaunchArguments, sizeof(uint32_t), nullptr) ||
+        isPeerAccessRefused(pLaunchArgumentsBuffer, numKernels * sizeof(ze_group_count_t), nullptr)) {
+        return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
     }
 
     auto immediateInitStatus = ensureImmediateResourcesInitialized();
@@ -1250,6 +1257,9 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendImageCopyFromMemoryExt(z
     uint64_t bufferSize = 0;
     resolveImagePitchesAndBufferSize(image, pDstRegion, srcRowPitch, srcSlicePitchCalculated, bufferSize);
 
+    if (isPeerAccessRefused(srcPtr, bufferSize, nullptr)) {
+        return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+    }
     auto allocationStruct = resolveAlignedAllocation(this->device, srcPtr, bufferSize, nullptr, {.sharedSystemEnabled = sharedSystemEnabled, .hostCopyAllowed = true, .checkRemoteRead = true});
     if (isRemoteReadDenied(allocationStruct.svmAllocData)) [[unlikely]] {
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;
@@ -1485,6 +1495,9 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendImageCopyToMemoryExt(voi
     uint64_t bufferSize = 0;
     resolveImagePitchesAndBufferSize(image, pSrcRegion, destRowPitch, destSlicePitchCalculated, bufferSize);
 
+    if (isPeerAccessRefused(dstPtr, bufferSize, nullptr)) {
+        return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+    }
     auto allocationStruct = resolveAlignedAllocation(this->device, dstPtr, bufferSize, nullptr, {.sharedSystemEnabled = sharedSystemEnabled});
     if (allocationStruct.alloc == nullptr && sharedSystemEnabled == false) {
         return ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY;
@@ -2712,6 +2725,9 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopy(void *dstptr,
     }
 
     auto allocSize = NEO::getIfValid(memoryCopyParams.bcsSplitTotalDstSize, size);
+    if (isPeerAccessRefused(dstptr, size, dstAllocInfo) || isPeerAccessRefused(srcptr, size, srcAllocInfo)) {
+        return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+    }
     auto dstAllocationStruct = resolveAlignedAllocation(this->device, NEO::getIfValid(memoryCopyParams.bcsSplitBaseDstPtr, dstptr), allocSize, dstAllocInfo, {.sharedSystemEnabled = sharedSystemEnabled, .copyOffload = isCopyOffloadEnabled()});
     auto srcAllocationStruct = resolveAlignedAllocation(this->device, NEO::getIfValid(memoryCopyParams.bcsSplitBaseSrcPtr, srcptr), allocSize, srcAllocInfo, {.sharedSystemEnabled = sharedSystemEnabled, .hostCopyAllowed = true, .copyOffload = isCopyOffloadEnabled(), .checkRemoteRead = true});
 
@@ -2991,6 +3007,9 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopyRegion(void *d
 
     size_t dstAllocSize = NEO::getIfValid(memoryCopyParams.bcsSplitTotalDstSize, dstSize);
     size_t srcAllocSize = NEO::getIfValid(memoryCopyParams.bcsSplitTotalSrcSize, srcSize);
+    if (isPeerAccessRefused(dstPtr, dstSize, &memoryCopyParams.dstAllocInfo) || isPeerAccessRefused(srcPtr, srcSize, &memoryCopyParams.srcAllocInfo)) {
+        return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+    }
 
     auto dstAllocationStruct = resolveAlignedAllocation(this->device, NEO::getIfValid(memoryCopyParams.bcsSplitBaseDstPtr, dstPtr), dstAllocSize, &memoryCopyParams.dstAllocInfo, {.sharedSystemEnabled = sharedSystemEnabled, .copyOffload = isCopyOffloadEnabled()});
     auto srcAllocationStruct = resolveAlignedAllocation(this->device, NEO::getIfValid(memoryCopyParams.bcsSplitBaseSrcPtr, srcPtr), srcAllocSize, &memoryCopyParams.srcAllocInfo, {.sharedSystemEnabled = sharedSystemEnabled, .hostCopyAllowed = true, .copyOffload = isCopyOffloadEnabled(), .checkRemoteRead = true});
@@ -3408,6 +3427,10 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendMemoryFill(void *ptr,
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
 
+    if (isPeerAccessRefused(ptr, size, &memoryCopyParams.dstAllocInfo)) {
+        return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+    }
+
     memoryCopyParams.waitEventsParameters.waitForImplicitInOrderDependency = true;
     ze_result_t res = prepareAppend({.signalEvent = signalEvent, .numWaitEvents = numWaitEvents, .phWaitEvents = phWaitEvents}, memoryCopyParams.waitEventsParameters);
     if (res != ZE_RESULT_SUCCESS) {
@@ -3682,6 +3705,8 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendBlitFill(void *ptr, cons
 
     if (this->maxFillPatternSizeForCopyEngine < patternSize) {
         return ZE_RESULT_ERROR_INVALID_SIZE;
+    } else if (isPeerAccessRefused(ptr, size, &memoryCopyParams.dstAllocInfo)) {
+        return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
     } else {
         const bool dualStreamCopyOffloadOperation = isDualStreamCopyOffloadOperation(memoryCopyParams.copyOffloadAllowed);
         const bool isCopyOnlySignaling = isCopyOnly(dualStreamCopyOffloadOperation) && (!useAdditionalBlitProperties || size == 0);
@@ -4690,6 +4715,10 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendWriteGlobalTimestamp(
     uint64_t *dstptr, ze_event_handle_t hSignalEvent,
     uint32_t numWaitEvents, ze_event_handle_t *phWaitEvents,
     CmdListWaitEventParameters &waitEventParams) {
+    if (isPeerAccessRefused(dstptr, sizeof(uint64_t), nullptr)) {
+        return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+    }
+
     auto signalEvent = Event::fromHandle(hSignalEvent);
     ze_result_t ret = prepareAppend({.signalEvent = signalEvent, .numWaitEvents = numWaitEvents, .phWaitEvents = phWaitEvents}, waitEventParams);
     if (ret != ZE_RESULT_SUCCESS) {
@@ -4743,6 +4772,9 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendQueryKernelTimestamps(
     const size_t *pOffsets, ze_event_handle_t hSignalEvent,
     uint32_t numWaitEvents, ze_event_handle_t *phWaitEvents,
     CmdListWaitEventParameters &waitEventsParameters) {
+    if (numEvents > 0 && (isPeerAccessRefused(dstptr, sizeof(ze_kernel_timestamp_result_t) * numEvents, nullptr) || isPeerAccessRefused(pOffsets, sizeof(size_t) * numEvents, nullptr))) {
+        return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+    }
     if (isCopyOnly(false)) {
         return appendQueryKernelTimestampsBlit(numEvents, phEvents, dstptr, pOffsets, hSignalEvent, numWaitEvents, phWaitEvents, waitEventsParameters);
     }
@@ -5252,6 +5284,11 @@ inline bool isLocalMemoryForSplit(bool allocFound, const NEO::SvmAllocationData 
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
+bool CommandListCoreFamily<gfxCoreFamily>::isPeerAccessRefused(const void *ptr, size_t size, const MemAllocInfo *allocInfo) {
+    return (allocInfo == nullptr || allocInfo->explicitAlloc == nullptr) && this->device->getDriverHandle()->isPeerAccessRefused(this->device, ptr, size);
+}
+
+template <GFXCORE_FAMILY gfxCoreFamily>
 bool CommandListCoreFamily<gfxCoreFamily>::isRemoteAlloc(NEO::SvmAllocationData *allocData) const {
     auto driver = this->device->getDriverHandle();
 
@@ -5301,6 +5338,12 @@ bool CommandListCoreFamily<gfxCoreFamily>::isAppendSplitNeeded(void *dstPtr, con
     bool dstAllocFound = this->device->getDriverHandle()->findAllocationDataForRange(dstPtr, size, dstAllocData);
 
     if (isRemoteReadDenied(srcAllocData)) [[unlikely]] {
+        return false;
+    }
+
+    auto driverHandle = this->device->getDriverHandle();
+    if ((isRemoteAlloc(dstAllocData) && driverHandle->isPeerAccessRefused(this->device, dstAllocData)) ||
+        (isRemoteAlloc(srcAllocData) && driverHandle->isPeerAccessRefused(this->device, srcAllocData))) [[unlikely]] {
         return false;
     }
 
@@ -5574,6 +5617,9 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendWaitOnMemory(void *desc,
         signalEvent = Event::fromHandle(signalEventHandle);
     }
 
+    if (isPeerAccessRefused(ptr, sizeof(uint32_t), nullptr)) {
+        return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+    }
     auto srcAllocationStruct = resolveAlignedAllocation(this->device, ptr, sizeof(uint32_t), nullptr, {});
     if (srcAllocationStruct.alloc == nullptr) {
         return ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY;
@@ -5646,6 +5692,9 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendWriteToMemory(void *desc
     auto descriptor = reinterpret_cast<zex_write_to_mem_desc_t *>(desc);
 
     size_t bufSize = sizeof(uint64_t);
+    if (isPeerAccessRefused(ptr, bufSize, nullptr)) {
+        return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+    }
     auto dstAllocationStruct = resolveAlignedAllocation(this->device, ptr, bufSize, nullptr, {});
     if (dstAllocationStruct.alloc == nullptr) {
         return ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY;

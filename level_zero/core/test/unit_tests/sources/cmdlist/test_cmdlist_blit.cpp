@@ -2689,6 +2689,42 @@ HWTEST2_F(MultiRootAggregatedBcsSplitTests, givenRemoteAllocWhenCopyRequestedThe
     context->freeMem(remoteAlloc);
 }
 
+HWTEST2_F(MultiRootAggregatedBcsSplitTests, givenPeerAccessDisabledWhenCopyRequestedWithRemoteAllocThenSplitIsSkippedAndNothingIsAppended, IsAtLeastXeHpcCore) {
+    auto device1 = driverHandle->devices[1];
+
+    auto ptr = allocHostMem();
+    auto remoteAlloc = allocDeviceMem(device1);
+    auto cmdListHw = static_cast<WhiteBox<L0::CommandListCoreFamilyImmediate<FamilyType::gfxCoreFamily>> *>(cmdList.get());
+    auto cmdStream = cmdListHw->getCmdContainer().getCommandStream();
+    device->getNEODevice()->setPeerAccess(*device1->getNEODevice(), false);
+    const auto usedBefore = cmdStream->getUsed();
+
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, cmdListHw->appendMemoryCopy(remoteAlloc, ptr, copySize, nullptr, 0, nullptr, copyParams));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, cmdListHw->appendMemoryCopy(ptr, remoteAlloc, copySize, nullptr, 0, nullptr, copyParams));
+    EXPECT_TRUE(bcsSplit->events.getEventResources().packages.empty());
+    EXPECT_EQ(usedBefore, cmdStream->getUsed());
+
+    context->freeMem(ptr);
+    context->freeMem(remoteAlloc);
+}
+
+HWTEST2_F(MultiRootAggregatedBcsSplitTests, givenPeerAccessDisabledWhenCopyRequestedBetweenHostAllocAndLocalAllocOnSecondRootDeviceThenSplitIsNeeded, IsAtLeastXeHpcCore) {
+    device = driverHandle->devices[1];
+    cmdList = createCmdList(true);
+    device->getNEODevice()->setPeerAccess(*driverHandle->devices[0]->getNEODevice(), false);
+
+    auto hostAlloc = allocHostMem();
+    auto localAlloc = allocDeviceMem(device);
+    auto cmdListHw = static_cast<WhiteBox<L0::CommandListCoreFamilyImmediate<FamilyType::gfxCoreFamily>> *>(cmdList.get());
+    NEO::TransferDirection direction;
+
+    EXPECT_TRUE(cmdListHw->isAppendSplitNeeded(localAlloc, hostAlloc, copySize, direction));
+    EXPECT_TRUE(cmdListHw->isAppendSplitNeeded(hostAlloc, localAlloc, copySize, direction));
+
+    context->freeMem(hostAlloc);
+    context->freeMem(localAlloc);
+}
+
 struct MultiTileAggregatedBcsSplitTests : public AggregatedBcsSplitTests {
     void SetUp() override {
         expectedTileCount = 2;

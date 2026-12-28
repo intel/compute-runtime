@@ -32,6 +32,8 @@ struct KernelArgInfo {
     uint32_t allocId;
     uint32_t allocIdMemoryManagerCounter;
     bool isSetToNullptr = false;
+    bool isRemote = false;
+    bool isPeerAccessRefused = false;
 
     bool operator==(const KernelArgInfo &) const = default;
 };

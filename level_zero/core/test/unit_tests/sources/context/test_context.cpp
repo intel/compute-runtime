@@ -527,6 +527,41 @@ TEST_F(MultiDeviceContextTests,
     EXPECT_EQ(0u, driverHandle->sharedMakeResidentAllocations.count(ptr));
 }
 
+TEST_F(MultiDeviceContextWithoutDeviceUsmReuseTests, givenPeerAccessDisabledWhenMakingMemoryResidentOnPeerThenUnsupportedFeatureIsReturnedAndExistingImportCanBeEvicted) {
+    DebugManagerStateRestore restorer;
+    NEO::debugManager.flags.EnableDeviceUsmAllocationPool.set(0);
+    auto &rootDeviceEnvironments = driverHandle->devices[0]->getNEODevice()->getExecutionEnvironment()->rootDeviceEnvironments;
+    for (auto i = 0u; i < 3u; i++) {
+        rootDeviceEnvironments[i]->memoryOperationsInterface = std::make_unique<NEO::MockMemoryOperations>();
+    }
+
+    L0::Device *ownerDevice = driverHandle->devices[0];
+    L0::Device *peerDevice = driverHandle->devices[1];
+    const size_t size = 4096;
+    void *imported = nullptr;
+    void *notImported = nullptr;
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->allocDeviceMem(ownerDevice->toHandle(), &deviceDesc, size, 0, &imported));
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->allocDeviceMem(ownerDevice->toHandle(), &deviceDesc, size, 0, &notImported));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->makeMemoryResident(peerDevice->toHandle(), imported, size));
+
+    ownerDevice->getNEODevice()->setPeerAccess(*peerDevice->getNEODevice(), false);
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, context->makeMemoryResident(peerDevice->toHandle(), notImported, size));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, context->makeMemoryResident(peerDevice->subDevices[0]->toHandle(), notImported, size));
+    EXPECT_FALSE(peerDevice->peerAllocations.allocations.contains(notImported));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->makeMemoryResident(ownerDevice->toHandle(), notImported, size));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->evictMemory(peerDevice->toHandle(), imported, size));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, context->makeMemoryResident(peerDevice->toHandle(), imported, size));
+
+    void *thirdRootPtr = nullptr;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->allocDeviceMem(driverHandle->devices[2]->toHandle(), &deviceDesc, size, 0, &thirdRootPtr));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->makeMemoryResident(peerDevice->toHandle(), thirdRootPtr, size));
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(thirdRootPtr));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(notImported));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(imported));
+}
+
 TEST_F(MultiDeviceContextWithoutDeviceUsmReuseTests,
        givenDeviceMemoryOfRootDeviceWhenMakeMemoryResidentCalledOnPeerRootDeviceAndThenOnItsSubDeviceThenSubDeviceReusesPeerAllocationOfItsRootDevice) {
     DebugManagerStateRestore restorer;

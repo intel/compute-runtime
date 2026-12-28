@@ -1406,6 +1406,23 @@ TEST_F(AllocUsmDeviceEnabledSinglePoolMemoryTest, givenIpcExportedPooledAllocati
     EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(nextAllocation));
 }
 
+TEST_F(AllocUsmMultiDeviceEnabledSinglePoolMemoryTest, givenPeerAccessDisabledWhenMakingPooledAllocationResidentOnPeerThenUnsupportedFeatureIsReturned) {
+    initDriverImp();
+    auto mockDeviceMemAllocPool = reinterpret_cast<MockUsmMemAllocPool *>(l0Devices[0]->getNEODevice()->getDeviceUsmMemAllocPoolFacade().getPool());
+    ASSERT_NE(nullptr, mockDeviceMemAllocPool);
+
+    void *allocation = nullptr;
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->allocDeviceMem(l0Devices[0], &deviceDesc, 1u, 0u, &allocation));
+    ASSERT_TRUE(mockDeviceMemAllocPool->isInPoolRange(allocation));
+
+    l0Devices[0]->getNEODevice()->setPeerAccess(*l0Devices[1]->getNEODevice(), false);
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, context->makeMemoryResident(l0Devices[1], allocation, 1u));
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(allocation));
+    context->destroy();
+}
+
 TEST_F(AllocUsmMultiDeviceEnabledSinglePoolMemoryTest, givenPooledAllocationWhenCallingResidencyOperationsThenSkipIfAllowed) {
     initDriverImp();
     auto mockDeviceMemAllocPool = reinterpret_cast<MockUsmMemAllocPool *>(l0Devices[0]->getNEODevice()->getDeviceUsmMemAllocPoolFacade().getPool());

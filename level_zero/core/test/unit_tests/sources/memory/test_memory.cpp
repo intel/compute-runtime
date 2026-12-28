@@ -5688,6 +5688,121 @@ HWTEST_F(MultipleDevicePeerAllocationTest, givenRemoteReadDeniedSourceOwnedByOth
     context->freeMem(dstPtr);
 }
 
+HWTEST_F(MultipleDevicePeerAllocationTest, givenPeerAccessDisabledWhenGettingPeerAllocationThenOnlyDriverInternalImportSucceeds) {
+    L0::Device *device0 = driverHandle->devices[0];
+    L0::Device *device1 = driverHandle->devices[1];
+
+    void *ptr = nullptr;
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->allocDeviceMem(device0->toHandle(), &deviceDesc, 1024, 1, &ptr));
+    auto allocData = driverHandle->getSvmAllocsManager()->getSVMAlloc(ptr);
+    ASSERT_NE(nullptr, allocData);
+
+    device0->getNEODevice()->setPeerAccess(*device1->getNEODevice(), false);
+    EXPECT_TRUE(driverHandle->isPeerAccessRefused(device1, allocData));
+    EXPECT_EQ(nullptr, driverHandle->getPeerAllocation(device1, allocData, ptr, nullptr, nullptr, false));
+    EXPECT_EQ(nullptr, driverHandle->getPeerAllocation(device1->subDevices[0], allocData, ptr, nullptr, nullptr, false));
+    EXPECT_EQ(0u, device1->peerAllocations.getNumAllocs());
+    EXPECT_NE(nullptr, driverHandle->getCounterPeerAllocation(device1, *allocData->gpuAllocations.getDefaultGraphicsAllocation()));
+
+    device0->getNEODevice()->setPeerAccess(*device1->getNEODevice(), true);
+    EXPECT_NE(nullptr, driverHandle->getPeerAllocation(device1, allocData, ptr, nullptr, nullptr, false));
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(ptr));
+}
+
+HWTEST_F(MultipleDevicePeerAllocationTest, givenPeerAccessDisabledWhenResolvingPeerBufferForCommandsThenUnsupportedFeatureIsReturnedWithoutResidency) {
+    L0::Device *device0 = driverHandle->devices[0];
+    L0::Device *device1 = driverHandle->devices[1];
+
+    size_t size = 1024;
+    void *ptr = nullptr;
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->allocDeviceMem(device0->toHandle(), &deviceDesc, size, 1u, &ptr));
+    device0->getNEODevice()->setPeerAccess(*device1->getNEODevice(), false);
+
+    NEO::GraphicsAllocation *bufferAlloc = nullptr;
+    L0::MCL::GpuAddress gpuAddress = 0u;
+    NEO::SvmAllocationData *bufferAllocData = nullptr;
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, L0::MCL::getBufferGpuAddress(ptr, device1, bufferAlloc, gpuAddress, bufferAllocData));
+
+    auto commandList = std::make_unique<::L0::ult::CommandListCoreFamily<FamilyType::gfxCoreFamily>>();
+    commandList->initialize(device1, NEO::EngineGroupType::renderCompute, 0u);
+    auto residencyCountBefore = commandList->getCmdContainer().getResidencyContainer().size();
+    AlignedAllocationData outData = commandList->resolveAlignedAllocation(device1, ptr, size, nullptr, {});
+    EXPECT_EQ(nullptr, outData.alloc);
+    EXPECT_EQ(residencyCountBefore, commandList->getCmdContainer().getResidencyContainer().size());
+    EXPECT_EQ(0u, device1->peerAllocations.getNumAllocs());
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(ptr));
+}
+
+HWTEST_F(MultipleDevicePeerAllocationTest, givenPeerAccessDisabledWhenSettingPeerKernelArgumentThenItIsRefusedAndPatchedToNullUntilAccessIsEnabled) {
+    L0::Device *device0 = driverHandle->devices[0];
+    L0::Device *device1 = driverHandle->devices[1];
+
+    void *ptr = nullptr;
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->allocDeviceMem(device0->toHandle(), &deviceDesc, 1024, 1u, &ptr));
+
+    MultipleDevicePeerAllocationTest::createModuleFromMockBinary(device1);
+    createKernel();
+    const auto &argAsPtr = kernel->getImmutableData()->getDescriptor().payloadMappings.explicitArgs[0].as<NEO::ArgDescPointer>();
+    auto patchLocation = const_cast<uint8_t *>(ptrOffset(kernel->getCrossThreadData(), argAsPtr.stateless));
+    memset(patchLocation, 0xff, argAsPtr.pointerSize);
+
+    device0->getNEODevice()->setPeerAccess(*device1->getNEODevice(), false);
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, kernel->setArgBuffer(0, sizeof(ptr), &ptr));
+    EXPECT_TRUE(kernel->getKernelArgInfos()[0].isPeerAccessRefused);
+    const uint64_t zero = 0u;
+    EXPECT_EQ(0, memcmp(patchLocation, &zero, argAsPtr.pointerSize));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, kernel->setArgBuffer(0, sizeof(ptr), &ptr));
+
+    device0->getNEODevice()->setPeerAccess(*device1->getNEODevice(), true);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, kernel->setArgBuffer(0, sizeof(ptr), &ptr));
+    EXPECT_FALSE(kernel->getKernelArgInfos()[0].isPeerAccessRefused);
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(ptr));
+}
+
+HWTEST_F(MultipleDevicePeerAllocationTest, givenPeerKernelArgumentSetWhenSamePointerIsSetAgainThenItIsRecheckedOnlyWhilePeerAccessIsDisabled) {
+    MemoryManagerOpenIpcMock *fixtureMemoryManager = static_cast<MemoryManagerOpenIpcMock *>(currMemoryManager);
+    L0::Device *device0 = driverHandle->devices[0];
+    L0::Device *device1 = driverHandle->devices[1];
+
+    void *ptr = nullptr;
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->allocDeviceMem(device0->toHandle(), &deviceDesc, 1024, 1u, &ptr));
+
+    MultipleDevicePeerAllocationTest::createModuleFromMockBinary(device1);
+    createKernel();
+    EXPECT_EQ(ZE_RESULT_SUCCESS, kernel->setArgBuffer(0, sizeof(ptr), &ptr));
+    EXPECT_TRUE(kernel->getKernelArgInfos()[0].isRemote);
+
+    const auto &argAsPtr = kernel->getImmutableData()->getDescriptor().payloadMappings.explicitArgs[0].as<NEO::ArgDescPointer>();
+    auto patchLocation = const_cast<uint8_t *>(ptrOffset(kernel->getCrossThreadData(), argAsPtr.stateless));
+    const uint64_t sentinel = 0x1234;
+    memcpy(patchLocation, &sentinel, argAsPtr.pointerSize);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, kernel->setArgBuffer(0, sizeof(ptr), &ptr));
+    EXPECT_EQ(0, memcmp(patchLocation, &sentinel, argAsPtr.pointerSize));
+
+    void *otherPtr = nullptr;
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->allocDeviceMem(device0->toHandle(), &deviceDesc, 1024, 1u, &otherPtr));
+    device0->getNEODevice()->setPeerAccess(*device1->getNEODevice(), false);
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, kernel->setArgBuffer(0, sizeof(ptr), &ptr));
+
+    device0->getNEODevice()->setPeerAccess(*device1->getNEODevice(), true);
+    fixtureMemoryManager->failOnCreateGraphicsAllocationFromSharedHandle = true;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, kernel->setArgBuffer(0, sizeof(otherPtr), &otherPtr));
+    EXPECT_TRUE(kernel->getKernelArgInfos()[0].isRemote);
+    fixtureMemoryManager->failOnCreateGraphicsAllocationFromSharedHandle = false;
+    device0->getNEODevice()->setPeerAccess(*device1->getNEODevice(), false);
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, kernel->setArgBuffer(0, sizeof(otherPtr), &otherPtr));
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(otherPtr));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(ptr));
+}
+
 HWTEST_F(MultipleDevicePeerAllocationTest, givenCallToMakeIndirectAllocationsResidentThenOnlyValidAllocationsAreMadeResident) {
     DebugManagerStateRestore restorer;
     NEO::debugManager.flags.EnableDeviceUsmAllocationPool.set(0);

@@ -805,7 +805,7 @@ ze_result_t Context::makeMemoryResident(ze_device_handle_t hDevice, void *ptr, s
             auto poolBase = addrToPtr(poolLookup.pool->getPoolAddress());
             auto poolAllocation = device->getDriverHandle()->resolveMemoryAllocation(device, poolBase, poolLookup.pool->getPoolSize(), true);
             if (poolAllocation == nullptr) {
-                return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+                return device->getDriverHandle()->isPeerAccessRefused(device, poolBase, poolLookup.pool->getPoolSize()) ? ZE_RESULT_ERROR_UNSUPPORTED_FEATURE : ZE_RESULT_ERROR_INVALID_ARGUMENT;
             }
             auto result = poolLookup.pool->makeChunkResident(ptr, neoDevice, poolAllocation);
             return changeMemoryOperationStatusToL0ResultType(result);
@@ -813,7 +813,7 @@ ze_result_t Context::makeMemoryResident(ze_device_handle_t hDevice, void *ptr, s
     }
     auto allocation = device->getDriverHandle()->resolveMemoryAllocation(device, ptr, size, true);
     if (allocation == nullptr) {
-        return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+        return device->getDriverHandle()->isPeerAccessRefused(device, ptr, size) ? ZE_RESULT_ERROR_UNSUPPORTED_FEATURE : ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
     if (allocation->isLockedMemory()) {
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;

@@ -114,6 +114,8 @@ class DriverHandle : public BaseDriver, public NEO::NonCopyableAndNonMovableClas
                                                bool decompressP2PAllocation);
     NEO::GraphicsAllocation *findPeerAllocation(Device *device, const void *ptr);
     NEO::GraphicsAllocation *resolveMemoryAllocation(Device *device, void *ptr, size_t size, bool allowImport);
+    bool isPeerAccessRefused(Device *device, NEO::SvmAllocationData *allocData) const;
+    bool isPeerAccessRefused(Device *device, const void *ptr, size_t size);
     bool peerReservedHandleDataAvailable(Device *srcDevice, Device *peerDevice);
 
     MOCKABLE_VIRTUAL bool isFabricAccessSupported();

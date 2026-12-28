@@ -25,6 +25,7 @@
 #include "level_zero/core/source/gfx_core_helpers/l0_gfx_core_helper.h"
 #include "level_zero/core/source/image/image_hw.h"
 #include "level_zero/core/test/unit_tests/fixtures/cmdlist_fixture.h"
+#include "level_zero/core/test/unit_tests/fixtures/device_fixture_extended.h"
 #include "level_zero/core/test/unit_tests/mocks/mock_builtin_functions_lib_impl.h"
 #include "level_zero/core/test/unit_tests/mocks/mock_cmdlist.h"
 #include "level_zero/core/test/unit_tests/mocks/mock_cmdqueue.h"
@@ -283,6 +284,100 @@ class MockCommandListHw : public WhiteBox<::L0::CommandListCoreFamily<gfxCoreFam
     bool hostPointerNeedsFlush = true;
     uint64_t mockAllocationOffset = 0;
 };
+
+using CommandListAppendMultiDevice = Test<MultiDeviceFixture>;
+
+HWTEST_F(CommandListAppendMultiDevice, givenPeerAccessDisabledWhenAppendingCommandsOnPeerBufferThenUnsupportedFeatureIsReturnedAndNothingIsProgrammed) {
+    L0::Device *device0 = driverHandle->devices[0];
+    L0::Device *device1 = driverHandle->devices[1];
+
+    size_t size = 1024;
+    void *peerPtr = nullptr;
+    void *localPtr = nullptr;
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->allocDeviceMem(device0->toHandle(), &deviceDesc, size, 1u, &peerPtr));
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->allocDeviceMem(device1->toHandle(), &deviceDesc, size, 1u, &localPtr));
+    device0->getNEODevice()->setPeerAccess(*device1->getNEODevice(), false);
+
+    ze_event_pool_desc_t eventPoolDesc = {ZE_STRUCTURE_TYPE_EVENT_POOL_DESC};
+    eventPoolDesc.flags = ZE_EVENT_POOL_FLAG_HOST_VISIBLE | ZE_EVENT_POOL_FLAG_KERNEL_TIMESTAMP;
+    eventPoolDesc.count = 1;
+    ze_event_desc_t eventDesc = {ZE_STRUCTURE_TYPE_EVENT_DESC};
+    ze_device_handle_t device1Handle = device1->toHandle();
+    ze_result_t result = ZE_RESULT_SUCCESS;
+    auto eventPool = std::unique_ptr<L0::EventPool>(EventPool::create(driverHandle.get(), context, 1, &device1Handle, &eventPoolDesc, result));
+    ASSERT_EQ(ZE_RESULT_SUCCESS, result);
+    auto event = std::unique_ptr<L0::Event>(Event::create<typename FamilyType::TimestampPacketType>(eventPool.get(), &eventDesc, device1, result));
+    ASSERT_EQ(ZE_RESULT_SUCCESS, result);
+    ze_event_handle_t waitEvent = event->toHandle();
+
+    WhiteBox<::L0::CommandListCoreFamily<FamilyType::gfxCoreFamily>> cmdList;
+    cmdList.initialize(device1, NEO::EngineGroupType::renderCompute, 0u);
+    auto cmdStream = cmdList.getCmdContainer().getCommandStream();
+    const auto usedBefore = cmdStream->getUsed();
+
+    auto module = std::make_unique<L0::ult::Module>(device1, nullptr, ModuleType::builtin);
+    Mock<::L0::KernelImp> kernel(device1->getNEODevice()->getGmmHelper());
+    kernel.module = module.get();
+    ze_kernel_handle_t kernelHandle = kernel.toHandle();
+    CmdListMemoryCopyParams copyParams = {};
+    CmdListWaitEventParameters waitEventsParameters{};
+    ze_copy_region_t region = {0, 0, 0, 4, 4, 1};
+    zex_wait_on_mem_desc_t waitDesc = {};
+    waitDesc.actionFlag = ZEX_WAIT_ON_MEMORY_FLAG_EQUAL;
+    zex_write_to_mem_desc_t writeDesc = {};
+    char pattern = 'a';
+    auto peerGroupCount = static_cast<ze_group_count_t *>(peerPtr);
+    auto localGroupCount = static_cast<ze_group_count_t *>(localPtr);
+    auto peerCount = static_cast<uint32_t *>(ptrOffset(peerPtr, size / 2));
+    auto localCount = static_cast<uint32_t *>(ptrOffset(localPtr, size / 2));
+
+    for (auto [dstPtr, srcPtr] : {std::pair{peerPtr, localPtr}, std::pair{localPtr, peerPtr}}) {
+        EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, cmdList.appendMemoryCopy(dstPtr, srcPtr, 64, nullptr, 1, &waitEvent, copyParams));
+        EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, cmdList.appendMemoryCopyRegion(dstPtr, &region, 4, 0, srcPtr, &region, 4, 0, nullptr, 1, &waitEvent, copyParams));
+    }
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, cmdList.appendMemoryFill(peerPtr, &pattern, sizeof(pattern), size, nullptr, 1, &waitEvent, copyParams));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, cmdList.appendBlitFill(peerPtr, &pattern, sizeof(pattern), size, nullptr, 1, &waitEvent, copyParams));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, cmdList.appendWriteGlobalTimestamp(static_cast<uint64_t *>(peerPtr), nullptr, 1, &waitEvent, waitEventsParameters));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, cmdList.appendQueryKernelTimestamps(1u, &waitEvent, peerPtr, nullptr, nullptr, 1, &waitEvent, waitEventsParameters));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, cmdList.appendQueryKernelTimestamps(1u, &waitEvent, localPtr, static_cast<size_t *>(peerPtr), nullptr, 1, &waitEvent, waitEventsParameters));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, cmdList.appendWaitOnMemory(reinterpret_cast<void *>(&waitDesc), peerPtr, 1u, nullptr, false));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, cmdList.appendWriteToMemory(reinterpret_cast<void *>(&writeDesc), peerPtr, 1u));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, cmdList.appendLaunchKernelIndirect(kernelHandle, *peerGroupCount, nullptr, 1, &waitEvent, false));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, cmdList.appendLaunchMultipleKernelsIndirect(1, &kernelHandle, peerCount, localGroupCount, nullptr, 1, &waitEvent, false));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, cmdList.appendLaunchMultipleKernelsIndirect(1, &kernelHandle, localCount, peerGroupCount, nullptr, 1, &waitEvent, false));
+    EXPECT_EQ(usedBefore, cmdStream->getUsed());
+
+    WhiteBox<::L0::CommandListCoreFamily<FamilyType::gfxCoreFamily>> copyCmdList;
+    copyCmdList.initialize(device1, NEO::EngineGroupType::copy, 0u);
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, copyCmdList.appendQueryKernelTimestamps(1u, &waitEvent, peerPtr, nullptr, nullptr, 0, nullptr, waitEventsParameters));
+    EXPECT_EQ(0u, device1->peerAllocations.getNumAllocs());
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(peerPtr));
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(localPtr));
+}
+
+HWTEST2_F(CommandListAppendMultiDevice, givenPeerAccessDisabledWhenCopyingBetweenImageAndPeerBufferThenUnsupportedFeatureIsReturned, ImageSupport) {
+    L0::Device *device0 = driverHandle->devices[0];
+    L0::Device *device1 = driverHandle->devices[1];
+    void *peerPtr = nullptr;
+    ze_device_mem_alloc_desc_t deviceDesc = {};
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->allocDeviceMem(device0->toHandle(), &deviceDesc, 4096u, 1u, &peerPtr));
+    device0->getNEODevice()->setPeerAccess(*device1->getNEODevice(), false);
+
+    WhiteBox<::L0::CommandListCoreFamily<FamilyType::gfxCoreFamily>> cmdList;
+    cmdList.initialize(device1, NEO::EngineGroupType::renderCompute, 0u);
+    ze_image_desc_t zeDesc = {ZE_STRUCTURE_TYPE_IMAGE_DESC};
+    auto imageHW = std::make_unique<WhiteBox<::L0::ImageCoreFamily<FamilyType::gfxCoreFamily>>>();
+    imageHW->initialize(device1, &zeDesc);
+    ze_image_region_t region = {4, 4, 4, 2, 2, 2};
+    CmdListMemoryCopyParams copyParams = {};
+
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, cmdList.appendImageCopyFromMemory(imageHW->toHandle(), peerPtr, &region, nullptr, 0, nullptr, copyParams));
+    EXPECT_EQ(ZE_RESULT_ERROR_UNSUPPORTED_FEATURE, cmdList.appendImageCopyToMemory(peerPtr, imageHW->toHandle(), &region, nullptr, 0, nullptr, copyParams));
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->freeMem(peerPtr));
+}
 
 HWTEST_F(CommandListAppend, givenCommandListWhenMemoryCopyCalledWithNullDstPtrThenAppendMemoryCopyWithappendMemoryCopyReturnsError) {
     MockCommandListHw<FamilyType::gfxCoreFamily> cmdList;

@@ -471,6 +471,7 @@ struct CommandListCoreFamily : public CommandList {
     bool isAppendSplitNeeded(void *dstPtr, const void *srcPtr, size_t size, NEO::TransferDirection &directionOut);
     bool isAppendSplitNeeded(bool dstLocal, bool srcLocal, size_t size, NEO::TransferDirection &directionOut, bool dstRemote, bool srcRemote);
     bool isRemoteAlloc(NEO::SvmAllocationData *allocData) const;
+    bool isPeerAccessRefused(const void *ptr, size_t size, const MemAllocInfo *allocInfo);
     bool isDstSystemOrRemoteAlloc(NEO::SvmAllocationData *allocData) const;
     bool isWriteSplitCandidate(const NEO::GraphicsAllocation *dstAlloc, NEO::SvmAllocationData *dstAllocData, bool copyOffloadOperation) const;
     static bool isRemoteReadDenied(const NEO::SvmAllocationData *allocData);

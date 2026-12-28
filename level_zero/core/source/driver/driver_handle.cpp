@@ -825,6 +825,18 @@ bool DriverHandle::isRemoteImageNeeded(Image *image, Device *device) {
     return (image->getAllocation()->getRootDeviceIndex() != device->getRootDeviceIndex());
 }
 
+bool DriverHandle::isPeerAccessRefused(Device *device, NEO::SvmAllocationData *allocData) const {
+    auto neoDevice = device->getNEODevice();
+    auto ownerAllocation = allocData->gpuAllocations.getDefaultGraphicsAllocation();
+    return ownerAllocation != nullptr && neoDevice->isAnyPeerAccessDisabled() && !neoDevice->isPeerAccessEnabled(ownerAllocation->getRootDeviceIndex());
+}
+
+bool DriverHandle::isPeerAccessRefused(Device *device, const void *ptr, size_t size) {
+    NEO::SvmAllocationData *allocData = nullptr;
+    return device->getNEODevice()->isAnyPeerAccessDisabled() && findAllocationDataForRange(ptr, size, allocData) &&
+           isRemoteResourceNeeded(*allocData, device) && isPeerAccessRefused(device, allocData);
+}
+
 ze_result_t DriverHandle::getPeerImage(Device *device, Image *image, Image **peerImage) {
     if (image->getImageDesc().type == ZE_IMAGE_TYPE_BUFFER) {
         return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
@@ -870,6 +882,10 @@ NEO::GraphicsAllocation *DriverHandle::getPeerAllocation(Device *device,
                                                          uintptr_t *peerGpuAddress,
                                                          NEO::SvmAllocationData **peerAllocData,
                                                          bool decompressP2PAllocation) {
+    if (isPeerAccessRefused(device, allocData)) {
+        return nullptr;
+    }
+
     auto peerAllocationsOwner = device->getPeerAllocationsOwner();
     return getPeerAllocation(peerAllocationsOwner, peerAllocationsOwner->peerAllocations, allocData, basePtr, peerGpuAddress, peerAllocData, decompressP2PAllocation);
 }
@@ -957,6 +973,9 @@ NEO::GraphicsAllocation *DriverHandle::resolveMemoryAllocation(Device *device, v
     void *basePtr = ptr;
     if (this->findAllocationDataForRange(ptr, size, allocData)) {
         basePtr = reinterpret_cast<void *>(allocData->gpuAllocations.getDefaultGraphicsAllocation()->getGpuAddress());
+    }
+    if (allowImport && allocData != nullptr && isPeerAccessRefused(device, allocData)) {
+        return nullptr;
     }
     allocation = this->findPeerAllocation(device, basePtr);
     if (allocation != nullptr || !allowImport || allocData == nullptr) {

@@ -865,7 +865,9 @@ ze_result_t KernelImp::setArgBuffer(uint32_t argIndex, size_t argSize, const voi
     PRINT_STRING(NEO::debugManager.flags.PrintL0SetKernelArg.get(), stderr, "set arg buffer index : %u requested address : %p\n", argIndex, requestedAddress);
     const bool recordNamesRequestedAddress = argInfo.allocId > 0 &&
                                              argInfo.allocId < NEO::SvmAllocationData::uninitializedAllocId &&
-                                             requestedAddress == argInfo.value;
+                                             requestedAddress == argInfo.value &&
+                                             !argInfo.isPeerAccessRefused &&
+                                             !(argInfo.isRemote && device->getNEODevice()->isAnyPeerAccessDisabled());
     if (recordNamesRequestedAddress && allocationsCounter == argInfo.allocIdMemoryManagerCounter) {
         return ZE_RESULT_SUCCESS;
     }
@@ -890,7 +892,8 @@ ze_result_t KernelImp::setArgBuffer(uint32_t argIndex, size_t argSize, const voi
     }
 
     NEO::SvmAllocationData *peerAllocData = nullptr;
-    if (allocData && driverHandle->isRemoteResourceNeeded(*allocData, device)) {
+    const bool isRemote = allocData && driverHandle->isRemoteResourceNeeded(*allocData, device);
+    if (isRemote) {
         uint64_t pbase = allocData->gpuAllocations.getDefaultGraphicsAllocation()->getGpuAddress();
         uint64_t offset = castToUint64(requestedAddress) - pbase;
         if (this->svmAllocsContainerReadLock) {
@@ -901,7 +904,16 @@ ze_result_t KernelImp::setArgBuffer(uint32_t argIndex, size_t argSize, const voi
             this->svmAllocsContainerReadLock->lock();
         }
         if (alloc == nullptr) {
-            return setArgSystemPointer(argIndex, requestedAddress, allocData->getAllocId(), allocationsCounter);
+            if (driverHandle->isPeerAccessRefused(device, allocData)) {
+                KernelImp::setArgBuffer(argIndex, argSize, nullptr);
+                argInfo = KernelArgInfo{requestedAddress, allocData->getAllocId(), allocationsCounter, false, true, true};
+                return ZE_RESULT_ERROR_UNSUPPORTED_FEATURE;
+            }
+            const auto result = setArgSystemPointer(argIndex, requestedAddress, allocData->getAllocId(), allocationsCounter);
+            if (result == ZE_RESULT_SUCCESS) {
+                argInfo.isRemote = true;
+            }
+            return result;
         }
         gpuAddress += offset;
     }
@@ -916,7 +928,7 @@ ze_result_t KernelImp::setArgBuffer(uint32_t argIndex, size_t argSize, const voi
         return result;
     }
 
-    argInfo = KernelArgInfo{requestedAddress, allocData->getAllocId(), allocationsCounter, false};
+    argInfo = KernelArgInfo{requestedAddress, allocData->getAllocId(), allocationsCounter, false, isRemote};
     return ZE_RESULT_SUCCESS;
 }
 

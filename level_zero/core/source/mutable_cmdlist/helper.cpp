@@ -32,7 +32,7 @@ ze_result_t getBufferGpuAddress(void *buffer, L0::Device *device, NEO::GraphicsA
             // gpuAddress will get base value of the peer allocation
             bufferAlloc = driverHandle->getPeerAllocation(device, allocData, reinterpret_cast<void *>(pbase), &gpuAddress, nullptr, false);
             if (bufferAlloc == nullptr) {
-                return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+                return driverHandle->isPeerAccessRefused(device, allocData) ? ZE_RESULT_ERROR_UNSUPPORTED_FEATURE : ZE_RESULT_ERROR_INVALID_ARGUMENT;
             }
             // add offset to the new peer allocation GPU VA
             gpuAddress += offset;
