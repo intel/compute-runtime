@@ -138,6 +138,8 @@ lint:
       manifest:
         infra:
         - ci
+        pipeline:
+        - ci
         i915_kmd:
         - ci
         xe_kmd:

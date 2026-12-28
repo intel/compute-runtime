@@ -1,0 +1,8 @@
+components:
+  pipeline:
+    branch: master
+    dest_dir: pipeline
+    revision: cc4a58642842aa1e7301939a9e389f6c26ab5f11
+    type: git
+converter: M-3107
+version: '1'
