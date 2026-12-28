@@ -66,7 +66,7 @@ MutableKernelGroup *MutableCommandListCoreFamily<gfxCoreFamily>::getKernelGroupF
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
-size_t MutableCommandListCoreFamily<gfxCoreFamily>::ensureCmdBufferSpaceForPrefetch(const NEO::GraphicsAllocation &iohAllocation, size_t iohOffset) {
+size_t MutableCommandListCoreFamily<gfxCoreFamily>::ensureCmdBufferSpaceForPrefetch() {
     if (!CommandListCoreFamily<gfxCoreFamily>::kernelMemoryPrefetchEnabled()) {
         return 0;
     }
@@ -76,22 +76,10 @@ size_t MutableCommandListCoreFamily<gfxCoreFamily>::ensureCmdBufferSpaceForPrefe
     }
 
     auto &rootDeviceEnvironment = this->device->getNEODevice()->getRootDeviceEnvironment();
-    auto &productHelper = this->device->getProductHelper();
-
-    auto groupMaxIsaSizeToPrefetch = productHelper.getIsaPrefetchSize(kernelGroup->getMaxIsaSize());
+    auto groupMaxIsaSizeToPrefetch = this->device->getProductHelper().getIsaPrefetchSize(kernelGroup->getMaxIsaSize());
 
     auto expectedSize = NEO::EncodeMemoryPrefetch<GfxFamily>::getSizeForMemoryPrefetch(kernelGroup->getMaxAppendIndirectHeapSize(), rootDeviceEnvironment) +
-                        NEO::EncodeMemoryPrefetch<GfxFamily>::getSizeForMemoryPrefetch(groupMaxIsaSizeToPrefetch, rootDeviceEnvironment) +
-                        NEO::EncodeMemoryPrefetch<GfxFamily>::getSizeForAdditionalMemoryPrefetch(iohAllocation, kernelGroup->getMaxAppendIndirectHeapSize(), iohOffset, rootDeviceEnvironment);
-
-    size_t maxIsaAdditionalPrefetchSize = 0;
-    for (auto &mutableKernel : kernelGroup->getKernelsInGroup()) {
-        auto groupKernel = mutableKernel->getKernel();
-        auto isaSizeToPrefetch = productHelper.getIsaPrefetchSize(groupKernel->getImmutableData()->getIsaSizeWithoutPadding());
-        maxIsaAdditionalPrefetchSize = std::max(maxIsaAdditionalPrefetchSize, NEO::EncodeMemoryPrefetch<GfxFamily>::getSizeForAdditionalMemoryPrefetch(*groupKernel->getIsaAllocation(), isaSizeToPrefetch, groupKernel->getIsaOffsetInParentAllocation(), rootDeviceEnvironment));
-    }
-    expectedSize += maxIsaAdditionalPrefetchSize;
-
+                        NEO::EncodeMemoryPrefetch<GfxFamily>::getSizeForMemoryPrefetch(groupMaxIsaSizeToPrefetch, rootDeviceEnvironment);
     this->commandContainer.getCommandStream()->ensureContinuousSpace(expectedSize);
 
     return expectedSize;

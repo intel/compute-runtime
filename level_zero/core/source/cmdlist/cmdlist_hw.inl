@@ -610,14 +610,12 @@ void CommandListCoreFamily<gfxCoreFamily>::prefetchKernelMemory(NEO::LinearStrea
     auto cmdStreamOffset = cmdStream.getUsed();
 
     const auto indirectSize = kernel.getIndirectSize();
-    NEO::EncodeMemoryPrefetch<GfxFamily>::programAdditionalMemoryPrefetch(cmdStream, *iohAllocation, indirectSize, iohOffset, rootExecEnv);
     NEO::EncodeMemoryPrefetch<GfxFamily>::programMemoryPrefetch(cmdStream, *iohAllocation, indirectSize, iohOffset, rootExecEnv);
 
     const auto kernelImmutableData = kernel.getImmutableData();
     auto isaSizeToPrefetch = rootExecEnv.getHelper<NEO::ProductHelper>().getIsaPrefetchSize(kernelImmutableData->getIsaSizeWithoutPadding());
     const auto &isaAllocation = *kernelImmutableData->getIsaGraphicsAllocation();
     const auto isaOffset = static_cast<uint64_t>(kernelImmutableData->getIsaOffsetInParentAllocation());
-    NEO::EncodeMemoryPrefetch<GfxFamily>::programAdditionalMemoryPrefetch(cmdStream, isaAllocation, isaSizeToPrefetch, isaOffset, rootExecEnv);
     NEO::EncodeMemoryPrefetch<GfxFamily>::programMemoryPrefetch(cmdStream, isaAllocation, isaSizeToPrefetch, isaOffset, rootExecEnv);
 
     auto cmdStreamSizeConsumed = cmdStream.getUsed() - cmdStreamOffset;
@@ -716,7 +714,7 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::appendLaunchKernel(ze_kernel_h
         }
         auto [iohAllocation, iohOffset] = getIohAllocationAndOffsetForPrefetch(*kernel, launchParams.reserveExtraPayloadSpace, isThreadDataMapAllowed,
                                                                                launchParams.threadDataCacheHitOnPrefetch, launchParams.threadDataHash, launchParams.isThreadDataHashValid);
-        auto estimateSizeForPrefetch = ensureCmdBufferSpaceForPrefetch(*iohAllocation, iohOffset);
+        auto estimateSizeForPrefetch = ensureCmdBufferSpaceForPrefetch();
         prefetchKernelMemory(*commandContainer.getCommandStream(), *kernel, iohAllocation, iohOffset, launchParams.outListCommands, getPrefetchCmdId(), estimateSizeForPrefetch);
     }
 
