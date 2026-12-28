@@ -136,7 +136,6 @@ constexpr bool hasNoOperationKey(CaptureApi api) {
     case CaptureApi::zetCommandListAppendMetricQueryBegin:
     case CaptureApi::zetCommandListAppendMetricQueryEnd:
     case CaptureApi::zetCommandListAppendMetricMemoryBarrier:
-    case CaptureApi::zetCommandListAppendMarkerExp:
     case CaptureApi::zeCommandListAppendSignalEventWithParameters:
     case CaptureApi::zeCommandListAppendWaitOnEventsWithParameters:
         return true;

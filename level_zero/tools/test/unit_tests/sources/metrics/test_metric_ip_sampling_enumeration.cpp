@@ -223,9 +223,14 @@ TEST_F(DriverExtensionsTest, givenDriverHandleWhenAskingForExtensionsThenReturnC
     verifyExtensionDefinition(ZET_INTEL_METRIC_CALCULATION_EXP_NAME, ZET_INTEL_METRIC_CALCULATION_EXP_VERSION_CURRENT);
     verifyExtensionDefinition(ZET_INTEL_METRIC_GROUP_PARENT_EXP_NAME, ZET_INTEL_METRIC_GROUP_PARENT_EXP_VERSION_CURRENT);
     verifyExtensionDefinition(ZET_CONCURRENT_METRIC_GROUPS_EXP_NAME, ZET_CONCURRENT_METRIC_GROUPS_EXP_VERSION_CURRENT);
-    verifyExtensionDefinition(ZET_METRIC_GROUP_MARKER_EXP_NAME, ZET_METRIC_GROUP_MARKER_EXP_VERSION_CURRENT);
     verifyExtensionDefinition(ZET_METRIC_SOURCE_ID_EXP_NAME, ZET_METRIC_SOURCE_ID_EXP_VERSION_CURRENT);
     verifyExtensionDefinition(ZET_MULTI_METRICS_EXP_NAME, ZE_CALCULATE_MULTIPLE_METRICS_EXP_VERSION_1_1);
+}
+
+TEST_F(DriverExtensionsTest, givenDriverHandleWhenAskingForExtensionsThenMetricGroupMarkerExtensionIsNotReturned) {
+    for (const auto &extension : extensionProperties) {
+        EXPECT_STRNE(ZET_METRIC_GROUP_MARKER_EXP_NAME, extension.name);
+    }
 }
 
 HWTEST2_PRODUCT_F(MetricIpSamplingEnumerationTest, GivenDependenciesAvailableWhenMetricGroupGetIsCalledThenCorrectMetricsAreReturned, HasIPSamplingSupport) {
@@ -315,16 +320,6 @@ HWTEST2_F(MetricIpSamplingEnumerationTest, GivenEuStallSamplingIsPredefinedMetri
         EXPECT_EQ(zetContextActivateMetricGroups(context->toHandle(), device->toHandle(), 1, &hMetricGroup), ZE_RESULT_SUCCESS);
         device->activateMetricGroups();
         EXPECT_EQ(zetContextActivateMetricGroups(context->toHandle(), device->toHandle(), 0, nullptr), ZE_RESULT_SUCCESS);
-
-        EXPECT_EQ(zetCommandListAppendMarkerExp(nullptr, hMetricGroup, 0), ZE_RESULT_ERROR_UNSUPPORTED_FEATURE);
-    }
-}
-
-HWTEST2_F(MetricIpSamplingEnumerationTest, GivenNullCommandListWhenAppendingMarkerThenUnsupportedFeatureIsReturned, HasIPSamplingSupport) {
-
-    for (auto device : rootOneSubDev) {
-        zet_metric_group_handle_t hMetricGroup = MetricIpSamplingMultiDevFixture::getMetricGroupForDevice(device);
-        EXPECT_EQ(zetCommandListAppendMarkerExp(nullptr, hMetricGroup, 1), ZE_RESULT_ERROR_UNSUPPORTED_FEATURE);
     }
 }
 

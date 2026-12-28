@@ -1368,10 +1368,6 @@ MetricGroup *OaMetricGroupImp::create(zet_metric_group_properties_t &properties,
                                       MetricSource &metricSource) {
     auto pMetricGroup = new OaMetricGroupImp(properties, metricSet, concurrentGroup, concurrentGroupIndex, metricSource, true);
     pMetricGroup->addMetricGroupType(ZET_METRIC_GROUP_TYPE_EXP_FLAG_OTHER);
-    // Set metric group type flag for marker if metric group is of type time-based.
-    if (properties.samplingType & ZET_METRIC_GROUP_SAMPLING_TYPE_FLAG_TIME_BASED) {
-        pMetricGroup->addMetricGroupType(ZET_METRIC_GROUP_TYPE_EXP_FLAG_MARKER);
-    }
     return pMetricGroup;
 }
 

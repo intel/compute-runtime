@@ -1396,7 +1396,6 @@ DEFINE_APIARGS_FIELDS(zetCommandListAppendMetricStreamerMarker, "hCommandList", 
 DEFINE_APIARGS_FIELDS(zetCommandListAppendMetricQueryBegin, "hCommandList", "hMetricQuery");
 DEFINE_APIARGS_FIELDS(zetCommandListAppendMetricQueryEnd, "hCommandList", "hMetricQuery", "hSignalEvent", "numWaitEvents", "phWaitEvents", "phWaitEvents[0]");
 DEFINE_APIARGS_FIELDS(zetCommandListAppendMetricMemoryBarrier, "hCommandList");
-DEFINE_APIARGS_FIELDS(zetCommandListAppendMarkerExp, "hCommandList", "hMetricGroup", "value");
 DEFINE_APIARGS_FIELDS(NoopedCommandListFailedFunction, "hCommandList", "failed_function_name", "failed_function_return_value");
 
 TEST_F(ExtractParametersTest, zeCommandListAppendWriteGlobalTimestamp) {
@@ -1707,13 +1706,6 @@ TEST_F(ExtractParametersTest, zetCommandListAppendMetricQueryEnd) {
 TEST_F(ExtractParametersTest, zetCommandListAppendMetricMemoryBarrier) {
     Closure<CaptureApi::zetCommandListAppendMetricMemoryBarrier>::ApiArgs args{};
     expectAllApiArgsPresent<CaptureApi::zetCommandListAppendMetricMemoryBarrier>(args);
-}
-
-TEST_F(ExtractParametersTest, zetCommandListAppendMarkerExp) {
-    Closure<CaptureApi::zetCommandListAppendMarkerExp>::ApiArgs args{};
-    args.hMetricGroup = reinterpret_cast<zet_metric_group_handle_t>(0x1234);
-    args.value = 7U;
-    expectAllApiArgsPresent<CaptureApi::zetCommandListAppendMarkerExp>(args);
 }
 
 TEST_F(ExtractParametersTest, GivenMultipleWaitEventsWhenExtractParametersIsCalledThenParametersAreExtractedCorrectly) {

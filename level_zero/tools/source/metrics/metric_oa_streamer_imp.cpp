@@ -365,7 +365,7 @@ ze_result_t OaMetricGroupImp::streamerOpen(
 
 ze_result_t OaMetricStreamerImp::appendStreamerMarker(CommandList &commandList, uint32_t value) {
     auto &metricSource = commandList.getDevice()->getMetricDeviceContext().getMetricSource<OaMetricSourceImp>();
-    return metricSource.appendMarker(commandList.toHandle(), hMetricGroup, value);
+    return metricSource.appendMarker(commandList, value);
 }
 
 } // namespace L0

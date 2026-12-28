@@ -1194,19 +1194,6 @@ std::vector<std::pair<std::string, std::string>> extractParameters<CaptureApi::z
 }
 
 template <>
-std::vector<std::pair<std::string, std::string>> extractParameters<CaptureApi::zetCommandListAppendMarkerExp>(
-    const Closure<CaptureApi::zetCommandListAppendMarkerExp> &closure, const ClosureExternalStorage &storage) {
-
-    auto params = createBaseParams(closure.apiArgs);
-    params.emplace_back("hMetricGroup", formatPointer(closure.apiArgs.hMetricGroup));
-    params.emplace_back("value", std::to_string(closure.apiArgs.value));
-
-    addCommonEventParameters(params, closure, storage);
-
-    return params;
-}
-
-template <>
 std::vector<std::pair<std::string, std::string>> extractParameters<CaptureApi::zeCommandListAppendMemoryCopyWithParameters>(
     const Closure<CaptureApi::zeCommandListAppendMemoryCopyWithParameters> &closure, const ClosureExternalStorage &storage) {
 
