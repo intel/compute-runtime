@@ -1790,6 +1790,7 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::hostSynchronize(uint6
         }
     }
     const TaskCountType copyOffloadTaskCount = copyOffloadTaskCounts[DualStreamCopyOffload::copyOffloadReadIndex];
+    const bool copyOffloadWaitRequired = isInOrderExecutionEnabled() || (copyOffloadTaskCount != this->lastHostSynchronizeTaskCounts.copyOffload.load());
 
     if (!isInOrderExecutionEnabled() && this->lastHostSynchronizeTaskCounts.matches(mainQueueTaskCount, copyOffloadTaskCount)) {
         return ZE_RESULT_SUCCESS;
@@ -1869,7 +1870,7 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::hostSynchronize(uint6
 
         auto waitStatus = NEO::WaitStatus::ready;
 
-        const bool waitOnBothQueues = dualStreamCopyOffload && (this->latestFlushIsDualCopyOffload || !isInOrderExecutionEnabled());
+        const bool waitOnBothQueues = dualStreamCopyOffload && (this->latestFlushIsDualCopyOffload || (!isInOrderExecutionEnabled() && copyOffloadWaitRequired));
 
         uint64_t remainingTimeoutNs = timeout;
         auto consumeTimeout = [&](std::chrono::steady_clock::time_point waitStartTime) {
@@ -1889,7 +1890,7 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::hostSynchronize(uint6
             if (waitOnBothQueues) {
                 mainQueueCsr->flushTagUpdateIfRequired(mainQueueTaskCount);
                 for (size_t queueIndex = 0; queueIndex < this->cmdQImmediateCopyOffload.size() && waitStatus == NEO::WaitStatus::ready; queueIndex++) {
-                    if (const auto copyOffloadQueue = this->cmdQImmediateCopyOffload[queueIndex]) {
+                    if (const auto copyOffloadQueue = this->cmdQImmediateCopyOffload[queueIndex]; copyOffloadQueue && copyOffloadWaitRequired) {
                         const auto copyOffloadWaitStartTime = std::chrono::steady_clock::now();
                         waitStatus = waitOnQueue(copyOffloadQueue, copyOffloadTaskCounts[queueIndex], copyOffloadQueue->getCsr(), remainingTimeoutNs);
                         consumeTimeout(copyOffloadWaitStartTime);

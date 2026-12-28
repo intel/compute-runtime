@@ -824,7 +824,7 @@ HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadWhenSynch
     immCmdList->cmdQImmediate->setTaskCount(11u);
     EXPECT_EQ(ZE_RESULT_SUCCESS, immCmdList->hostSynchronize(0));
     EXPECT_EQ(mainWaitsBefore + 1, mainCsr->waitForCompletionWithTimeoutTaskCountCalled.load());
-    EXPECT_EQ(copyWaitsBefore + 1, copyCsr->waitForCompletionWithTimeoutTaskCountCalled.load());
+    EXPECT_EQ(copyWaitsBefore, copyCsr->waitForCompletionWithTimeoutTaskCountCalled.load());
     EXPECT_EQ(11u, mainCsr->latestWaitForCompletionWithTimeoutTaskCount.load());
 
     immCmdList->cmdQImmediateCopyOffload[DualStreamCopyOffload::copyOffloadReadIndex]->setTaskCount(21u);
@@ -834,13 +834,38 @@ HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadWhenSynch
     EXPECT_EQ(ZE_RESULT_SUCCESS, immCmdList->hostSynchronize(0));
     mainCsr->onWaitForCompletionWithTimeout = nullptr;
     EXPECT_EQ(mainWaitsBefore + 2, mainCsr->waitForCompletionWithTimeoutTaskCountCalled.load());
-    EXPECT_EQ(copyWaitsBefore + 2, copyCsr->waitForCompletionWithTimeoutTaskCountCalled.load());
+    EXPECT_EQ(copyWaitsBefore + 1, copyCsr->waitForCompletionWithTimeoutTaskCountCalled.load());
     EXPECT_EQ(21u, copyCsr->latestWaitForCompletionWithTimeoutTaskCount.load());
 
     copyCsr->returnWaitForCompletionWithTimeout = NEO::WaitStatus::notReady;
     EXPECT_EQ(ZE_RESULT_NOT_READY, immCmdList->hostSynchronize(0));
-    EXPECT_EQ(copyWaitsBefore + 3, copyCsr->waitForCompletionWithTimeoutTaskCountCalled.load());
+    EXPECT_EQ(copyWaitsBefore + 2, copyCsr->waitForCompletionWithTimeoutTaskCountCalled.load());
     EXPECT_EQ(22u, copyCsr->latestWaitForCompletionWithTimeoutTaskCount.load());
+}
+
+HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadWithoutCopyWorkWhenHostSynchronizeThenOnlyMainCsrIsWaited, IsAtLeastXe3Core) {
+    debugManager.flags.OverrideCopyOffloadMode.set(CopyOffloadModes::dualStream);
+    auto immCmdList = createOutOfOrderImmCmdListWithOffload<FamilyType::gfxCoreFamily>();
+    ASSERT_NE(nullptr, immCmdList->cmdQImmediateCopyOffload[DualStreamCopyOffload::copyOffloadReadIndex]);
+    ASSERT_FALSE(immCmdList->isInOrderExecutionEnabled());
+
+    auto mainCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(immCmdList->getCsr(false));
+    auto copyCsr = static_cast<UltCommandStreamReceiver<FamilyType> *>(immCmdList->getCsr(true));
+    ASSERT_NE(mainCsr, copyCsr);
+    mainCsr->callBaseWaitForCompletionWithTimeout = false;
+    copyCsr->callBaseWaitForCompletionWithTimeout = false;
+    mainCsr->returnWaitForCompletionWithTimeout = NEO::WaitStatus::ready;
+    copyCsr->returnWaitForCompletionWithTimeout = NEO::WaitStatus::ready;
+    immCmdList->cmdQImmediate->setTaskCount(10u);
+    immCmdList->latestFlushIsDualCopyOffload = false;
+    mainCsr->waitForCompletionWithTimeoutTaskCountCalled.store(0u);
+    copyCsr->waitForCompletionWithTimeoutTaskCountCalled.store(0u);
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, immCmdList->hostSynchronize(0, false));
+
+    EXPECT_EQ(1u, mainCsr->waitForCompletionWithTimeoutTaskCountCalled.load());
+    EXPECT_EQ(0u, copyCsr->waitForCompletionWithTimeoutTaskCountCalled.load());
+    EXPECT_EQ(10u, mainCsr->latestWaitForCompletionWithTimeoutTaskCount.load());
 }
 
 HWTEST2_F(CopyOffloadInOrderTests, givenOutOfOrderDualStreamCopyOffloadWhenRepeatingBarriersThenNewCopyWorkRequiresAnotherBarrier, IsAtLeastXe3Core) {
