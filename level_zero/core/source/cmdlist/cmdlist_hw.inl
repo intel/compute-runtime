@@ -3814,7 +3814,7 @@ void CommandListCoreFamily<gfxCoreFamily>::appendEventForProfilingCopyCommand(Ev
         encodeMiFlush(0, 0, args);
         dispatchEventPostSyncOperation(event, nullptr, Event::STATE_SIGNALED, true, false, false, true);
     }
-    appendWriteKernelTimestamp(event, nullptr, beforeWalker, false, false, true);
+    appendWriteKernelTimestamp(event, nullptr, beforeWalker, true, false, true);
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
