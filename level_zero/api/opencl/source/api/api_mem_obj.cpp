@@ -11,6 +11,7 @@
 #include "shared/source/helpers/ptr_math.h"
 #include "shared/source/helpers/string.h"
 #include "shared/source/memory_manager/memory_manager.h"
+#include "shared/source/memory_manager/unified_memory_manager.h"
 
 #include "level_zero/api/opencl/source/api/leo_api.h"
 #include "level_zero/api/opencl/source/context/leo_context.h"
@@ -289,16 +290,16 @@ cl_mem CL_API_CALL clCreateImageWithProperties(cl_context context,
     cl_mem_alloc_flags_intel allocflags = 0;
     if ((false == NEO::LEO::ClMemoryPropertiesHelper::parseMemoryProperties(nullptr, memoryProperties, flags, emptyFlagsIntel, allocflags,
                                                                             NEO::LEO::ClMemoryPropertiesHelper::ObjType::image, *pContext)) ||
-        (false == NEO::MemObjHelper::validateMemoryPropertiesForImage(memoryProperties, flags, emptyFlagsIntel, imageDesc->mem_object,
-                                                                      *pContext))) [[unlikely]] {
+        (false == NEO::LEO::MemObjHelper::validateMemoryPropertiesForImage(memoryProperties, flags, emptyFlagsIntel, imageDesc->mem_object,
+                                                                           *pContext))) [[unlikely]] {
         err.set(CL_INVALID_VALUE);
         return tracingScope.exit(nullptr);
     }
 
     if ((false == NEO::LEO::ClMemoryPropertiesHelper::parseMemoryProperties(properties, memoryProperties, flags, flagsIntel, allocflags,
                                                                             NEO::LEO::ClMemoryPropertiesHelper::ObjType::image, *pContext)) ||
-        (false == NEO::MemObjHelper::validateMemoryPropertiesForImage(memoryProperties, flags, flagsIntel, imageDesc->mem_object,
-                                                                      *pContext))) [[unlikely]] {
+        (false == NEO::LEO::MemObjHelper::validateMemoryPropertiesForImage(memoryProperties, flags, flagsIntel, imageDesc->mem_object,
+                                                                           *pContext))) [[unlikely]] {
         err.set(CL_INVALID_PROPERTY);
         return tracingScope.exit(nullptr);
     }

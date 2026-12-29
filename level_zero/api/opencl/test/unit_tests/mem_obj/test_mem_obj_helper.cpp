@@ -40,44 +40,6 @@ TEST(MemObjHelperSubBufferFlagsTests, givenDisallowedFlagsWhenCheckMemFlagsForSu
     EXPECT_FALSE(MemObjHelper::checkMemFlagsForSubBuffer(CL_MEM_READ_ONLY | CL_MEM_USE_HOST_PTR));
 }
 
-TEST(MemObjHelperSvmPropertiesTests, givenNoFlagsWhenGetSvmAllocationPropertiesThenAllPropertiesAreFalse) {
-    auto properties = MemObjHelper::getSvmAllocationProperties(0);
-    EXPECT_FALSE(properties.coherent);
-    EXPECT_FALSE(properties.hostPtrReadOnly);
-    EXPECT_FALSE(properties.readOnly);
-}
-
-TEST(MemObjHelperSvmPropertiesTests, givenFineGrainBufferFlagWhenGetSvmAllocationPropertiesThenCoherentIsSet) {
-    auto properties = MemObjHelper::getSvmAllocationProperties(CL_MEM_SVM_FINE_GRAIN_BUFFER);
-    EXPECT_TRUE(properties.coherent);
-    EXPECT_FALSE(properties.hostPtrReadOnly);
-    EXPECT_FALSE(properties.readOnly);
-}
-
-TEST(MemObjHelperSvmPropertiesTests, givenHostReadOnlyFlagWhenGetSvmAllocationPropertiesThenHostPtrReadOnlyIsSet) {
-    auto properties = MemObjHelper::getSvmAllocationProperties(CL_MEM_HOST_READ_ONLY);
-    EXPECT_TRUE(properties.hostPtrReadOnly);
-    EXPECT_FALSE(properties.readOnly);
-}
-
-TEST(MemObjHelperSvmPropertiesTests, givenHostNoAccessFlagWhenGetSvmAllocationPropertiesThenHostPtrReadOnlyIsSet) {
-    auto properties = MemObjHelper::getSvmAllocationProperties(CL_MEM_HOST_NO_ACCESS);
-    EXPECT_TRUE(properties.hostPtrReadOnly);
-}
-
-TEST(MemObjHelperSvmPropertiesTests, givenReadOnlyFlagWhenGetSvmAllocationPropertiesThenReadOnlyIsSet) {
-    auto properties = MemObjHelper::getSvmAllocationProperties(CL_MEM_READ_ONLY);
-    EXPECT_TRUE(properties.readOnly);
-    EXPECT_FALSE(properties.hostPtrReadOnly);
-}
-
-TEST(MemObjHelperSvmPropertiesTests, givenAllRelevantFlagsWhenGetSvmAllocationPropertiesThenAllPropertiesAreSet) {
-    auto properties = MemObjHelper::getSvmAllocationProperties(CL_MEM_SVM_FINE_GRAIN_BUFFER | CL_MEM_HOST_READ_ONLY | CL_MEM_READ_ONLY);
-    EXPECT_TRUE(properties.coherent);
-    EXPECT_TRUE(properties.hostPtrReadOnly);
-    EXPECT_TRUE(properties.readOnly);
-}
-
 struct LeoMemObjHelperFixtureTest : public Test<OclFixture> {
     void SetUp() override {
         Test<OclFixture>::SetUp();
@@ -264,40 +226,6 @@ TEST_F(LeoMemObjHelperParentTest, givenUnrestrictedParentWhenValidateMemoryPrope
     EXPECT_TRUE(MemObjHelper::validateMemoryPropertiesForImage(properties, CL_MEM_READ_ONLY, 0, parent, *leoContext));
 
     delete parent;
-}
-
-TEST_F(LeoMemObjHelperFixtureTest, givenCompressionUnsupportedWhenIsSuitableForCompressionThenReturnsFalse) {
-    auto properties = createProperties(CL_MEM_READ_WRITE | CL_MEM_COMPRESSED_HINT_INTEL);
-    EXPECT_FALSE(MemObjHelper::isSuitableForCompression(false, properties, *leoContext, true));
-    EXPECT_FALSE(MemObjHelper::isSuitableForCompression(false, properties, *leoContext, false));
-}
-
-TEST_F(LeoMemObjHelperFixtureTest, givenPreferCompressionAndUncompressedHintWhenIsSuitableForCompressionThenReturnsFalse) {
-    auto properties = createProperties(CL_MEM_READ_WRITE | CL_MEM_UNCOMPRESSED_HINT_INTEL);
-    ASSERT_TRUE(properties.flags.uncompressedHint);
-    EXPECT_FALSE(MemObjHelper::isSuitableForCompression(true, properties, *leoContext, true));
-}
-
-TEST_F(LeoMemObjHelperFixtureTest, givenPreferCompressionAndCompressedHintWhenIsSuitableForCompressionThenReturnsTrue) {
-    auto properties = createProperties(CL_MEM_READ_WRITE | CL_MEM_COMPRESSED_HINT_INTEL);
-    ASSERT_TRUE(properties.flags.compressedHint);
-    EXPECT_TRUE(MemObjHelper::isSuitableForCompression(true, properties, *leoContext, true));
-}
-
-TEST_F(LeoMemObjHelperFixtureTest, givenPreferCompressionAndNoHintWhenIsSuitableForCompressionThenReturnsTrue) {
-    auto properties = createProperties(CL_MEM_READ_WRITE);
-    EXPECT_TRUE(MemObjHelper::isSuitableForCompression(true, properties, *leoContext, true));
-}
-
-TEST_F(LeoMemObjHelperFixtureTest, givenNoPreferCompressionWhenIsSuitableForCompressionThenFollowsCompressedHint) {
-    auto withHint = createProperties(CL_MEM_READ_WRITE | CL_MEM_COMPRESSED_HINT_INTEL);
-    EXPECT_TRUE(MemObjHelper::isSuitableForCompression(true, withHint, *leoContext, false));
-
-    auto withoutHint = createProperties(CL_MEM_READ_WRITE);
-    EXPECT_FALSE(MemObjHelper::isSuitableForCompression(true, withoutHint, *leoContext, false));
-
-    auto withUncompressedHint = createProperties(CL_MEM_READ_WRITE | CL_MEM_UNCOMPRESSED_HINT_INTEL);
-    EXPECT_FALSE(MemObjHelper::isSuitableForCompression(true, withUncompressedHint, *leoContext, false));
 }
 
 TEST_F(LeoMemObjHelperFixtureTest, givenFlagTablesWhenInspectedThenBufferAndImageSetsShareTheCommonFlags) {

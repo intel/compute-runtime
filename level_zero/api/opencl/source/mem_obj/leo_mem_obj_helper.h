@@ -7,50 +7,41 @@
 
 #pragma once
 
-#include "shared/source/helpers/bit_helpers.h"
-#include "shared/source/helpers/memory_properties_flags.h"
-#include "shared/source/memory_manager/memory_manager.h"
-#include "shared/source/memory_manager/unified_memory_manager.h"
-
 #include "level_zero/api/opencl/extensions/public/cl_ext_private.h"
 
 #include "CL/cl.h"
 
+#include <cstdint>
+
 namespace NEO {
 
-struct HardwareInfo;
-struct ImageInfo;
 struct MemoryProperties;
 
 namespace LEO {
 class Context;
-} // namespace LEO
 
 class MemObjHelper {
   public:
-    static const uint64_t extraFlags;
-    static const uint64_t extraFlagsIntel;
-    static const uint64_t commonFlags;
-    static const uint64_t commonFlagsIntel;
-    static const uint64_t validFlagsForBuffer;
-    static const uint64_t validFlagsForBufferIntel;
-    static const uint64_t validFlagsForImage;
-    static const uint64_t validFlagsForImageIntel;
+    static constexpr uint64_t commonFlags = CL_MEM_COMPRESSED_HINT_INTEL | CL_MEM_UNCOMPRESSED_HINT_INTEL | CL_MEM_READ_WRITE | CL_MEM_WRITE_ONLY | CL_MEM_READ_ONLY |
+                                            CL_MEM_ALLOC_HOST_PTR | CL_MEM_COPY_HOST_PTR | CL_MEM_USE_HOST_PTR |
+                                            CL_MEM_HOST_WRITE_ONLY | CL_MEM_HOST_READ_ONLY | CL_MEM_HOST_NO_ACCESS;
+    static constexpr uint64_t commonFlagsIntel = CL_MEM_COMPRESSED_HINT_INTEL | CL_MEM_UNCOMPRESSED_HINT_INTEL | CL_MEM_LOCALLY_UNCACHED_RESOURCE |
+                                                 CL_MEM_LOCALLY_UNCACHED_SURFACE_STATE_RESOURCE | CL_MEM_48BIT_RESOURCE_INTEL;
+    static constexpr uint64_t validFlagsForBuffer = commonFlags | CL_MEM_ALLOW_UNRESTRICTED_SIZE_INTEL | CL_MEM_FORCE_HOST_MEMORY_INTEL;
+    static constexpr uint64_t validFlagsForBufferIntel = commonFlagsIntel | CL_MEM_ALLOW_UNRESTRICTED_SIZE_INTEL;
+    static constexpr uint64_t validFlagsForImage = commonFlags | CL_MEM_NO_ACCESS_INTEL | CL_MEM_ACCESS_FLAGS_UNRESTRICTED_INTEL | CL_MEM_FORCE_LINEAR_STORAGE_INTEL;
+    static constexpr uint64_t validFlagsForImageIntel = commonFlagsIntel;
 
     static bool validateMemoryPropertiesForBuffer(const MemoryProperties &memoryProperties, cl_mem_flags flags,
-                                                  cl_mem_flags_intel flagsIntel, const LEO::Context &context);
+                                                  cl_mem_flags_intel flagsIntel, const Context &context);
     static bool validateMemoryPropertiesForImage(const MemoryProperties &memoryProperties, cl_mem_flags flags,
-                                                 cl_mem_flags_intel flagsIntel, cl_mem parent, const LEO::Context &context);
-    static AllocationProperties getAllocationPropertiesWithImageInfo(uint32_t rootDeviceIndex, ImageInfo &imgInfo, bool allocateMemory,
-                                                                     const MemoryProperties &memoryProperties,
-                                                                     const HardwareInfo &hwInfo, DeviceBitfield subDevicesBitfieldParam, bool deviceOnlyVisibilty);
+                                                 cl_mem_flags_intel flagsIntel, cl_mem parent, const Context &context);
     static bool checkMemFlagsForSubBuffer(cl_mem_flags flags);
-    static SVMAllocsManager::SvmAllocationProperties getSvmAllocationProperties(cl_mem_flags flags);
-    static bool isSuitableForCompression(bool compressionSupported, const MemoryProperties &properties, LEO::Context &context,
-                                         bool preferCompression);
 
   protected:
     static bool validateExtraMemoryProperties(const MemoryProperties &memoryProperties, cl_mem_flags flags,
-                                              cl_mem_flags_intel flagsIntel, const LEO::Context &context);
+                                              cl_mem_flags_intel flagsIntel, const Context &context);
 };
+
+} // namespace LEO
 } // namespace NEO
