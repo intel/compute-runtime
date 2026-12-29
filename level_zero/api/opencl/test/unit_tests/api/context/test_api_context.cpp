@@ -16,18 +16,26 @@ namespace NEO {
 namespace LEO {
 namespace ult {
 
-TEST(CreateContextTests, givenZeroNumDevicesWhenCreateContextThenReturnsCLInvalidDevice) {
+TEST(CreateContextTests, givenZeroNumDevicesWhenCreateContextThenReturnsCLInvalidValue) {
     cl_int errcode = CL_SUCCESS;
     cl_context ctx = clCreateContext(nullptr, 0, nullptr, nullptr, nullptr, &errcode);
     EXPECT_EQ(nullptr, ctx);
-    EXPECT_EQ(CL_INVALID_DEVICE, errcode);
+    EXPECT_EQ(CL_INVALID_VALUE, errcode);
 }
 
-TEST(CreateContextTests, givenNullDevicesPointerWhenCreateContextThenReturnsCLInvalidDevice) {
+TEST(CreateContextTests, givenZeroNumDevicesWithNonNullDeviceListWhenCreateContextThenReturnsCLInvalidValue) {
+    cl_int errcode = CL_SUCCESS;
+    cl_device_id device = nullptr;
+    cl_context ctx = clCreateContext(nullptr, 0, &device, nullptr, nullptr, &errcode);
+    EXPECT_EQ(nullptr, ctx);
+    EXPECT_EQ(CL_INVALID_VALUE, errcode);
+}
+
+TEST(CreateContextTests, givenNullDevicesPointerWhenCreateContextThenReturnsCLInvalidValue) {
     cl_int errcode = CL_SUCCESS;
     cl_context ctx = clCreateContext(nullptr, 1, nullptr, nullptr, nullptr, &errcode);
     EXPECT_EQ(nullptr, ctx);
-    EXPECT_EQ(CL_INVALID_DEVICE, errcode);
+    EXPECT_EQ(CL_INVALID_VALUE, errcode);
 }
 
 TEST(CreateContextTests, givenNullFuncNotifyWithUserDataWhenCreateContextThenReturnsCLInvalidValue) {

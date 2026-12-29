@@ -45,7 +45,7 @@ cl_context CL_API_CALL clCreateContext(const cl_context_properties *properties,
     ErrorCodeHelper err(errcodeRet, CL_SUCCESS);
 
     if (numDevices == 0 || !devices) {
-        err.set(CL_INVALID_DEVICE);
+        err.set(CL_INVALID_VALUE);
         return tracingScope.exit(nullptr);
     }
 
