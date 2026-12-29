@@ -308,7 +308,7 @@ struct LeoKernelHandleArgumentTests : public LeoKernelFixture {
             l0Samplers.push_back(std::make_unique<MockL0Sampler>(ZE_SAMPLER_ADDRESS_MODE_NONE, ZE_SAMPLER_FILTER_MODE_NEAREST, false));
             samplerHandles[rootDeviceIndex] = l0Samplers.back()->toHandle();
         }
-        return std::make_unique<Sampler>(context.get(), std::move(samplerHandles), nullptr);
+        return std::make_unique<Sampler>(context.get(), std::move(samplerHandles), SamplerDesc{}, std::vector<cl_sampler_properties>{});
     }
 
     template <typename HandleT>

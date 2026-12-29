@@ -13,11 +13,13 @@
 #include "level_zero/api/opencl/test/common/fixtures/mock_l0_sampler.h"
 #include "level_zero/api/opencl/test/common/fixtures/ocl_fixture.h"
 #include "level_zero/core/source/driver/driver_handle.h"
+#include "level_zero/core/source/image/internal_core_image_ext.h"
 #include "level_zero/core/source/sampler/sampler.h"
 
 #include "CL/cl.h"
 #include "CL/cl_ext.h"
 
+#include <limits>
 #include <map>
 #include <memory>
 #include <vector>
@@ -30,12 +32,18 @@ struct SamplerDescCapturingContext : public CapturingContext {
     using CapturingContext::CapturingContext;
 
     ze_result_t createSampler(ze_device_handle_t hDevice, const ze_sampler_desc_t *pDesc, ze_sampler_handle_t *phSampler) override {
+        if (createSamplerResult != ZE_RESULT_SUCCESS) {
+            return createSamplerResult;
+        }
         createdSamplers.push_back(std::make_unique<MockL0Sampler>(pDesc->addressMode, pDesc->filterMode, pDesc->isNormalized));
+        capturedLodDescs.push_back(*static_cast<const L0::ze_sampler_lod_ext_desc_t *>(pDesc->pNext));
         *phSampler = createdSamplers.back()->toHandle();
         return ZE_RESULT_SUCCESS;
     }
 
     std::vector<std::unique_ptr<MockL0Sampler>> createdSamplers;
+    std::vector<L0::ze_sampler_lod_ext_desc_t> capturedLodDescs;
+    ze_result_t createSamplerResult = ZE_RESULT_SUCCESS;
 };
 
 struct SamplerInfoFixture : public Test<OclFixture> {
@@ -55,20 +63,24 @@ struct SamplerInfoFixture : public Test<OclFixture> {
         Test<OclFixture>::TearDown();
     }
 
-    MockL0Sampler *addL0Sampler(ze_sampler_address_mode_t addressMode = ZE_SAMPLER_ADDRESS_MODE_NONE,
-                                ze_sampler_filter_mode_t filterMode = ZE_SAMPLER_FILTER_MODE_NEAREST,
-                                ze_bool_t isNormalized = false) {
-        l0Samplers.push_back(std::make_unique<MockL0Sampler>(addressMode, filterMode, isNormalized));
+    MockL0Sampler *addL0Sampler() {
+        l0Samplers.push_back(std::make_unique<MockL0Sampler>(ZE_SAMPLER_ADDRESS_MODE_NONE, ZE_SAMPLER_FILTER_MODE_NEAREST, false));
         return l0Samplers.back().get();
     }
 
-    Sampler *createSampler(ze_sampler_address_mode_t addressMode = ZE_SAMPLER_ADDRESS_MODE_NONE,
-                           ze_sampler_filter_mode_t filterMode = ZE_SAMPLER_FILTER_MODE_NEAREST,
-                           ze_bool_t isNormalized = false,
-                           const cl_sampler_properties *properties = nullptr) {
+    Sampler *createSampler(const SamplerDesc &desc, std::vector<cl_sampler_properties> properties) {
         std::map<uint32_t, ze_sampler_handle_t> handles{};
-        handles[clDevice->getRootDeviceIndex()] = addL0Sampler(addressMode, filterMode, isNormalized)->toHandle();
-        sampler = std::make_unique<Sampler>(leoContext.get(), std::move(handles), properties);
+        handles[clDevice->getRootDeviceIndex()] = addL0Sampler()->toHandle();
+        sampler = std::make_unique<Sampler>(leoContext.get(), std::move(handles), desc, std::move(properties));
+        return sampler.get();
+    }
+
+    Sampler *createSampler() {
+        return createSampler(SamplerDesc{}, {});
+    }
+
+    Sampler *createSamplerWithMultiDeviceHandles(std::map<uint32_t, ze_sampler_handle_t> handles) {
+        sampler = std::make_unique<Sampler>(leoContext.get(), std::move(handles), SamplerDesc{}, std::vector<cl_sampler_properties>{});
         return sampler.get();
     }
 
@@ -89,73 +101,27 @@ TEST_F(SamplerInfoFixture, givenSamplerWhenQueryingContextThenOwningContextIsRet
     EXPECT_EQ(static_cast<cl_context>(leoContext.get()), queried);
 }
 
-TEST_F(SamplerInfoFixture, givenNormalizedSamplerWhenQueryingNormalizedCoordsThenReturnsTrue) {
-    auto sampler = createSampler(ZE_SAMPLER_ADDRESS_MODE_NONE, ZE_SAMPLER_FILTER_MODE_NEAREST, true);
+TEST_F(SamplerInfoFixture, givenSamplerDescWhenQueryingSamplerStateThenStoredClValuesAreReturned) {
+    SamplerDesc desc{};
+    desc.normalizedCoords = CL_FALSE;
+    desc.addressingMode = CL_ADDRESS_MIRRORED_REPEAT;
+    desc.filterMode = CL_FILTER_LINEAR;
+    auto sampler = createSampler(desc, {});
 
-    cl_bool normalized = CL_FALSE;
+    cl_bool normalized = CL_TRUE;
+    cl_addressing_mode addressingMode = 0;
+    cl_filter_mode filterMode = 0;
     size_t retSize = 0;
     EXPECT_EQ(CL_SUCCESS, sampler->getInfo(CL_SAMPLER_NORMALIZED_COORDS, sizeof(normalized), &normalized, &retSize));
     EXPECT_EQ(sizeof(cl_bool), retSize);
-    EXPECT_EQ(static_cast<cl_bool>(CL_TRUE), normalized);
-}
+    EXPECT_EQ(CL_SUCCESS, sampler->getInfo(CL_SAMPLER_ADDRESSING_MODE, sizeof(addressingMode), &addressingMode, &retSize));
+    EXPECT_EQ(sizeof(cl_addressing_mode), retSize);
+    EXPECT_EQ(CL_SUCCESS, sampler->getInfo(CL_SAMPLER_FILTER_MODE, sizeof(filterMode), &filterMode, &retSize));
+    EXPECT_EQ(sizeof(cl_filter_mode), retSize);
 
-TEST_F(SamplerInfoFixture, givenNonNormalizedSamplerWhenQueryingNormalizedCoordsThenReturnsFalse) {
-    auto sampler = createSampler(ZE_SAMPLER_ADDRESS_MODE_NONE, ZE_SAMPLER_FILTER_MODE_NEAREST, false);
-
-    cl_bool normalized = CL_TRUE;
-    EXPECT_EQ(CL_SUCCESS, sampler->getInfo(CL_SAMPLER_NORMALIZED_COORDS, sizeof(normalized), &normalized, nullptr));
     EXPECT_EQ(static_cast<cl_bool>(CL_FALSE), normalized);
-}
-
-TEST_F(SamplerInfoFixture, givenEveryL0AddressModeWhenQueryingAddressingModeThenItIsMappedToItsClCounterpart) {
-    const std::pair<ze_sampler_address_mode_t, cl_addressing_mode> expectations[] = {
-        {ZE_SAMPLER_ADDRESS_MODE_NONE, CL_ADDRESS_NONE},
-        {ZE_SAMPLER_ADDRESS_MODE_CLAMP, CL_ADDRESS_CLAMP_TO_EDGE},
-        {ZE_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER, CL_ADDRESS_CLAMP},
-        {ZE_SAMPLER_ADDRESS_MODE_REPEAT, CL_ADDRESS_REPEAT},
-        {ZE_SAMPLER_ADDRESS_MODE_MIRROR, CL_ADDRESS_MIRRORED_REPEAT}};
-
-    for (const auto &[l0Mode, expectedClMode] : expectations) {
-        auto sampler = createSampler(l0Mode);
-
-        cl_addressing_mode queried = 0;
-        size_t retSize = 0;
-        EXPECT_EQ(CL_SUCCESS, sampler->getInfo(CL_SAMPLER_ADDRESSING_MODE, sizeof(queried), &queried, &retSize));
-        EXPECT_EQ(sizeof(cl_addressing_mode), retSize);
-        EXPECT_EQ(expectedClMode, queried) << "l0 address mode " << static_cast<uint32_t>(l0Mode);
-    }
-}
-
-TEST_F(SamplerInfoFixture, givenUnknownL0AddressModeWhenQueryingAddressingModeThenNoModeIsReported) {
-    auto sampler = createSampler(ZE_SAMPLER_ADDRESS_MODE_FORCE_UINT32);
-
-    cl_addressing_mode queried = CL_ADDRESS_REPEAT;
-    EXPECT_EQ(CL_SUCCESS, sampler->getInfo(CL_SAMPLER_ADDRESSING_MODE, sizeof(queried), &queried, nullptr));
-    EXPECT_EQ(0u, queried);
-}
-
-TEST_F(SamplerInfoFixture, givenEveryL0FilterModeWhenQueryingFilterModeThenItIsMappedToItsClCounterpart) {
-    const std::pair<ze_sampler_filter_mode_t, cl_filter_mode> expectations[] = {
-        {ZE_SAMPLER_FILTER_MODE_NEAREST, CL_FILTER_NEAREST},
-        {ZE_SAMPLER_FILTER_MODE_LINEAR, CL_FILTER_LINEAR}};
-
-    for (const auto &[l0Mode, expectedClMode] : expectations) {
-        auto sampler = createSampler(ZE_SAMPLER_ADDRESS_MODE_NONE, l0Mode);
-
-        cl_filter_mode queried = 0;
-        size_t retSize = 0;
-        EXPECT_EQ(CL_SUCCESS, sampler->getInfo(CL_SAMPLER_FILTER_MODE, sizeof(queried), &queried, &retSize));
-        EXPECT_EQ(sizeof(cl_filter_mode), retSize);
-        EXPECT_EQ(expectedClMode, queried) << "l0 filter mode " << static_cast<uint32_t>(l0Mode);
-    }
-}
-
-TEST_F(SamplerInfoFixture, givenUnknownL0FilterModeWhenQueryingFilterModeThenNoModeIsReported) {
-    auto sampler = createSampler(ZE_SAMPLER_ADDRESS_MODE_NONE, ZE_SAMPLER_FILTER_MODE_FORCE_UINT32);
-
-    cl_filter_mode queried = CL_FILTER_LINEAR;
-    EXPECT_EQ(CL_SUCCESS, sampler->getInfo(CL_SAMPLER_FILTER_MODE, sizeof(queried), &queried, nullptr));
-    EXPECT_EQ(0u, queried);
+    EXPECT_EQ(static_cast<cl_addressing_mode>(CL_ADDRESS_MIRRORED_REPEAT), addressingMode);
+    EXPECT_EQ(static_cast<cl_filter_mode>(CL_FILTER_LINEAR), filterMode);
 }
 
 TEST_F(SamplerInfoFixture, givenNewSamplerWhenQueryingReferenceCountThenReturnsOne) {
@@ -188,10 +154,13 @@ TEST_F(SamplerInfoFixture, givenNoPropertiesWhenQueryingPropertiesThenNothingIsR
 }
 
 TEST_F(SamplerInfoFixture, givenPropertiesWhenQueryingPropertiesThenTheyAreReturnedNullTerminated) {
-    cl_sampler_properties properties[] = {CL_SAMPLER_NORMALIZED_COORDS, CL_TRUE,
-                                          CL_SAMPLER_ADDRESSING_MODE, CL_ADDRESS_REPEAT,
-                                          0};
-    auto sampler = createSampler(ZE_SAMPLER_ADDRESS_MODE_REPEAT, ZE_SAMPLER_FILTER_MODE_NEAREST, true, properties);
+    const cl_sampler_properties properties[] = {CL_SAMPLER_NORMALIZED_COORDS, CL_TRUE,
+                                                CL_SAMPLER_ADDRESSING_MODE, CL_ADDRESS_REPEAT,
+                                                0};
+    cl_int errcode = CL_INVALID_VALUE;
+    auto sampler = Sampler::create(leoContext.get(), properties, errcode);
+    ASSERT_EQ(CL_SUCCESS, errcode);
+    this->sampler.reset(sampler);
 
     size_t retSize = 0;
     ASSERT_EQ(CL_SUCCESS, sampler->getInfo(CL_SAMPLER_PROPERTIES, 0, nullptr, &retSize));
@@ -207,8 +176,9 @@ TEST_F(SamplerInfoFixture, givenPropertiesWhenQueryingPropertiesThenTheyAreRetur
 }
 
 TEST_F(SamplerInfoFixture, givenPropertiesWhenResettingThemThenQueryingPropertiesReturnsNothing) {
-    cl_sampler_properties properties[] = {CL_SAMPLER_FILTER_MODE, CL_FILTER_LINEAR, 0};
-    auto sampler = createSampler(ZE_SAMPLER_ADDRESS_MODE_NONE, ZE_SAMPLER_FILTER_MODE_LINEAR, false, properties);
+    SamplerDesc desc{};
+    desc.filterMode = CL_FILTER_LINEAR;
+    auto sampler = createSampler(desc, {CL_SAMPLER_FILTER_MODE, CL_FILTER_LINEAR, 0});
 
     size_t retSize = 0;
     ASSERT_EQ(CL_SUCCESS, sampler->getInfo(CL_SAMPLER_PROPERTIES, 0, nullptr, &retSize));
@@ -222,8 +192,10 @@ TEST_F(SamplerInfoFixture, givenPropertiesWhenResettingThemThenQueryingPropertie
 }
 
 TEST_F(SamplerInfoFixture, givenResetPropertiesWhenQueryingOtherParamsThenTheyAreStillAvailable) {
-    cl_sampler_properties properties[] = {CL_SAMPLER_FILTER_MODE, CL_FILTER_LINEAR, 0};
-    auto sampler = createSampler(ZE_SAMPLER_ADDRESS_MODE_REPEAT, ZE_SAMPLER_FILTER_MODE_LINEAR, true, properties);
+    SamplerDesc desc{};
+    desc.addressingMode = CL_ADDRESS_REPEAT;
+    desc.filterMode = CL_FILTER_LINEAR;
+    auto sampler = createSampler(desc, {CL_SAMPLER_FILTER_MODE, CL_FILTER_LINEAR, 0});
     sampler->resetProperties();
 
     cl_filter_mode filterMode = 0;
@@ -239,8 +211,11 @@ TEST_F(SamplerInfoFixture, givenResetPropertiesWhenQueryingOtherParamsThenTheyAr
 }
 
 TEST_F(SamplerInfoFixture, givenEmptyPropertiesListWhenQueryingPropertiesThenOnlyTerminatorIsStored) {
-    cl_sampler_properties properties[] = {0};
-    auto sampler = createSampler(ZE_SAMPLER_ADDRESS_MODE_NONE, ZE_SAMPLER_FILTER_MODE_NEAREST, false, properties);
+    const cl_sampler_properties properties[] = {0};
+    cl_int errcode = CL_INVALID_VALUE;
+    auto sampler = Sampler::create(leoContext.get(), properties, errcode);
+    ASSERT_EQ(CL_SUCCESS, errcode);
+    this->sampler.reset(sampler);
 
     size_t retSize = 0;
     ASSERT_EQ(CL_SUCCESS, sampler->getInfo(CL_SAMPLER_PROPERTIES, 0, nullptr, &retSize));
@@ -277,23 +252,15 @@ TEST_F(SamplerInfoFixture, givenTooSmallBufferWhenQueryingSamplerInfoThenReturns
 }
 
 TEST_F(SamplerInfoFixture, givenLargerBufferWhenQueryingSamplerInfoThenItStillSucceeds) {
-    auto sampler = createSampler(ZE_SAMPLER_ADDRESS_MODE_MIRROR);
+    SamplerDesc desc{};
+    desc.addressingMode = CL_ADDRESS_MIRRORED_REPEAT;
+    auto sampler = createSampler(desc, {});
 
     cl_ulong oversized = 0;
     size_t retSize = 0;
     EXPECT_EQ(CL_SUCCESS, sampler->getInfo(CL_SAMPLER_ADDRESSING_MODE, sizeof(oversized), &oversized, &retSize));
     EXPECT_EQ(sizeof(cl_addressing_mode), retSize);
     EXPECT_EQ(static_cast<cl_addressing_mode>(CL_ADDRESS_MIRRORED_REPEAT), static_cast<cl_addressing_mode>(oversized));
-}
-
-TEST_F(SamplerInfoFixture, givenSamplerWhenQueryingL0ObjectThenTheUnderlyingSamplerIsReturned) {
-    std::map<uint32_t, ze_sampler_handle_t> handles{};
-    auto l0Sampler = addL0Sampler();
-    handles[clDevice->getRootDeviceIndex()] = l0Sampler->toHandle();
-    sampler = std::make_unique<Sampler>(leoContext.get(), std::move(handles), nullptr);
-
-    EXPECT_EQ(l0Sampler->toHandle(), sampler->getL0Handle());
-    EXPECT_EQ(static_cast<L0::Sampler *>(l0Sampler), sampler->getL0Object());
 }
 
 TEST_F(SamplerInfoFixture, givenMultiDeviceSamplerWhenQueryingHandleByRootDeviceIndexThenMatchingHandleIsReturned) {
@@ -305,7 +272,7 @@ TEST_F(SamplerInfoFixture, givenMultiDeviceSamplerWhenQueryingHandleByRootDevice
     handles[0] = firstL0Sampler->toHandle();
     handles[1] = secondL0Sampler->toHandle();
     handles[2] = thirdL0Sampler->toHandle();
-    sampler = std::make_unique<Sampler>(leoContext.get(), std::move(handles), nullptr);
+    auto sampler = createSamplerWithMultiDeviceHandles(std::move(handles));
 
     EXPECT_EQ(firstL0Sampler->toHandle(), sampler->getL0Handle(0));
     EXPECT_EQ(secondL0Sampler->toHandle(), sampler->getL0Handle(1));
@@ -319,10 +286,9 @@ TEST_F(SamplerInfoFixture, givenMultiDeviceSamplerWhenQueryingHandleForUnknownRo
     std::map<uint32_t, ze_sampler_handle_t> handles{};
     handles[3] = firstL0Sampler->toHandle();
     handles[7] = secondL0Sampler->toHandle();
-    sampler = std::make_unique<Sampler>(leoContext.get(), std::move(handles), nullptr);
+    auto sampler = createSamplerWithMultiDeviceHandles(std::move(handles));
 
     EXPECT_EQ(firstL0Sampler->toHandle(), sampler->getL0Handle(42));
-    EXPECT_EQ(firstL0Sampler->toHandle(), sampler->getL0Handle());
 }
 
 TEST_F(SamplerInfoFixture, givenMultiDeviceSamplerWhenDestroyedThenEveryUnderlyingSamplerIsDestroyed) {
@@ -334,7 +300,7 @@ TEST_F(SamplerInfoFixture, givenMultiDeviceSamplerWhenDestroyedThenEveryUnderlyi
     handles[0] = firstL0Sampler->toHandle();
     handles[1] = secondL0Sampler->toHandle();
     handles[2] = thirdL0Sampler->toHandle();
-    sampler = std::make_unique<Sampler>(leoContext.get(), std::move(handles), nullptr);
+    createSamplerWithMultiDeviceHandles(std::move(handles));
 
     sampler.reset();
 
@@ -428,6 +394,66 @@ TEST_F(CreateSamplerWithPropertiesFixture, givenInvalidPropertyOrValueWhenCreati
         EXPECT_EQ(CL_INVALID_VALUE, errcode);
     }
     EXPECT_TRUE(capturingContext->createdSamplers.empty());
+}
+
+TEST_F(CreateSamplerWithPropertiesFixture, givenEachAddressingModeWhenCreatingSamplerThenL0SamplerGetsTheMatchingAddressMode) {
+    const std::pair<cl_addressing_mode, ze_sampler_address_mode_t> expectations[] = {
+        {CL_ADDRESS_NONE, ZE_SAMPLER_ADDRESS_MODE_NONE},
+        {CL_ADDRESS_CLAMP_TO_EDGE, ZE_SAMPLER_ADDRESS_MODE_CLAMP},
+        {CL_ADDRESS_CLAMP, ZE_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER},
+        {CL_ADDRESS_REPEAT, ZE_SAMPLER_ADDRESS_MODE_REPEAT},
+        {CL_ADDRESS_MIRRORED_REPEAT, ZE_SAMPLER_ADDRESS_MODE_MIRROR}};
+
+    for (const auto &[clMode, expectedL0Mode] : expectations) {
+        const cl_sampler_properties properties[] = {CL_SAMPLER_ADDRESSING_MODE, clMode, 0};
+        cl_int errcode = CL_INVALID_VALUE;
+        auto sampler = clCreateSamplerWithProperties(leoContext.get(), properties, &errcode);
+        ASSERT_EQ(CL_SUCCESS, errcode);
+        EXPECT_EQ(expectedL0Mode, capturingContext->createdSamplers.back()->getSamplerDesc().addressMode);
+        clReleaseSampler(sampler);
+    }
+}
+
+TEST_F(CreateSamplerWithPropertiesFixture, givenFilterAndMipFilterModesWhenCreatingSamplerThenL0SamplerGetsTheMatchingModes) {
+    const std::pair<cl_filter_mode, ze_sampler_filter_mode_t> expectations[] = {
+        {CL_FILTER_NEAREST, ZE_SAMPLER_FILTER_MODE_NEAREST},
+        {CL_FILTER_LINEAR, ZE_SAMPLER_FILTER_MODE_LINEAR}};
+
+    for (const auto &[clMode, expectedL0Mode] : expectations) {
+        const cl_sampler_properties properties[] = {CL_SAMPLER_FILTER_MODE, clMode, CL_SAMPLER_MIP_FILTER_MODE_KHR, clMode, 0};
+        cl_int errcode = CL_INVALID_VALUE;
+        auto sampler = clCreateSamplerWithProperties(leoContext.get(), properties, &errcode);
+        ASSERT_EQ(CL_SUCCESS, errcode);
+        EXPECT_EQ(expectedL0Mode, capturingContext->createdSamplers.back()->getSamplerDesc().filterMode);
+        EXPECT_EQ(clMode == CL_FILTER_LINEAR, capturingContext->capturedLodDescs.back().mipFilterLinear);
+        clReleaseSampler(sampler);
+    }
+}
+
+TEST_F(CreateSamplerWithPropertiesFixture, givenNoPropertiesWhenCreatingSamplerThenL0SamplerGetsSpecDefaults) {
+    cl_int errcode = CL_INVALID_VALUE;
+    auto sampler = clCreateSamplerWithProperties(leoContext.get(), nullptr, &errcode);
+    ASSERT_EQ(CL_SUCCESS, errcode);
+
+    const auto l0Desc = capturingContext->createdSamplers.back()->getSamplerDesc();
+    EXPECT_EQ(ZE_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER, l0Desc.addressMode);
+    EXPECT_EQ(ZE_SAMPLER_FILTER_MODE_NEAREST, l0Desc.filterMode);
+    EXPECT_TRUE(l0Desc.isNormalized);
+    const auto &lodDesc = capturingContext->capturedLodDescs.back();
+    EXPECT_FALSE(lodDesc.mipFilterLinear);
+    EXPECT_EQ(0.0f, lodDesc.lodMin);
+    EXPECT_EQ(std::numeric_limits<float>::max(), lodDesc.lodMax);
+    clReleaseSampler(sampler);
+}
+
+TEST_F(CreateSamplerWithPropertiesFixture, givenL0SamplerCreationFailureWhenCreatingSamplerThenMappedErrorIsReturned) {
+    capturingContext->createSamplerResult = ZE_RESULT_ERROR_OUT_OF_HOST_MEMORY;
+    const auto refCountBefore = leoContext->getRefInternalCount();
+
+    cl_int errcode = CL_SUCCESS;
+    EXPECT_EQ(nullptr, clCreateSamplerWithProperties(leoContext.get(), nullptr, &errcode));
+    EXPECT_EQ(CL_OUT_OF_HOST_MEMORY, errcode);
+    EXPECT_EQ(refCountBefore, leoContext->getRefInternalCount());
 }
 
 TEST_F(CreateSamplerWithPropertiesFixture, givenExplicitArgumentsWhenCreatingSamplerWithoutPropertiesApiThenTheyOverrideTheDefaults) {
