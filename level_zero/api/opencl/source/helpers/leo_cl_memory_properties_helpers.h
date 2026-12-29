@@ -9,6 +9,7 @@
 #include "shared/source/memory_manager/unified_memory_properties.h"
 
 #include "level_zero/api/opencl/extensions/public/cl_ext_private.h"
+#include "level_zero/api/opencl/source/helpers/leo_property_list.h"
 
 namespace NEO {
 namespace LEO {
@@ -16,6 +17,12 @@ namespace LEO {
 class Context;
 
 using MemoryProperties = NEO::MemoryProperties;
+
+constexpr bool isMemHandleListProperty(cl_mem_properties name) {
+    return (name == CL_IMAGE_L0_HANDLE_INTEL) || (name == CL_MEM_DEVICE_HANDLE_LIST_KHR);
+}
+
+using ClMemPropertyList = PropertyList<cl_mem_properties, isMemHandleListProperty>;
 
 class ClMemoryPropertiesHelper {
   public:

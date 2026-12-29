@@ -6,7 +6,6 @@
  */
 
 #pragma once
-#include "level_zero/api/opencl/extensions/public/cl_ext_private.h"
 #include "level_zero/api/opencl/source/api/leo_cl_types.h"
 #include "level_zero/api/opencl/source/helpers/leo_base_object.h"
 #include "level_zero/api/opencl/source/helpers/leo_cl_memory_properties_helpers.h"
@@ -17,6 +16,7 @@
 #include "CL/cl.h"
 
 #include <atomic>
+#include <memory>
 #include <vector>
 
 namespace NEO {
@@ -51,69 +51,6 @@ class MemObj : public BaseObject<_cl_mem> {
                                     size_t *paramValueSizeRet);
 
     void getOsSpecificMemObjectInfo(const cl_mem_info &paramName, size_t *srcParamSize, void **srcParam);
-
-    static constexpr bool isHandleListProperty(cl_mem_properties propertyName) {
-        return (propertyName == CL_IMAGE_L0_HANDLE_INTEL) ||
-               (propertyName == CL_MEM_DEVICE_HANDLE_LIST_KHR);
-    }
-
-    static size_t getHandleListEnd(const cl_mem_properties *properties, size_t nameIndex) {
-        size_t entryIndex = nameIndex + 1;
-        while (properties[entryIndex] != CL_IMAGE_L0_HANDLE_LIST_END_INTEL) {
-            ++entryIndex;
-        }
-        return entryIndex;
-    }
-
-    static size_t getNextPropertyIndex(const cl_mem_properties *properties, size_t nameIndex) {
-        return isHandleListProperty(properties[nameIndex]) ? getHandleListEnd(properties, nameIndex) + 1 : nameIndex + 2;
-    }
-
-    template <typename ReturnType>
-    static ReturnType getMemObjProperties(const cl_mem_properties *properties,
-                                          cl_mem_properties propertyName,
-                                          bool *foundValue = nullptr) {
-        if (properties != nullptr) {
-            for (size_t i = 0; properties[i] != 0; i = getNextPropertyIndex(properties, i)) {
-                if (properties[i] == propertyName) {
-                    if (foundValue) {
-                        *foundValue = true;
-                    }
-                    return static_cast<ReturnType>(properties[i + 1]);
-                }
-            }
-        }
-
-        if (foundValue) {
-            *foundValue = false;
-        }
-        return 0;
-    }
-
-    static std::vector<uintptr_t> getMemObjHandleList(const cl_mem_properties *properties,
-                                                      cl_mem_properties propertyName,
-                                                      bool *foundValue = nullptr) {
-        std::vector<uintptr_t> handles{};
-        bool found = false;
-
-        if (properties != nullptr) {
-            for (size_t i = 0; properties[i] != 0; i = getNextPropertyIndex(properties, i)) {
-                if (properties[i] != propertyName) {
-                    continue;
-                }
-                found = true;
-                const auto valuesEnd = isHandleListProperty(propertyName) ? getHandleListEnd(properties, i) : i + 2;
-                for (size_t entry = i + 1; entry < valuesEnd; ++entry) {
-                    handles.push_back(static_cast<uintptr_t>(properties[entry]));
-                }
-            }
-        }
-
-        if (foundValue) {
-            *foundValue = found;
-        }
-        return handles;
-    }
 
     void storeProperties(const cl_mem_properties *properties);
     void addCallback(CallbackT callback, void *userData) {

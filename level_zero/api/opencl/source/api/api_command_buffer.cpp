@@ -20,6 +20,7 @@
 #include "level_zero/api/opencl/source/helpers/leo_base_object.h"
 #include "level_zero/api/opencl/source/helpers/leo_cl_validators.h"
 #include "level_zero/api/opencl/source/helpers/leo_copy_region_helpers.h"
+#include "level_zero/api/opencl/source/helpers/leo_property_list.h"
 #include "level_zero/api/opencl/source/kernel/leo_kernel.h"
 #include "level_zero/api/opencl/source/l0_dispatch/leo_l0_dispatch.h"
 #include "level_zero/api/opencl/source/mem_obj/leo_buffer.h"
@@ -41,28 +42,11 @@ namespace {
 // CL_COMMAND_BUFFER_SIMULTANEOUS_USE_KHR and CL_COMMAND_BUFFER_MUTABLE_KHR both belong to
 // cl_khr_command_buffer_mutable_dispatch.
 cl_int validateCommandBufferProperties(const cl_command_buffer_properties_khr *properties) {
-    if (properties == nullptr) {
-        return CL_SUCCESS;
-    }
-
-    bool foundFlags = false;
-    while (*properties != 0) {
-        if (*properties != CL_COMMAND_BUFFER_FLAGS_KHR) {
-            return CL_INVALID_PROPERTY;
-        }
-        if (foundFlags) {
-            return CL_INVALID_PROPERTY;
-        }
-        foundFlags = true;
-
-        ++properties;
-        if (*properties != 0) {
-            return CL_INVALID_PROPERTY;
-        }
-        ++properties;
-    }
-
-    return CL_SUCCESS;
+    const NEO::LEO::PropertyList propertyList{properties};
+    const bool onlyFlagsWithoutValue = std::ranges::all_of(propertyList, [](const auto &property) {
+        return (property.name == CL_COMMAND_BUFFER_FLAGS_KHR) && (property.value() == 0);
+    });
+    return (onlyFlagsWithoutValue && (propertyList.count(CL_COMMAND_BUFFER_FLAGS_KHR) <= 1)) ? CL_SUCCESS : CL_INVALID_PROPERTY;
 }
 
 cl_int validateMemObjCommand(const NEO::LEO::CommandBuffer &commandBuffer, cl_command_queue commandQueue, const cl_command_properties_khr *properties,

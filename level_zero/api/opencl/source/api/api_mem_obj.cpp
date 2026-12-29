@@ -76,8 +76,9 @@ cl_mem CL_API_CALL clCreateBufferWithProperties(cl_context context,
         return tracingScope.exit(nullptr);
     }
 
-    bool inputMemObjFound = false;
-    auto inputMemObjHandle = NEO::LEO::MemObj::getMemObjProperties<uintptr_t>(properties, CL_MEM_L0_HANDLE_INTEL, &inputMemObjFound);
+    const NEO::LEO::ClMemPropertyList propertyList{properties};
+    const auto inputMemObjHandle = propertyList.find<uintptr_t>(CL_MEM_L0_HANDLE_INTEL);
+    const bool inputMemObjFound = inputMemObjHandle.has_value();
 
     if (memoryProperties.handleType) {
         retVal = CL_INVALID_PROPERTY;
@@ -87,8 +88,8 @@ cl_mem CL_API_CALL clCreateBufferWithProperties(cl_context context,
         const bool sizeAboveEveryDeviceLimit = std::all_of(clDevices.begin(), clDevices.end(), [size](const auto *clDevice) {
             return size > clDevice->getSharedDeviceInfo().maxMemAllocSize;
         });
-        const auto externalMemoryHandleCount = NEO::LEO::MemObj::getMemObjHandleList(properties, CL_EXTERNAL_MEMORY_HANDLE_DMA_BUF_KHR).size() +
-                                               NEO::LEO::MemObj::getMemObjHandleList(properties, CL_EXTERNAL_MEMORY_HANDLE_OPAQUE_WIN32_KHR).size();
+        const auto externalMemoryHandleCount = propertyList.count(CL_EXTERNAL_MEMORY_HANDLE_DMA_BUF_KHR) +
+                                               propertyList.count(CL_EXTERNAL_MEMORY_HANDLE_OPAQUE_WIN32_KHR);
         if (externalMemoryHandleCount > 1) {
             retVal = CL_INVALID_PROPERTY;
         } else if (memoryProperties.flags.useHostPtr || memoryProperties.flags.allocHostPtr || memoryProperties.flags.copyHostPtr) {
@@ -121,7 +122,7 @@ cl_mem CL_API_CALL clCreateBufferWithProperties(cl_context context,
     bool zeroCopy = false;
 
     if (inputMemObjFound) {
-        ptr = reinterpret_cast<void *>(inputMemObjHandle);
+        ptr = reinterpret_cast<void *>(*inputMemObjHandle);
     } else {
         ze_memory_compression_hints_ext_desc_t compressionHints{ZE_STRUCTURE_TYPE_MEMORY_COMPRESSION_HINTS_EXT_DESC, nullptr};
         if (memoryProperties.flags.compressedHint) {
@@ -323,10 +324,10 @@ cl_mem CL_API_CALL clCreateImageWithProperties(cl_context context,
     ze_image_desc_t l0imageDesc{ZE_STRUCTURE_TYPE_IMAGE_DESC};
     cl_image_format resolvedFormat{};
 
-    bool inputMemObjFound = false;
-    auto inputImageHandles = NEO::LEO::MemObj::getMemObjHandleList(properties, CL_IMAGE_L0_HANDLE_INTEL, &inputMemObjFound);
+    const auto inputImageHandles = NEO::LEO::ClMemPropertyList{properties}.findValues<uintptr_t>(CL_IMAGE_L0_HANDLE_INTEL);
+    const bool inputMemObjFound = inputImageHandles.has_value();
 
-    if (inputMemObjFound && (inputImageHandles.size() != pContext->getRootDeviceIndices().size())) [[unlikely]] {
+    if (inputMemObjFound && (inputImageHandles->size() != pContext->getRootDeviceIndices().size())) [[unlikely]] {
         err.set(CL_INVALID_PROPERTY);
         return tracingScope.exit(nullptr);
     }
@@ -346,7 +347,7 @@ cl_mem CL_API_CALL clCreateImageWithProperties(cl_context context,
 
     if (inputMemObjFound) {
         const auto &rootDeviceIndices = pContext->getRootDeviceIndices();
-        for (const auto inputImageHandle : inputImageHandles) {
+        for (const auto inputImageHandle : *inputImageHandles) {
             const auto handle = reinterpret_cast<ze_image_handle_t>(inputImageHandle);
             if (handle == nullptr) [[unlikely]] {
                 err.set(CL_INVALID_PROPERTY);

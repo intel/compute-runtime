@@ -59,7 +59,7 @@ cl_context CL_API_CALL clCreateContext(const cl_context_properties *properties,
         return tracingScope.exit(nullptr);
     }
 
-    const auto inputContextHandle = NEO::LEO::findProperty<uintptr_t>(properties, CL_CONTEXT_L0_HANDLE_INTEL);
+    const auto inputContextHandle = NEO::LEO::PropertyList{properties}.find<uintptr_t>(CL_CONTEXT_L0_HANDLE_INTEL);
     const bool externalHandle = inputContextHandle.has_value();
 
     ze_context_handle_t l0Context = nullptr;

@@ -116,13 +116,7 @@ cl_int MemObj::getMemObjectInfo(cl_mem_info paramName,
 }
 
 void MemObj::storeProperties(const cl_mem_properties *properties) {
-    if (properties) {
-        size_t terminatorIndex = 0;
-        while (properties[terminatorIndex] != 0) {
-            terminatorIndex = getNextPropertyIndex(properties, terminatorIndex);
-        }
-        this->propertiesVector.assign(properties, properties + terminatorIndex + 1);
-    }
+    this->propertiesVector = ClMemPropertyList{properties}.copy();
 }
 
 bool MemObj::readMemObjFlagsInvalid() const {

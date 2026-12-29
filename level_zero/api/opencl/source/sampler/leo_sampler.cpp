@@ -14,6 +14,7 @@
 #include "level_zero/api/opencl/source/helpers/l0_to_cl_return_types_mapper.h"
 #include "level_zero/api/opencl/source/helpers/leo_info_writer.h"
 #include "level_zero/api/opencl/source/helpers/leo_per_root_device_handles.h"
+#include "level_zero/api/opencl/source/helpers/leo_property_list.h"
 #include "level_zero/api/opencl/source/l0_dispatch/leo_l0_dispatch.h"
 #include "level_zero/core/source/image/internal_core_image_ext.h"
 
@@ -93,18 +94,14 @@ cl_int parseProperty(cl_sampler_properties name, cl_sampler_properties value, Sa
     }
 }
 
-cl_int parseProperties(const cl_sampler_properties *properties, SamplerDesc &desc) {
-    if (properties == nullptr) {
-        return CL_SUCCESS;
-    }
+cl_int parseProperties(const PropertyList<cl_sampler_properties> &propertyList, SamplerDesc &desc) {
     StackVec<cl_sampler_properties, supportedPropertyCount> parsedNames;
-    for (; *properties != 0; properties += 2) {
-        const auto name = properties[0];
-        if (std::find(parsedNames.begin(), parsedNames.end(), name) != parsedNames.end()) {
+    for (const auto &property : propertyList) {
+        if (std::find(parsedNames.begin(), parsedNames.end(), property.name) != parsedNames.end()) {
             return CL_INVALID_VALUE;
         }
-        parsedNames.push_back(name);
-        if (const auto result = parseProperty(name, properties[1], desc); result != CL_SUCCESS) {
+        parsedNames.push_back(property.name);
+        if (const auto result = parseProperty(property.name, property.value(), desc); result != CL_SUCCESS) {
             return result;
         }
     }
@@ -114,8 +111,9 @@ cl_int parseProperties(const cl_sampler_properties *properties, SamplerDesc &des
 } // namespace
 
 Sampler *Sampler::create(Context *context, const cl_sampler_properties *properties, std::vector<cl_sampler_properties> queryableProperties, cl_int &errcodeRet) {
+    const PropertyList propertyList{properties};
     SamplerDesc desc{};
-    errcodeRet = parseProperties(properties, desc);
+    errcodeRet = parseProperties(propertyList, desc);
     if (errcodeRet != CL_SUCCESS) {
         return nullptr;
     }

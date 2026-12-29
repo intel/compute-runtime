@@ -49,115 +49,123 @@ ze_image_handle_t fakeImageHandle(uintptr_t value) {
  *****************************************************************************/
 
 TEST(LeoInteropPropertyListTests, givenPropertyNamesWhenClassifyingThenOnlyImageAndKhrDeviceListsAreLists) {
-    EXPECT_TRUE(MemObj::isHandleListProperty(CL_IMAGE_L0_HANDLE_INTEL));
-    EXPECT_TRUE(MemObj::isHandleListProperty(CL_MEM_DEVICE_HANDLE_LIST_KHR));
+    EXPECT_TRUE(isMemHandleListProperty(CL_IMAGE_L0_HANDLE_INTEL));
+    EXPECT_TRUE(isMemHandleListProperty(CL_MEM_DEVICE_HANDLE_LIST_KHR));
 
-    EXPECT_FALSE(MemObj::isHandleListProperty(CL_MEM_L0_HANDLE_INTEL));
-    EXPECT_FALSE(MemObj::isHandleListProperty(CL_MEM_FLAGS));
-    EXPECT_FALSE(MemObj::isHandleListProperty(CL_MEM_FLAGS_INTEL));
+    EXPECT_FALSE(isMemHandleListProperty(CL_MEM_L0_HANDLE_INTEL));
+    EXPECT_FALSE(isMemHandleListProperty(CL_MEM_FLAGS));
+    EXPECT_FALSE(isMemHandleListProperty(CL_MEM_FLAGS_INTEL));
 }
 
-TEST(LeoInteropPropertyListTests, givenHandleListWhenLocatingEndThenIndexOfTerminatorIsReturned) {
+TEST(LeoInteropPropertyListTests, givenHandleListWhenIteratingThenOneEntryWithAllHandlesIsReturned) {
     cl_mem_properties props[] = {CL_IMAGE_L0_HANDLE_INTEL, 0x1000, 0x2000, 0x3000, CL_IMAGE_L0_HANDLE_LIST_END_INTEL, 0};
-    EXPECT_EQ(4u, MemObj::getHandleListEnd(props, 0));
+    const ClMemPropertyList propertyList{props};
+
+    auto entry = propertyList.begin();
+    ASSERT_NE(propertyList.end(), entry);
+    EXPECT_EQ(static_cast<cl_mem_properties>(CL_IMAGE_L0_HANDLE_INTEL), (*entry).name);
+    ASSERT_EQ(3u, (*entry).values.size());
+    EXPECT_EQ(0x1000u, (*entry).values[0]);
+    EXPECT_EQ(0x3000u, (*entry).values[2]);
+    EXPECT_EQ(propertyList.end(), ++entry);
+    EXPECT_EQ(std::size(props), propertyList.copy().size());
 }
 
-TEST(LeoInteropPropertyListTests, givenEmptyHandleListWhenLocatingEndThenTerminatorFollowsNameDirectly) {
+TEST(LeoInteropPropertyListTests, givenEmptyHandleListWhenIteratingThenEntryHasNoValues) {
     cl_mem_properties props[] = {CL_IMAGE_L0_HANDLE_INTEL, CL_IMAGE_L0_HANDLE_LIST_END_INTEL, 0};
-    EXPECT_EQ(1u, MemObj::getHandleListEnd(props, 0));
+    const ClMemPropertyList propertyList{props};
+
+    auto entry = propertyList.begin();
+    ASSERT_NE(propertyList.end(), entry);
+    EXPECT_TRUE((*entry).values.empty());
+    EXPECT_EQ(propertyList.end(), ++entry);
+    EXPECT_EQ(std::size(props), propertyList.copy().size());
 }
 
-TEST(LeoInteropPropertyListTests, givenSingleImageHandleWhenGettingHandleListThenOneHandleIsReturned) {
+TEST(LeoInteropPropertyListTests, givenSingleImageHandleWhenFindingValuesThenOneHandleIsReturned) {
     cl_mem_properties props[] = {CL_IMAGE_L0_HANDLE_INTEL, 0xabc, CL_IMAGE_L0_HANDLE_LIST_END_INTEL, 0};
-    bool found = false;
-    auto handles = MemObj::getMemObjHandleList(props, CL_IMAGE_L0_HANDLE_INTEL, &found);
+    const auto handles = ClMemPropertyList{props}.findValues<uintptr_t>(CL_IMAGE_L0_HANDLE_INTEL);
 
-    EXPECT_TRUE(found);
-    ASSERT_EQ(1u, handles.size());
-    EXPECT_EQ(0xabcu, handles[0]);
+    ASSERT_TRUE(handles.has_value());
+    ASSERT_EQ(1u, handles->size());
+    EXPECT_EQ(0xabcu, (*handles)[0]);
 }
 
-TEST(LeoInteropPropertyListTests, givenMultipleImageHandlesWhenGettingHandleListThenOrderIsPreserved) {
+TEST(LeoInteropPropertyListTests, givenMultipleImageHandlesWhenFindingValuesThenOrderIsPreserved) {
     cl_mem_properties props[] = {CL_IMAGE_L0_HANDLE_INTEL, 0x111, 0x222, 0x333, CL_IMAGE_L0_HANDLE_LIST_END_INTEL, 0};
-    bool found = false;
-    auto handles = MemObj::getMemObjHandleList(props, CL_IMAGE_L0_HANDLE_INTEL, &found);
+    const auto handles = ClMemPropertyList{props}.findValues<uintptr_t>(CL_IMAGE_L0_HANDLE_INTEL);
 
-    EXPECT_TRUE(found);
-    ASSERT_EQ(3u, handles.size());
-    EXPECT_EQ(0x111u, handles[0]);
-    EXPECT_EQ(0x222u, handles[1]);
-    EXPECT_EQ(0x333u, handles[2]);
+    ASSERT_TRUE(handles.has_value());
+    EXPECT_EQ((std::vector<uintptr_t>{0x111, 0x222, 0x333}), *handles);
 }
 
-TEST(LeoInteropPropertyListTests, givenEmptyImageHandleListWhenGettingHandleListThenFoundWithNoHandles) {
+TEST(LeoInteropPropertyListTests, givenEmptyImageHandleListWhenFindingValuesThenFoundWithNoHandles) {
     cl_mem_properties props[] = {CL_IMAGE_L0_HANDLE_INTEL, CL_IMAGE_L0_HANDLE_LIST_END_INTEL, 0};
-    bool found = false;
-    auto handles = MemObj::getMemObjHandleList(props, CL_IMAGE_L0_HANDLE_INTEL, &found);
+    const auto handles = ClMemPropertyList{props}.findValues<uintptr_t>(CL_IMAGE_L0_HANDLE_INTEL);
 
-    EXPECT_TRUE(found);
-    EXPECT_TRUE(handles.empty());
+    ASSERT_TRUE(handles.has_value());
+    EXPECT_TRUE(handles->empty());
 }
 
-TEST(LeoInteropPropertyListTests, givenAbsentPropertyWhenGettingHandleListThenNotFoundAndNoHandles) {
+TEST(LeoInteropPropertyListTests, givenAbsentPropertyWhenFindingValuesThenNothingIsFound) {
     cl_mem_properties props[] = {CL_MEM_FLAGS, CL_MEM_READ_WRITE, 0};
-    bool found = true;
-    auto handles = MemObj::getMemObjHandleList(props, CL_IMAGE_L0_HANDLE_INTEL, &found);
-
-    EXPECT_FALSE(found);
-    EXPECT_TRUE(handles.empty());
+    EXPECT_FALSE(ClMemPropertyList{props}.findValues<uintptr_t>(CL_IMAGE_L0_HANDLE_INTEL).has_value());
 }
 
-TEST(LeoInteropPropertyListTests, givenNullPropertiesWhenGettingHandleListThenNotFoundAndNoHandles) {
-    bool found = true;
-    auto handles = MemObj::getMemObjHandleList(nullptr, CL_IMAGE_L0_HANDLE_INTEL, &found);
-
-    EXPECT_FALSE(found);
-    EXPECT_TRUE(handles.empty());
+TEST(LeoInteropPropertyListTests, givenNullPropertiesWhenFindingValuesThenNothingIsFound) {
+    EXPECT_FALSE(ClMemPropertyList{nullptr}.findValues<uintptr_t>(CL_IMAGE_L0_HANDLE_INTEL).has_value());
 }
 
-TEST(LeoInteropPropertyListTests, givenPropertiesAfterImageHandleListWhenGettingScalarPropertyThenListIsSteppedOver) {
+TEST(LeoInteropPropertyListTests, givenPropertiesAfterImageHandleListWhenFindingScalarPropertyThenListIsSteppedOver) {
     cl_mem_properties props[] = {CL_IMAGE_L0_HANDLE_INTEL, 0x111, 0x222, CL_IMAGE_L0_HANDLE_LIST_END_INTEL,
                                  CL_MEM_FLAGS, CL_MEM_READ_ONLY,
                                  0};
-    bool found = false;
-    auto flags = MemObj::getMemObjProperties<cl_mem_flags>(props, CL_MEM_FLAGS, &found);
+    const auto flags = ClMemPropertyList{props}.find<cl_mem_flags>(CL_MEM_FLAGS);
 
-    EXPECT_TRUE(found);
-    EXPECT_EQ(static_cast<cl_mem_flags>(CL_MEM_READ_ONLY), flags);
+    ASSERT_TRUE(flags.has_value());
+    EXPECT_EQ(static_cast<cl_mem_flags>(CL_MEM_READ_ONLY), *flags);
 }
 
-TEST(LeoInteropPropertyListTests, givenPropertiesAfterKhrDeviceListWhenGettingScalarPropertyThenListIsSteppedOver) {
+TEST(LeoInteropPropertyListTests, givenPropertiesAfterKhrDeviceListWhenFindingScalarPropertyThenListIsSteppedOver) {
     cl_mem_properties props[] = {CL_MEM_DEVICE_HANDLE_LIST_KHR, 0x1, 0x2, CL_MEM_DEVICE_HANDLE_LIST_END_KHR,
                                  CL_MEM_L0_HANDLE_INTEL, 0xfeed,
                                  0};
-    bool found = false;
-    auto handle = MemObj::getMemObjProperties<uintptr_t>(props, CL_MEM_L0_HANDLE_INTEL, &found);
+    const auto handle = ClMemPropertyList{props}.find<uintptr_t>(CL_MEM_L0_HANDLE_INTEL);
 
-    EXPECT_TRUE(found);
-    EXPECT_EQ(0xfeedu, handle);
+    ASSERT_TRUE(handle.has_value());
+    EXPECT_EQ(0xfeedu, *handle);
 }
 
-TEST(LeoInteropPropertyListTests, givenImageHandleListAfterScalarPropertyWhenGettingHandleListThenHandlesAreReturned) {
+TEST(LeoInteropPropertyListTests, givenImageHandleListAfterScalarPropertyWhenFindingValuesThenHandlesAreReturned) {
     cl_mem_properties props[] = {CL_MEM_FLAGS, CL_MEM_READ_WRITE,
                                  CL_IMAGE_L0_HANDLE_INTEL, 0x777, 0x888, CL_IMAGE_L0_HANDLE_LIST_END_INTEL,
                                  0};
-    bool found = false;
-    auto handles = MemObj::getMemObjHandleList(props, CL_IMAGE_L0_HANDLE_INTEL, &found);
+    const auto handles = ClMemPropertyList{props}.findValues<uintptr_t>(CL_IMAGE_L0_HANDLE_INTEL);
 
-    EXPECT_TRUE(found);
-    ASSERT_EQ(2u, handles.size());
-    EXPECT_EQ(0x777u, handles[0]);
-    EXPECT_EQ(0x888u, handles[1]);
+    ASSERT_TRUE(handles.has_value());
+    EXPECT_EQ((std::vector<uintptr_t>{0x777, 0x888}), *handles);
+    EXPECT_EQ(std::size(props), ClMemPropertyList{props}.copy().size());
 }
 
-TEST(LeoInteropPropertyListTests, givenBufferHandleAsScalarWhenGettingHandleListThenSingleValueIsReturned) {
+TEST(LeoInteropPropertyListTests, givenBufferHandleAsScalarWhenFindingValuesThenSingleValueIsReturned) {
     cl_mem_properties props[] = {CL_MEM_L0_HANDLE_INTEL, 0xdead, 0};
-    bool found = false;
-    auto handles = MemObj::getMemObjHandleList(props, CL_MEM_L0_HANDLE_INTEL, &found);
+    const auto handles = ClMemPropertyList{props}.findValues<uintptr_t>(CL_MEM_L0_HANDLE_INTEL);
 
-    EXPECT_TRUE(found);
-    ASSERT_EQ(1u, handles.size());
-    EXPECT_EQ(0xdeadu, handles[0]);
+    ASSERT_TRUE(handles.has_value());
+    EXPECT_EQ((std::vector<uintptr_t>{0xdead}), *handles);
+}
+
+TEST(LeoInteropPropertyListTests, givenRepeatedPropertyWhenCountingThenEveryOccurrenceIsCounted) {
+    cl_mem_properties props[] = {CL_EXTERNAL_MEMORY_HANDLE_DMA_BUF_KHR, 0x1,
+                                 CL_IMAGE_L0_HANDLE_INTEL, 0x2, CL_IMAGE_L0_HANDLE_LIST_END_INTEL,
+                                 CL_EXTERNAL_MEMORY_HANDLE_DMA_BUF_KHR, 0x3,
+                                 0};
+    const ClMemPropertyList propertyList{props};
+
+    EXPECT_EQ(2u, propertyList.count(CL_EXTERNAL_MEMORY_HANDLE_DMA_BUF_KHR));
+    EXPECT_EQ(1u, propertyList.count(CL_IMAGE_L0_HANDLE_INTEL));
+    EXPECT_EQ(0u, propertyList.count(CL_MEM_FLAGS));
+    EXPECT_EQ((std::vector<uintptr_t>{0x1, 0x3}), propertyList.findValues<uintptr_t>(CL_EXTERNAL_MEMORY_HANDLE_DMA_BUF_KHR));
 }
 
 /*****************************************************************************
@@ -778,13 +786,12 @@ TEST_F(LeoInteropMultiDeviceTests, givenMultiDeviceContextWhenGettingHandleListF
     props.push_back(CL_IMAGE_L0_HANDLE_LIST_END_INTEL);
     props.push_back(0);
 
-    bool found = false;
-    auto handles = MemObj::getMemObjHandleList(props.data(), CL_IMAGE_L0_HANDLE_INTEL, &found);
+    const auto handles = ClMemPropertyList{props.data()}.findValues<uintptr_t>(CL_IMAGE_L0_HANDLE_INTEL);
 
-    ASSERT_TRUE(found);
-    ASSERT_EQ(rootDeviceIndices.size(), handles.size());
-    for (size_t i = 0; i < handles.size(); ++i) {
-        EXPECT_EQ(0x1000u + i, handles[i]) << "entry " << i;
+    ASSERT_TRUE(handles.has_value());
+    ASSERT_EQ(rootDeviceIndices.size(), handles->size());
+    for (size_t i = 0; i < handles->size(); ++i) {
+        EXPECT_EQ(0x1000u + i, (*handles)[i]) << "entry " << i;
     }
 }
 

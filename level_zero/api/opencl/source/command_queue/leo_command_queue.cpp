@@ -81,21 +81,22 @@ NEO::QueueThrottle toQueueThrottle(cl_queue_throttle_khr throttle) {
 }
 
 ze_result_t createImmediateCommandList(Context *context, ClDevice *device, const cl_queue_properties *properties, ze_command_list_handle_t &cmdListHandle) {
+    const PropertyList propertyList{properties};
     ze_command_queue_flags_t cmdListFlags = ZE_COMMAND_QUEUE_FLAG_COPY_OFFLOAD_HINT;
-    if (!(CommandQueue::getQueueFlags(properties) & static_cast<cl_command_queue_properties>(CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE))) {
+    if (!(CommandQueue::getQueueFlags(propertyList) & static_cast<cl_command_queue_properties>(CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE))) {
         cmdListFlags |= ZE_COMMAND_QUEUE_FLAG_IN_ORDER;
     }
 
     ze_command_queue_desc_t cmdListDesc = {ZE_STRUCTURE_TYPE_COMMAND_QUEUE_DESC,
                                            nullptr,
-                                           getPropertyOrZero<cl_uint>(properties, CL_QUEUE_FAMILY_INTEL),
-                                           getPropertyOrZero<cl_uint>(properties, CL_QUEUE_INDEX_INTEL),
+                                           propertyList.getOrZero<cl_uint>(CL_QUEUE_FAMILY_INTEL),
+                                           propertyList.getOrZero<cl_uint>(CL_QUEUE_INDEX_INTEL),
                                            cmdListFlags,
                                            ZE_COMMAND_QUEUE_MODE_ASYNCHRONOUS,
-                                           toL0Priority(getPropertyOrZero<cl_queue_priority_khr>(properties, CL_QUEUE_PRIORITY_KHR))};
+                                           toL0Priority(propertyList.getOrZero<cl_queue_priority_khr>(CL_QUEUE_PRIORITY_KHR))};
 
     L0::ze_queue_throttle_ext_desc_t throttleExtDesc;
-    if (const auto throttle = findProperty<cl_queue_throttle_khr>(properties, CL_QUEUE_THROTTLE_KHR)) {
+    if (const auto throttle = propertyList.find<cl_queue_throttle_khr>(CL_QUEUE_THROTTLE_KHR)) {
         throttleExtDesc.throttle = toQueueThrottle(*throttle);
         cmdListDesc.pNext = &throttleExtDesc;
     }
@@ -123,11 +124,11 @@ void ZE_CALLBACK runSharingOperation(void *userData) {
 } // namespace
 
 CommandQueue::CommandQueue(Context *context, ClDevice *device, const cl_queue_properties *properties, ze_command_list_handle_t cmdListHandle, bool externalHandle)
-    : queueProperties(copyPropertyList(properties)),
+    : queueProperties(PropertyList{properties}.copy()),
       clDevice(device),
       context(context),
       externalHandle(externalHandle),
-      profilingEnabled((getQueueFlags(properties) & static_cast<cl_command_queue_properties>(CL_QUEUE_PROFILING_ENABLE)) != 0),
+      profilingEnabled((getQueueFlags(PropertyList{properties}) & static_cast<cl_command_queue_properties>(CL_QUEUE_PROFILING_ENABLE)) != 0),
       eventCacheFlushDeferralEnabled((NEO::debugManager.flags.ExperimentalLeoDeferCacheFlushForOutOfOrderEvents.get() != 0) &&
                                      context->isSingleDeviceContext() &&
                                      device->getDevice().getProductHelper().isDcFlushAllowed()),
@@ -195,7 +196,7 @@ cl_int CommandQueue::getCmdQInfo(cl_command_queue_info paramName, size_t paramVa
     case CL_QUEUE_REFERENCE_COUNT:
         return infoWriter.writeValue<cl_int>(this->getReference());
     case CL_QUEUE_PROPERTIES:
-        return infoWriter.writeValue<cl_command_queue_properties>(getQueueFlags(properties));
+        return infoWriter.writeValue<cl_command_queue_properties>(getQueueFlags(PropertyList{properties}));
     case CL_QUEUE_DEVICE_DEFAULT:
         return infoWriter.writeValue<cl_command_queue>(nullptr);
     case CL_QUEUE_SIZE:
@@ -203,9 +204,9 @@ cl_int CommandQueue::getCmdQInfo(cl_command_queue_info paramName, size_t paramVa
     case CL_QUEUE_PROPERTIES_ARRAY:
         return infoWriter.writeBytes(properties, this->queueProperties.size() * sizeof(cl_queue_properties));
     case CL_QUEUE_FAMILY_INTEL:
-        return infoWriter.writeValue<cl_uint>(getPropertyOrZero<cl_uint>(properties, CL_QUEUE_FAMILY_INTEL));
+        return infoWriter.writeValue<cl_uint>(PropertyList{properties}.getOrZero<cl_uint>(CL_QUEUE_FAMILY_INTEL));
     case CL_QUEUE_INDEX_INTEL:
-        return infoWriter.writeValue<cl_uint>(getPropertyOrZero<cl_uint>(properties, CL_QUEUE_INDEX_INTEL));
+        return infoWriter.writeValue<cl_uint>(PropertyList{properties}.getOrZero<cl_uint>(CL_QUEUE_INDEX_INTEL));
     case CL_QUEUE_L0_IMMEDIATE_CMD_LIST_HANDLE_INTEL:
         return infoWriter.writeValue(this->cmdListHandle);
     default:

@@ -13,6 +13,7 @@
 #include "level_zero/api/opencl/source/command_queue/leo_command_queue.h"
 #include "level_zero/api/opencl/source/helpers/leo_base_object.h"
 #include "level_zero/api/opencl/source/helpers/leo_cl_validators.h"
+#include "level_zero/api/opencl/source/helpers/leo_property_list.h"
 #include "level_zero/api/opencl/source/mem_obj/leo_buffer.h"
 #include "level_zero/api/opencl/source/mem_obj/leo_image.h"
 #include "level_zero/api/opencl/source/platform/leo_platform.h"
@@ -179,11 +180,11 @@ cl_int CL_API_CALL clGetGLContextInfoKHR(const cl_context_properties *properties
     uint32_t glHdcHandle = 0;
     Platform *platform = nullptr;
 
-    for (auto property = properties; property != nullptr && *property != 0; property += 2) {
-        const auto propertyValue = static_cast<uint32_t>(property[1]);
-        switch (static_cast<uint32_t>(property[0])) {
+    for (const auto &property : PropertyList{properties}) {
+        const auto propertyValue = static_cast<uint32_t>(property.value());
+        switch (static_cast<uint32_t>(property.name)) {
         case CL_CONTEXT_PLATFORM:
-            platform = castToObject<Platform>(reinterpret_cast<cl_platform_id>(property[1]));
+            platform = castToObject<Platform>(reinterpret_cast<cl_platform_id>(property.value()));
             break;
         case CL_GL_CONTEXT_KHR:
             glHglrcHandle = propertyValue;

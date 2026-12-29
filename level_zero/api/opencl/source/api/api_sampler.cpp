@@ -55,7 +55,7 @@ cl_sampler CL_API_CALL clCreateSamplerWithProperties(cl_context context,
         return tracingScope.exit(nullptr);
     }
 
-    auto sampler = NEO::LEO::Sampler::create(pContext, samplerProperties, NEO::LEO::copyPropertyList(samplerProperties), retVal);
+    auto sampler = NEO::LEO::Sampler::create(pContext, samplerProperties, NEO::LEO::PropertyList{samplerProperties}.copy(), retVal);
     err.set(retVal);
     return tracingScope.exit(sampler);
 }

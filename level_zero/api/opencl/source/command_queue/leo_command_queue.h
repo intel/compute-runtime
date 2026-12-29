@@ -47,8 +47,8 @@ class CommandQueue : public BaseObject<_cl_command_queue> {
                        void *paramValue,
                        size_t *paramValueSizeRet);
 
-    static cl_command_queue_properties getQueueFlags(const cl_queue_properties *properties) {
-        return getPropertyOrZero<cl_command_queue_properties>(properties, CL_QUEUE_PROPERTIES);
+    static cl_command_queue_properties getQueueFlags(const PropertyList<cl_queue_properties> &propertyList) {
+        return propertyList.getOrZero<cl_command_queue_properties>(CL_QUEUE_PROPERTIES);
     }
 
     bool isProfilingEnabled() const { return this->profilingEnabled; }

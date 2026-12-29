@@ -13,7 +13,6 @@
 
 #include "level_zero/api/opencl/source/cl_device/leo_cl_device.h"
 #include "level_zero/api/opencl/source/context/leo_context.h"
-#include "level_zero/api/opencl/source/mem_obj/leo_mem_obj.h"
 #include "level_zero/api/opencl/source/mem_obj/leo_mem_obj_helper.h"
 #include "level_zero/api/opencl/source/sharings/unified/leo_unified_sharing_types.h"
 #include "level_zero/core/source/context/context.h"
@@ -67,63 +66,53 @@ bool ClMemoryPropertiesHelper::parseMemoryProperties(const cl_mem_properties_int
     uintptr_t hostptr = 0;
     std::vector<NEO::Device *> devices;
 
-    if (properties != nullptr) {
-        size_t i = 0;
-        while (properties[i] != 0) {
-            const auto propertyName = properties[i];
-
-            if (MemObj::isHandleListProperty(propertyName)) {
-                if ((propertyName == CL_IMAGE_L0_HANDLE_INTEL) && (objectType != ObjType::image)) {
-                    return false;
-                }
-                const auto listEnd = MemObj::getHandleListEnd(properties, i);
-                if (propertyName == CL_MEM_DEVICE_HANDLE_LIST_KHR) {
-                    for (auto entry = i + 1; entry < listEnd; entry++) {
-                        auto pClDevice = castToObject<ClDevice>(reinterpret_cast<cl_device_id>(properties[entry]));
-                        if ((pClDevice == nullptr) || !context.isDeviceAssociated(*pClDevice)) {
-                            return false;
-                        }
-                        devices.push_back(&pClDevice->getDevice());
-                    }
-                }
-                i = listEnd + 1;
-                continue;
-            }
-
-            switch (propertyName) {
-            case CL_MEM_FLAGS:
-                flags |= static_cast<cl_mem_flags>(properties[i + 1]);
-                break;
-            case CL_MEM_FLAGS_INTEL:
-                flagsIntel |= static_cast<cl_mem_flags_intel>(properties[i + 1]);
-                break;
-            case CL_MEM_ALLOC_FLAGS_INTEL:
-                allocflags |= static_cast<cl_mem_alloc_flags_intel>(properties[i + 1]);
-                break;
-            case CL_MEM_ALLOC_USE_HOST_PTR_INTEL:
-                hostptr = static_cast<uintptr_t>(properties[i + 1]);
-                break;
-            case CL_MEM_L0_HANDLE_INTEL:
-                if (objectType != ObjType::buffer) {
-                    return false;
-                }
-                break;
-            case CL_EXTERNAL_MEMORY_HANDLE_DMA_BUF_KHR:
-            case CL_EXTERNAL_MEMORY_HANDLE_OPAQUE_WIN32_KHR:
-                if (objectType != ObjType::buffer) {
-                    return false;
-                }
-                handle = static_cast<uint64_t>(properties[i + 1]);
-                handleType = static_cast<uint64_t>((propertyName == CL_EXTERNAL_MEMORY_HANDLE_DMA_BUF_KHR) ? UnifiedSharingHandleType::linuxFd
-                                                                                                           : UnifiedSharingHandleType::win32Nt);
-                break;
-            case CL_MEM_DEVICE_ID_INTEL_DEPRECATED:
-            case CL_MEM_DEVICE_ID_INTEL:
-                break;
-            default:
+    for (const auto [propertyName, values] : ClMemPropertyList{properties}) {
+        switch (propertyName) {
+        case CL_IMAGE_L0_HANDLE_INTEL:
+            if (objectType != ObjType::image) {
                 return false;
             }
-            i += 2;
+            break;
+        case CL_MEM_DEVICE_HANDLE_LIST_KHR:
+            for (const auto deviceHandle : values) {
+                auto pClDevice = castToObject<ClDevice>(reinterpret_cast<cl_device_id>(deviceHandle));
+                if ((pClDevice == nullptr) || !context.isDeviceAssociated(*pClDevice)) {
+                    return false;
+                }
+                devices.push_back(&pClDevice->getDevice());
+            }
+            break;
+        case CL_MEM_FLAGS:
+            flags |= static_cast<cl_mem_flags>(values[0]);
+            break;
+        case CL_MEM_FLAGS_INTEL:
+            flagsIntel |= static_cast<cl_mem_flags_intel>(values[0]);
+            break;
+        case CL_MEM_ALLOC_FLAGS_INTEL:
+            allocflags |= static_cast<cl_mem_alloc_flags_intel>(values[0]);
+            break;
+        case CL_MEM_ALLOC_USE_HOST_PTR_INTEL:
+            hostptr = static_cast<uintptr_t>(values[0]);
+            break;
+        case CL_MEM_L0_HANDLE_INTEL:
+            if (objectType != ObjType::buffer) {
+                return false;
+            }
+            break;
+        case CL_EXTERNAL_MEMORY_HANDLE_DMA_BUF_KHR:
+        case CL_EXTERNAL_MEMORY_HANDLE_OPAQUE_WIN32_KHR:
+            if (objectType != ObjType::buffer) {
+                return false;
+            }
+            handle = static_cast<uint64_t>(values[0]);
+            handleType = static_cast<uint64_t>((propertyName == CL_EXTERNAL_MEMORY_HANDLE_DMA_BUF_KHR) ? UnifiedSharingHandleType::linuxFd
+                                                                                                       : UnifiedSharingHandleType::win32Nt);
+            break;
+        case CL_MEM_DEVICE_ID_INTEL_DEPRECATED:
+        case CL_MEM_DEVICE_ID_INTEL:
+            break;
+        default:
+            return false;
         }
     }
 

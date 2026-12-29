@@ -74,7 +74,7 @@ cl_mem_alloc_flags_intel getClMemAllocFlags(SVMAllocsManager &svmAllocsManager, 
 } // namespace
 
 Context::Context(const cl_context_properties *properties, ze_context_handle_t contextHandle, cl_uint numDevices, const cl_device_id *devices, bool externalHandle)
-    : sharingFunctions(SharingType::MAX_SHARING_VALUE), contextProperties(copyPropertyList(properties)), contextHandle(contextHandle), externalHandle(externalHandle) {
+    : sharingFunctions(SharingType::MAX_SHARING_VALUE), contextProperties(PropertyList{properties}.copy()), contextHandle(contextHandle), externalHandle(externalHandle) {
     std::vector<ze_device_handle_t> l0Devices;
     l0Devices.reserve(numDevices);
     this->clDevices.reserve(numDevices);
@@ -246,9 +246,9 @@ cl_int Context::initialize() {
     auto sharingBuilder = sharingFactory.build();
     std::set<cl_context_properties> parsedProperties{};
 
-    for (auto properties = this->contextProperties.data(); properties != nullptr && *properties != 0; properties += 2) {
-        auto propertyType = properties[0];
-        auto propertyValue = properties[1];
+    for (const auto &property : PropertyList{this->contextProperties.data()}) {
+        auto propertyType = property.name;
+        auto propertyValue = property.value();
 
         if (!parsedProperties.insert(propertyType).second) {
             return CL_INVALID_PROPERTY;

@@ -165,7 +165,7 @@ cl_int CommandBuffer::getInfo(cl_command_buffer_info_khr paramName, size_t param
 }
 
 void CommandBuffer::storeProperties(const cl_command_buffer_properties_khr *properties) {
-    this->bufferProperties = copyPropertyList(properties);
+    this->bufferProperties = PropertyList{properties}.copy();
 }
 
 uint32_t CommandBuffer::getOrdinal() const { return L0::CommandList::fromHandle(this->cmdListHandle)->getOrdinal(); }

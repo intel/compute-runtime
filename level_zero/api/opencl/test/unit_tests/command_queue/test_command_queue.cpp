@@ -19,22 +19,22 @@ namespace LEO {
 namespace ult {
 
 TEST(CommandQueuePropertiesTests, givenNullPropertiesWhenGettingQueueFlagsThenReturnsZero) {
-    EXPECT_EQ(0u, CommandQueue::getQueueFlags(nullptr));
+    EXPECT_EQ(0u, CommandQueue::getQueueFlags(PropertyList<cl_queue_properties>{nullptr}));
 }
 
 TEST(CommandQueuePropertiesTests, givenProfilingEnabledWhenGettingQueueFlagsThenReturnsProfilingFlag) {
     cl_queue_properties props[] = {CL_QUEUE_PROPERTIES, CL_QUEUE_PROFILING_ENABLE, 0};
-    EXPECT_EQ(static_cast<cl_command_queue_properties>(CL_QUEUE_PROFILING_ENABLE), CommandQueue::getQueueFlags(props));
+    EXPECT_EQ(static_cast<cl_command_queue_properties>(CL_QUEUE_PROFILING_ENABLE), CommandQueue::getQueueFlags(PropertyList{props}));
 }
 
 TEST(CommandQueuePropertiesTests, givenFlagsAfterOtherPropertiesWhenGettingQueueFlagsThenFlagsAreReturned) {
     cl_queue_properties props[] = {CL_QUEUE_FAMILY_INTEL, 5, CL_QUEUE_PROPERTIES, CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE, 0};
-    EXPECT_EQ(static_cast<cl_command_queue_properties>(CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE), CommandQueue::getQueueFlags(props));
+    EXPECT_EQ(static_cast<cl_command_queue_properties>(CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE), CommandQueue::getQueueFlags(PropertyList{props}));
 }
 
 TEST(CommandQueuePropertiesTests, givenEmptyPropertiesWhenGettingQueueFlagsThenReturnsZero) {
     cl_queue_properties props[] = {0};
-    EXPECT_EQ(0u, CommandQueue::getQueueFlags(props));
+    EXPECT_EQ(0u, CommandQueue::getQueueFlags(PropertyList{props}));
 }
 
 TEST(InPlaceSharingAcquireReleaseTests, givenDefaultDebugFlagWhenCheckingInPlaceModeThenGlSharingUsesItInPlace) {
