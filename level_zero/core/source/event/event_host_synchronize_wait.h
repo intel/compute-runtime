@@ -16,10 +16,23 @@
 
 #include <cstdint>
 #include <limits>
+#include <optional>
 
 namespace L0::EventHostSynchronize {
 
 constexpr uint64_t maxMicrosecondsConvertibleToNanoseconds = std::numeric_limits<uint64_t>::max() / 1000u;
+
+inline std::optional<uint64_t> getMinTimeoutNanoseconds() {
+    const auto minTimeoutMicroseconds = NEO::debugManager.flags.EventHostSynchronizeWaitStrategyMinTimeoutMicroseconds.get();
+    if (minTimeoutMicroseconds <= 0) {
+        return 0u;
+    }
+    const auto minTimeoutMicrosecondsAsUint = static_cast<uint64_t>(minTimeoutMicroseconds);
+    if (minTimeoutMicrosecondsAsUint > maxMicrosecondsConvertibleToNanoseconds) {
+        return std::nullopt;
+    }
+    return minTimeoutMicrosecondsAsUint * 1000u;
+}
 
 inline bool isNativeWddm(const NEO::CommandStreamReceiver &csr) {
     auto osInterface = csr.getOSInterface();
@@ -47,20 +60,17 @@ inline uint64_t getKmdWaitTimeout(uint64_t timeout, uint64_t elapsedNanoseconds)
     }
 
     const auto remainingNanoseconds = timeout - elapsedNanoseconds;
-    const auto finalPollMicroseconds = NEO::debugManager.flags.EventHostSynchronizeWaitStrategyMinTimeoutMicroseconds.get();
-    if (finalPollMicroseconds <= 0) {
+    const auto finalPollNanoseconds = getMinTimeoutNanoseconds();
+    if (!finalPollNanoseconds.has_value()) {
+        return 0;
+    }
+    if (finalPollNanoseconds.value() == 0) {
         return remainingNanoseconds;
     }
 
-    const auto finalPollMicrosecondsAsUint = static_cast<uint64_t>(finalPollMicroseconds);
-    if (finalPollMicrosecondsAsUint > maxMicrosecondsConvertibleToNanoseconds) {
-        return 0;
-    }
-
-    const auto finalPollNanoseconds = finalPollMicrosecondsAsUint * 1000u;
     // WDDM wait timeouts are expressed in whole milliseconds.
     constexpr uint64_t minimumWindowsWaitNanoseconds = 1000000u;
-    const auto kmdWaitNanoseconds = remainingNanoseconds > finalPollNanoseconds ? remainingNanoseconds - finalPollNanoseconds : 0;
+    const auto kmdWaitNanoseconds = remainingNanoseconds > finalPollNanoseconds.value() ? remainingNanoseconds - finalPollNanoseconds.value() : 0;
     return kmdWaitNanoseconds >= minimumWindowsWaitNanoseconds ? kmdWaitNanoseconds : 0;
 }
 
@@ -105,22 +115,12 @@ class WaitController {
             return false;
         }
 
-        const auto minTimeoutUs = NEO::debugManager.flags.EventHostSynchronizeWaitStrategyMinTimeoutMicroseconds.get();
-        if (minTimeoutUs <= 0) {
-            return true;
-        }
-
-        const auto minTimeoutUsAsUint = static_cast<uint64_t>(minTimeoutUs);
-        if (minTimeoutUsAsUint > maxMicrosecondsConvertibleToNanoseconds) {
+        const auto minTimeoutNs = getMinTimeoutNanoseconds();
+        if (!minTimeoutNs.has_value()) {
             return false;
         }
 
-        const auto minTimeoutNs = minTimeoutUsAsUint * 1000u;
-        if (timeout <= minTimeoutNs) {
-            return false;
-        }
-
-        return (timeout - elapsedNs) > minTimeoutNs;
+        return (timeout - elapsedNs) > minTimeoutNs.value();
     }
 
     bool isEnabled() const {

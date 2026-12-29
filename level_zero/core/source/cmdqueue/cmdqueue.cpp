@@ -421,48 +421,39 @@ ze_result_t CommandQueue::synchronize(uint64_t timeout) {
     if ((timeout == std::numeric_limits<uint64_t>::max()) && useKmdWaitFunction) {
         auto &waitPair = buffers.getCurrentFlushStamp();
         const auto waitStatus = csr->waitForTaskCountWithKmdNotifyFallback(waitPair.first, waitPair.second, false, this->queueThrottle);
-        if (waitStatus == NEO::WaitStatus::gpuHang) {
-            postSyncOperations(true);
-            return ZE_RESULT_ERROR_DEVICE_LOST;
-        }
-        if (csr->isTbxMode()) {
-            downloadAllocations();
-        }
-        postSyncOperations(false);
-
-        return ZE_RESULT_SUCCESS;
-    } else {
-        return synchronizeByPollingForTaskCount(timeout);
+        return completeSynchronization(waitStatus == NEO::WaitStatus::gpuHang ? waitStatus : NEO::WaitStatus::ready, false);
     }
+    return synchronizeByPollingForTaskCount(timeout);
 }
 
 ze_result_t CommandQueue::synchronizeByPollingForTaskCount(uint64_t timeoutNanoseconds) {
     UNRECOVERABLE_IF(csr == nullptr);
 
-    auto taskCountToWait = getTaskCount();
-    bool enableTimeout = true;
-    auto microsecondResolution = device->getNEODevice()->getMicrosecondResolution();
-    int64_t timeoutMicroseconds = static_cast<int64_t>(timeoutNanoseconds / microsecondResolution);
-    if (timeoutNanoseconds == std::numeric_limits<uint64_t>::max()) {
-        enableTimeout = false;
-        timeoutMicroseconds = NEO::TimeoutControls::maxTimeout;
-    }
+    const bool enableTimeout = (timeoutNanoseconds != std::numeric_limits<uint64_t>::max());
+    const int64_t timeoutMicroseconds = enableTimeout ? static_cast<int64_t>(timeoutNanoseconds / device->getNEODevice()->getMicrosecondResolution())
+                                                      : NEO::TimeoutControls::maxTimeout;
 
-    const auto waitStatus = csr->waitForCompletionWithTimeout(NEO::WaitParams{false, enableTimeout, false, timeoutMicroseconds}, taskCountToWait);
+    const auto waitStatus = csr->waitForCompletionWithTimeout(NEO::WaitParams{false, enableTimeout, false, timeoutMicroseconds}, getTaskCount());
+    return completeSynchronization(waitStatus, true);
+}
+
+ze_result_t CommandQueue::completeSynchronization(NEO::WaitStatus waitStatus, bool pollForAubCompletion) {
     if (waitStatus == NEO::WaitStatus::notReady) {
         return ZE_RESULT_NOT_READY;
     }
-    if (waitStatus == NEO::WaitStatus::gpuHang) {
-        postSyncOperations(true);
+
+    const bool hangDetected = (waitStatus == NEO::WaitStatus::gpuHang);
+    if (!hangDetected && csr->isTbxMode()) {
+        downloadAllocations();
+    }
+    postSyncOperations(hangDetected);
+    if (hangDetected) {
         return ZE_RESULT_ERROR_DEVICE_LOST;
     }
 
-    if (csr->isTbxMode()) {
-        downloadAllocations();
+    if (pollForAubCompletion) {
+        csr->pollForAubCompletion();
     }
-    postSyncOperations(false);
-    getCsr()->pollForAubCompletion();
-
     return ZE_RESULT_SUCCESS;
 }
 

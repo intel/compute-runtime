@@ -26,6 +26,7 @@ set(NEO_CORE_UTILITIES
     ${CMAKE_CURRENT_SOURCE_DIR}/heap_allocator.h
     ${CMAKE_CURRENT_SOURCE_DIR}/host_clock.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/host_clock.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/host_wait_timer.h
     ${CMAKE_CURRENT_SOURCE_DIR}/hw_timestamps.h
     ${CMAKE_CURRENT_SOURCE_DIR}/iflist.h
     ${CMAKE_CURRENT_SOURCE_DIR}/io_functions.h

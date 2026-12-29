@@ -6,6 +6,7 @@
  */
 
 #include "shared/source/command_stream/submission_status.h"
+#include "shared/source/command_stream/wait_status.h"
 #include "shared/test/common/test_macros/test.h"
 
 #include "level_zero/core/source/helpers/error_code_helper_l0.h"
@@ -20,6 +21,12 @@ TEST(ErrorCodeHelperTest, givenSubmissionStatusWhenGettingErrorCodeThenProperVal
     EXPECT_EQ(ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY, getErrorCodeForSubmissionStatus(NEO::SubmissionStatus::outOfMemory));
     EXPECT_EQ(ZE_RESULT_ERROR_OUT_OF_HOST_MEMORY, getErrorCodeForSubmissionStatus(NEO::SubmissionStatus::outOfHostMemory));
     EXPECT_EQ(ZE_RESULT_ERROR_UNKNOWN, getErrorCodeForSubmissionStatus(NEO::SubmissionStatus::failed));
+}
+
+TEST(ErrorCodeHelperTest, givenWaitStatusWhenGettingErrorCodeThenProperValueIsReturned) {
+    EXPECT_EQ(ZE_RESULT_SUCCESS, getErrorCodeForWaitStatus(NEO::WaitStatus::ready));
+    EXPECT_EQ(ZE_RESULT_NOT_READY, getErrorCodeForWaitStatus(NEO::WaitStatus::notReady));
+    EXPECT_EQ(ZE_RESULT_ERROR_DEVICE_LOST, getErrorCodeForWaitStatus(NEO::WaitStatus::gpuHang));
 }
 
 TEST(ErrorCodeHelperTest, givenFabricErrorWhenGettingErrorCodeThenKnownErrnoIsMappedAndOtherValuesKeepDefault) {

@@ -3502,6 +3502,32 @@ TEST(EventHostSynchronizeWaitTest, givenDisabledFinalPollingWindowWhenCalculatin
     EXPECT_EQ(90000000u, EventHostSynchronize::getKmdWaitTimeout(100000000u, 10000000u));
 }
 
+HWTEST_F(EventSynchronizeTest, givenFinalPollingWindowNotRepresentableInNanosecondsWhenCalculatingKmdWaitTimeoutAndWaitActionThenNoKmdWaitAndNoSleepIsAllowed) {
+    DebugManagerStateRestore restore;
+    NEO::debugManager.flags.EventHostSynchronizeWaitStrategy.set(1);
+    NEO::debugManager.flags.EventHostSynchronizeInitialPollMicroseconds.set(0);
+    NEO::debugManager.flags.EventHostSynchronizePollMicroseconds.set(0);
+    NEO::debugManager.flags.EventHostSynchronizeSleepMicroseconds.set(10);
+    NEO::debugManager.flags.EventHostSynchronizeWaitStrategyMinTimeoutMicroseconds.set(0);
+
+    auto &rootDeviceEnvironment = *neoDevice->executionEnvironment->rootDeviceEnvironments[0];
+    rootDeviceEnvironment.osInterface = std::make_unique<NEO::OSInterface>();
+    rootDeviceEnvironment.osInterface->setDriverModel(std::make_unique<NEO::MockDriverModelWDDM>());
+
+    auto &csr = this->neoDevice->getUltCommandStreamReceiver<FamilyType>();
+    {
+        L0::EventHostSynchronize::WaitController waitController(csr);
+        EXPECT_EQ(10, waitController.getAction(0, 100000000u, 100000000u / 2).sleepUs);
+    }
+
+    NEO::debugManager.flags.EventHostSynchronizeWaitStrategyMinTimeoutMicroseconds.set(std::numeric_limits<int64_t>::max());
+
+    EXPECT_EQ(0u, EventHostSynchronize::getKmdWaitTimeout(100000000u, 10000000u));
+
+    L0::EventHostSynchronize::WaitController waitController(csr);
+    EXPECT_EQ(0, waitController.getAction(0, 100000000u, 100000000u / 2).sleepUs);
+}
+
 HWTEST_F(EventSynchronizeTest, GivenWaitControllerWhenStrategiesAndInputsAreChangedThenExpectedWaitActionsAreReturned) {
     auto &csr = this->neoDevice->getUltCommandStreamReceiver<FamilyType>();
     auto &rootDeviceEnvironment = *neoDevice->executionEnvironment->rootDeviceEnvironments[0];

@@ -29,6 +29,7 @@ struct SvmAllocationData;
 struct CompletionStamp;
 struct StagingTransferStatus;
 class LinearStream;
+enum class WaitStatus;
 } // namespace NEO
 
 namespace L0 {
@@ -289,6 +290,8 @@ struct CommandListCoreFamilyImmediate : public CommandListCoreFamily<gfxCoreFami
     ze_result_t flushInOrderCounterSignal() override;
     MOCKABLE_VIRTUAL ze_result_t synchronizeInOrderExecution(uint64_t timeout, bool copyOffloadSync) const;
     ze_result_t hostSynchronize(uint64_t timeout, bool handlePostWaitOperations);
+    bool isOnBatteryForHostSynchronize(NEO::CommandStreamReceiver *csr, TaskCountType taskCountToWait) const;
+    NEO::WaitStatus waitForQueueCompletion(CommandQueue *queue, NEO::CommandStreamReceiver *csr, TaskCountType taskCountToWait, uint64_t timeoutNs, bool batteryAwareWait) const;
     void tryReassignCsrAtSafeTransitionPoint();
     bool isCsrReassignmentSafe() const;
     void releasePreviousCsrCompletionTarget();

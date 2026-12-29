@@ -8,6 +8,7 @@
 #include "level_zero/core/source/helpers/error_code_helper_l0.h"
 
 #include "shared/source/command_stream/submission_status.h"
+#include "shared/source/command_stream/wait_status.h"
 
 #include <cerrno>
 
@@ -26,6 +27,17 @@ ze_result_t getErrorCodeForSubmissionStatus(NEO::SubmissionStatus status) {
     default:
         return ZE_RESULT_ERROR_UNKNOWN;
         break;
+    }
+}
+
+ze_result_t getErrorCodeForWaitStatus(NEO::WaitStatus status) {
+    switch (status) {
+    case NEO::WaitStatus::ready:
+        return ZE_RESULT_SUCCESS;
+    case NEO::WaitStatus::gpuHang:
+        return ZE_RESULT_ERROR_DEVICE_LOST;
+    default:
+        return ZE_RESULT_NOT_READY;
     }
 }
 

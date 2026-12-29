@@ -36,9 +36,12 @@ struct _ze_event_pool_handle_t : BaseHandle {};
 static_assert(IsCompliantWithDdiHandlesExt<_ze_event_pool_handle_t>);
 
 namespace NEO {
+class AssertHandler;
 class CommandStreamReceiver;
 class Device;
 class GraphicsAllocation;
+class HostWaitTimer;
+class KmdWaiter;
 class MultiGraphicsAllocation;
 struct RootDeviceEnvironment;
 class InOrderExecInfo;
@@ -570,6 +573,31 @@ struct Event : _ze_event_handle_t {
         bool isComplete() const { return eventAllocation && inOrderAllocation && patchPreambleAllocation; }
     };
 
+    struct HostSyncCacheFlush {
+        NEO::CommandStreamReceiver *csr = nullptr;
+        TaskCountType taskCountToWait = 0;
+        bool required = false;
+        bool secondaryContextsSupported = false;
+        bool taskCountWaited = false;
+    };
+
+    struct HostSyncKmdWaits {
+        std::unique_ptr<NEO::KmdWaiter> kmdWaiter;
+        NEO::FlushStamp signalFlushStamp = 0;
+        uint64_t monitoredFenceTimeoutNs = 0;
+        int64_t initialPollUs = 0;
+        bool interruptFence = false;
+        bool taskCount = false;
+        bool userFence = false;
+        bool monitoredFence = false;
+    };
+
+    enum class HostSyncKmdWaitResult {
+        notWaited,
+        retry,
+        gpuHang
+    };
+
     ze_result_t waitForUserFence(uint64_t timeout, int64_t timeSinceWait);
     void downloadAllTbxAllocations();
 
@@ -578,11 +606,12 @@ struct Event : _ze_event_handle_t {
     bool tbxDownload(NEO::CommandStreamReceiver &csr, TbxDownloadState &state);
     void tbxDownload(NEO::Device &device, TbxDownloadState &state);
     TaskCountType getTaskCount(const NEO::CommandStreamReceiver &csr) const;
-    NEO::WaitStatus tryKmdWaitForHostSynchronize(NEO::CommandStreamReceiver &csrForCacheFlush,
-                                                 bool cacheFlushRequiredForHostSync,
-                                                 TaskCountType &taskCountToWaitForCacheFlush,
-                                                 bool &taskCountWaitedForCacheFlush,
-                                                 uint64_t timeoutNanoseconds);
+    HostSyncCacheFlush getHostSyncCacheFlush();
+    HostSyncKmdWaits getHostSyncKmdWaits(const HostSyncCacheFlush &cacheFlush, uint64_t timeout);
+    ze_result_t queryStatusForHostSynchronize(const NEO::HostWaitTimer &waitTimer, bool interruptFenceWait);
+    ze_result_t completeHostSynchronize(HostSyncCacheFlush &cacheFlush, uint64_t timeout, NEO::AssertHandler *assertHandler);
+    HostSyncKmdWaitResult tryKmdWaitsForHostSynchronize(HostSyncKmdWaits &kmdWaits, HostSyncCacheFlush &cacheFlush, const NEO::HostWaitTimer &waitTimer);
+    NEO::WaitStatus tryKmdWaitForHostSynchronize(HostSyncCacheFlush &cacheFlush, uint64_t timeoutNanoseconds);
     NEO::WaitStatus tryUserFenceWaitForHostSynchronize(int64_t timeSinceWait);
 
     ze_result_t calculateProfilingData();

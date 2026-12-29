@@ -31,7 +31,7 @@
 #include "shared/source/os_interface/performance_counters.h"
 #include "shared/source/utilities/cpu_info.h"
 #include "shared/source/utilities/cpuintrinsics.h"
-#include "shared/source/utilities/host_clock.h"
+#include "shared/source/utilities/host_wait_timer.h"
 #include "shared/source/utilities/staging_buffer_manager.h"
 #include "shared/source/utilities/wait_util.h"
 
@@ -52,6 +52,7 @@
 #include "encode_surface_state_args.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <functional>
 
@@ -1829,61 +1830,30 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::hostSynchronize(uint6
     const bool batteryAwareWait = (NEO::debugManager.flags.ExperimentalBatteryAwareHostSynchronize.get() != 0) &&
                                   (timeout == std::numeric_limits<uint64_t>::max()) &&
                                   (this->queueThrottle == NEO::QueueThrottle::MEDIUM);
-    auto isLagAboveAcLineCheckThreshold = [](uint64_t valueToWait, uint64_t completedValue) {
-        return (completedValue < valueToWait) && ((valueToWait - completedValue) > NEO::KmdNotifyConstants::minimumTaskCountDiffToCheckAcLine);
-    };
-    auto isOnBattery = [&](NEO::CommandStreamReceiver *csrToCheck, TaskCountType taskCountToWait) {
-        const bool refreshAcLineStatus = isInOrderExecutionEnabled()
-                                             ? isLagAboveAcLineCheckThreshold(inOrderExecInfo->getCounterValue(), inOrderExecInfo->getLastWaitedCounterValue(inOrderExecInfo->getAllocationOffset()))
-                                             : isLagAboveAcLineCheckThreshold(taskCountToWait, *csrToCheck->getTagAddress());
-        return !csrToCheck->getAcLineConnected(refreshAcLineStatus);
-    };
 
-    const bool inOrderKmdWaitOnBattery = batteryAwareWait && inOrderWaitAllowed && !inOrderCounterDone && isOnBattery(mainQueueCsr, mainQueueTaskCount);
+    const bool inOrderKmdWaitOnBattery = batteryAwareWait && inOrderWaitAllowed && !inOrderCounterDone && isOnBatteryForHostSynchronize(mainQueueCsr, mainQueueTaskCount);
     inOrderWaitAllowed &= !inOrderKmdWaitOnBattery;
 
     if (inOrderWaitAllowed && !inOrderCounterDone) {
         status = synchronizeInOrderExecution(timeout, (waitQueue != this->cmdQImmediate));
     } else if (!inOrderWaitAllowed) {
-        const auto indefinitelyPoll = timeout == std::numeric_limits<uint64_t>::max();
-
-        auto isKmdWaitOnBatteryRequired = [&](NEO::CommandStreamReceiver *csrToWait, TaskCountType taskCountToWait) {
-            return batteryAwareWait && isOnBattery(csrToWait, taskCountToWait) && !csrToWait->isTagReached(csrToWait->getTagAddress(), taskCountToWait, false);
-        };
-
-        auto waitOnQueue = [&](CommandQueue *queueToWait, TaskCountType taskCountToWait, NEO::CommandStreamReceiver *csrToWait, uint64_t timeoutNs) -> NEO::WaitStatus {
-            const bool indefiniteWait = timeoutNs == std::numeric_limits<uint64_t>::max();
-
-            if (indefiniteWait && (queueToWait->getUseKmdWaitFunction() || isKmdWaitOnBatteryRequired(csrToWait, taskCountToWait))) {
-                return csrToWait->waitForTaskCountWithKmdNotifyFallback(taskCountToWait,
-                                                                        csrToWait->obtainCurrentFlushStamp(),
-                                                                        true,
-                                                                        this->queueThrottle);
+        uint64_t remainingTimeoutNs = timeout;
+        auto waitOnQueue = [&](CommandQueue *queueToWait, TaskCountType taskCountToWait, NEO::CommandStreamReceiver *csrToWait) {
+            const auto waitStartTime = std::chrono::steady_clock::now();
+            const auto queueWaitStatus = waitForQueueCompletion(queueToWait, csrToWait, taskCountToWait, remainingTimeoutNs, batteryAwareWait);
+            if (remainingTimeoutNs != NEO::HostWaitTimer::infiniteTimeoutNs) {
+                const auto elapsedNs = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - waitStartTime).count());
+                remainingTimeoutNs -= std::min(elapsedNs, remainingTimeoutNs);
             }
-
-            const int64_t timeoutInMicroSeconds = indefiniteWait ? 0 : static_cast<int64_t>(timeoutNs / 1000);
-            const bool pollWithoutWaitFunction = indefiniteWait && (this->queueThrottle == NEO::QueueThrottle::HIGH);
-            NEO::WaitParams waitParams{pollWithoutWaitFunction, !indefiniteWait, false, timeoutInMicroSeconds};
-            waitParams.useHostSyncWaitpkgParams = !NEO::WaitUtils::ullsLightWaitpkgParamsActive;
-            return csrToWait->waitForCompletionWithTimeout(waitParams, taskCountToWait);
+            return queueWaitStatus;
         };
 
         auto waitStatus = NEO::WaitStatus::ready;
 
         const bool waitOnBothQueues = dualStreamCopyOffload && (this->latestFlushIsDualCopyOffload || (!isInOrderExecutionEnabled() && copyOffloadWaitRequired));
 
-        uint64_t remainingTimeoutNs = timeout;
-        auto consumeTimeout = [&](std::chrono::steady_clock::time_point waitStartTime) {
-            if (!indefinitelyPoll) {
-                const auto elapsedNs = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - waitStartTime).count());
-                remainingTimeoutNs = (elapsedNs >= remainingTimeoutNs) ? 0u : (remainingTimeoutNs - elapsedNs);
-            }
-        };
-
         if (this->csrBeforeReassignment != nullptr) {
-            const auto previousCsrWaitStartTime = std::chrono::steady_clock::now();
-            waitStatus = waitOnQueue(this->cmdQImmediate, this->taskCountBeforeReassignment, this->csrBeforeReassignment, remainingTimeoutNs);
-            consumeTimeout(previousCsrWaitStartTime);
+            waitStatus = waitOnQueue(this->cmdQImmediate, this->taskCountBeforeReassignment, this->csrBeforeReassignment);
         }
 
         if (waitStatus == NEO::WaitStatus::ready) {
@@ -1891,24 +1861,18 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::hostSynchronize(uint6
                 mainQueueCsr->flushTagUpdateIfRequired(mainQueueTaskCount);
                 for (size_t queueIndex = 0; queueIndex < this->cmdQImmediateCopyOffload.size() && waitStatus == NEO::WaitStatus::ready; queueIndex++) {
                     if (const auto copyOffloadQueue = this->cmdQImmediateCopyOffload[queueIndex]; copyOffloadQueue && copyOffloadWaitRequired) {
-                        const auto copyOffloadWaitStartTime = std::chrono::steady_clock::now();
-                        waitStatus = waitOnQueue(copyOffloadQueue, copyOffloadTaskCounts[queueIndex], copyOffloadQueue->getCsr(), remainingTimeoutNs);
-                        consumeTimeout(copyOffloadWaitStartTime);
+                        waitStatus = waitOnQueue(copyOffloadQueue, copyOffloadTaskCounts[queueIndex], copyOffloadQueue->getCsr());
                     }
                 }
                 if (waitStatus == NEO::WaitStatus::ready) {
-                    waitStatus = waitOnQueue(this->cmdQImmediate, mainQueueTaskCount, mainQueueCsr, remainingTimeoutNs);
+                    waitStatus = waitOnQueue(this->cmdQImmediate, mainQueueTaskCount, mainQueueCsr);
                 }
             } else {
-                waitStatus = waitOnQueue(waitQueue, waitTaskCount, waitCsr, remainingTimeoutNs);
+                waitStatus = waitOnQueue(waitQueue, waitTaskCount, waitCsr);
             }
         }
 
-        if (waitStatus == NEO::WaitStatus::gpuHang) {
-            status = ZE_RESULT_ERROR_DEVICE_LOST;
-        } else if (waitStatus == NEO::WaitStatus::notReady) {
-            status = ZE_RESULT_NOT_READY;
-        }
+        status = getErrorCodeForWaitStatus(waitStatus);
     }
 
     if (status != ZE_RESULT_NOT_READY) {
@@ -1988,6 +1952,36 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::hostSynchronize(uint6
 template <GFXCORE_FAMILY gfxCoreFamily>
 ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::hostSynchronize(uint64_t timeout) {
     return hostSynchronize(timeout, true);
+}
+
+template <GFXCORE_FAMILY gfxCoreFamily>
+bool CommandListCoreFamilyImmediate<gfxCoreFamily>::isOnBatteryForHostSynchronize(NEO::CommandStreamReceiver *csr, TaskCountType taskCountToWait) const {
+    auto isLagAboveAcLineCheckThreshold = [](uint64_t valueToWait, uint64_t completedValue) {
+        return (completedValue < valueToWait) && ((valueToWait - completedValue) > NEO::KmdNotifyConstants::minimumTaskCountDiffToCheckAcLine);
+    };
+    const bool refreshAcLineStatus = isInOrderExecutionEnabled()
+                                         ? isLagAboveAcLineCheckThreshold(inOrderExecInfo->getCounterValue(), inOrderExecInfo->getLastWaitedCounterValue(inOrderExecInfo->getAllocationOffset()))
+                                         : isLagAboveAcLineCheckThreshold(taskCountToWait, *csr->getTagAddress());
+    return !csr->getAcLineConnected(refreshAcLineStatus);
+}
+
+template <GFXCORE_FAMILY gfxCoreFamily>
+NEO::WaitStatus CommandListCoreFamilyImmediate<gfxCoreFamily>::waitForQueueCompletion(CommandQueue *queue, NEO::CommandStreamReceiver *csr, TaskCountType taskCountToWait,
+                                                                                      uint64_t timeoutNs, bool batteryAwareWait) const {
+    const bool indefiniteWait = (timeoutNs == NEO::HostWaitTimer::infiniteTimeoutNs);
+
+    auto isKmdWaitOnBatteryRequired = [&]() {
+        return batteryAwareWait && isOnBatteryForHostSynchronize(csr, taskCountToWait) && !csr->isTagReached(csr->getTagAddress(), taskCountToWait, false);
+    };
+    if (indefiniteWait && (queue->getUseKmdWaitFunction() || isKmdWaitOnBatteryRequired())) {
+        return csr->waitForTaskCountWithKmdNotifyFallback(taskCountToWait, csr->obtainCurrentFlushStamp(), true, this->queueThrottle);
+    }
+
+    const int64_t timeoutInMicroSeconds = indefiniteWait ? 0 : static_cast<int64_t>(timeoutNs / 1000);
+    const bool pollWithoutWaitFunction = indefiniteWait && (this->queueThrottle == NEO::QueueThrottle::HIGH);
+    NEO::WaitParams waitParams{pollWithoutWaitFunction, !indefiniteWait, false, timeoutInMicroSeconds};
+    waitParams.useHostSyncWaitpkgParams = !NEO::WaitUtils::ullsLightWaitpkgParamsActive;
+    return csr->waitForCompletionWithTimeout(waitParams, taskCountToWait);
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
@@ -2546,15 +2540,11 @@ void CommandListCoreFamilyImmediate<gfxCoreFamily>::checkAssert() {
 
 template <GFXCORE_FAMILY gfxCoreFamily>
 ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::synchronizeInOrderExecution(uint64_t timeout, bool copyOffloadSync) const {
-    uint64_t timeDiff = 0;
-
-    ze_result_t status = ZE_RESULT_NOT_READY;
-
-    auto waitValue = inOrderExecInfo->getCounterValue();
+    const auto waitValue = inOrderExecInfo->getCounterValue();
     const auto hostCounterSlot = inOrderExecInfo->getLastSignalHostSlot();
 
-    const auto waitStartTime = NEO::HostClock::getCurrentTimeInNs();
-    auto lastHangCheckTime = waitStartTime;
+    NEO::HostWaitTimer waitTimer(timeout);
+    auto lastHangCheckTime = waitTimer.getStartTime();
 
     auto csr = copyOffloadSync ? this->cmdQImmediateCopyOffload[this->latestCopyOffloadQueueIndex]->getCsr() : getCsr(false);
     std::vector<NEO::CommandStreamReceiver::TimeType> previousCsrsLastHangCheckTimes(this->previousCsrsAwaitingCompletion.size(), lastHangCheckTime);
@@ -2573,7 +2563,7 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::synchronizeInOrderExe
         bool signaled = true;
 
         if (csr->getType() != NEO::CommandStreamReceiverType::aub) {
-            const auto waitTimeInMicroSeconds = (this->queueThrottle == NEO::QueueThrottle::HIGH) ? 0u : timeDiff / 1000;
+            const int64_t waitTimeInMicroSeconds = (this->queueThrottle == NEO::QueueThrottle::HIGH) ? 0 : waitTimer.getElapsedUs();
             const uint64_t waitpkgCounterValue = useHostSyncWaitpkgParams ? NEO::WaitUtils::getCounterValueForHostSync(waitTimeInMicroSeconds) : NEO::WaitUtils::waitpkgCounterValue;
             signaled = inOrderExecInfo->pollCounterCompletion(waitValue, inOrderExecInfo->getAllocationOffset(), hostCounterSlot, waitTimeInMicroSeconds, true,
                                                               waitpkgCounterValue, waitpkgThresholdInMicroSeconds);
@@ -2581,27 +2571,20 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::synchronizeInOrderExe
 
         if (signaled) {
             csr->pollForAubCompletion();
-            status = ZE_RESULT_SUCCESS;
-            break;
+            return ZE_RESULT_SUCCESS;
         }
 
-        const auto hangCheckTime = NEO::HostClock::getCurrentTimeInNs();
+        const auto hangCheckTime = waitTimer.update();
         bool gpuHangDetected = csr->checkGpuHangDetected(hangCheckTime, lastHangCheckTime);
         for (size_t previousCsrIndex = 0; !gpuHangDetected && (previousCsrIndex < this->previousCsrsAwaitingCompletion.size()); previousCsrIndex++) {
             gpuHangDetected = this->previousCsrsAwaitingCompletion[previousCsrIndex].first->checkGpuHangDetected(hangCheckTime, previousCsrsLastHangCheckTimes[previousCsrIndex]);
         }
         if (gpuHangDetected) {
-            status = ZE_RESULT_ERROR_DEVICE_LOST;
-            break;
+            return ZE_RESULT_ERROR_DEVICE_LOST;
         }
+    } while (!waitTimer.isExpired());
 
-        timeDiff = static_cast<uint64_t>(hangCheckTime - waitStartTime);
-        if (timeout == 0) {
-            break;
-        }
-    } while (timeDiff < timeout);
-
-    return status;
+    return ZE_RESULT_NOT_READY;
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>

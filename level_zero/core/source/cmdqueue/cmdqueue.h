@@ -192,6 +192,7 @@ struct CommandQueue : _ze_command_queue_handle_t {
                                                              bool isCooperative);
 
     ze_result_t synchronizeByPollingForTaskCount(uint64_t timeoutNanoseconds);
+    ze_result_t completeSynchronization(NEO::WaitStatus waitStatus, bool pollForAubCompletion);
 
     void postSyncOperations(bool hangDetected);
     ze_result_t createCopyOffloadQueue(uint32_t queueIndex);

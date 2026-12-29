@@ -68,8 +68,13 @@ inline bool monitorWait(volatile void const *monitorAddress) {
     return CpuIntrinsics::umwait(waitpkgControlValue, currentCounter) == 0;
 }
 
-template <typename T>
-inline bool pollFunctionWithPredicate(volatile T const *pollAddress, T expectedValue, std::function<bool(T, T)> predicate, int64_t timeElapsedSinceWaitStarted, uint64_t counterValue, int64_t waitPkgThreshold, bool blockOnMiss) {
+template <typename T, typename Predicate>
+inline bool pollFunctionWithPredicate(volatile T const *pollAddress, T expectedValue, Predicate &&predicate, int64_t timeElapsedSinceWaitStarted, uint64_t counterValue, int64_t waitPkgThreshold, bool blockOnMiss) {
+    auto isReached = [&]() {
+        const T currentValue = *pollAddress;
+        return predicate(currentValue, expectedValue);
+    };
+
     if (waitpkgUse == WaitpkgUse::tpause && timeElapsedSinceWaitStarted > waitPkgThreshold) {
         tpause(counterValue);
     } else {
@@ -79,12 +84,12 @@ inline bool pollFunctionWithPredicate(volatile T const *pollAddress, T expectedV
     }
 
     if (pollAddress != nullptr) {
-        if (predicate(*pollAddress, expectedValue)) {
+        if (isReached()) {
             return true;
         }
         if (blockOnMiss && waitpkgUse == WaitpkgUse::umonitorAndUmwait) {
             if (monitorWait(pollAddress)) {
-                if (predicate(*pollAddress, expectedValue)) {
+                if (isReached()) {
                     return true;
                 }
             }
@@ -96,19 +101,19 @@ inline bool pollFunctionWithPredicate(volatile T const *pollAddress, T expectedV
     return false;
 }
 
-template <typename T>
-inline bool waitFunctionWithPredicate(volatile T const *pollAddress, T expectedValue, std::function<bool(T, T)> predicate, int64_t timeElapsedSinceWaitStarted, uint64_t counterValue, int64_t waitPkgThreshold) {
-    return pollFunctionWithPredicate<T>(pollAddress, expectedValue, std::move(predicate), timeElapsedSinceWaitStarted, counterValue, waitPkgThreshold, true);
+template <typename T, typename Predicate>
+inline bool waitFunctionWithPredicate(volatile T const *pollAddress, T expectedValue, Predicate &&predicate, int64_t timeElapsedSinceWaitStarted, uint64_t counterValue, int64_t waitPkgThreshold) {
+    return pollFunctionWithPredicate<T>(pollAddress, expectedValue, std::forward<Predicate>(predicate), timeElapsedSinceWaitStarted, counterValue, waitPkgThreshold, true);
 }
 
-template <typename T>
-inline bool waitFunctionWithPredicate(volatile T const *pollAddress, T expectedValue, std::function<bool(T, T)> predicate, int64_t timeElapsedSinceWaitStarted, uint64_t counterValue) {
-    return waitFunctionWithPredicate<T>(pollAddress, expectedValue, std::move(predicate), timeElapsedSinceWaitStarted, counterValue, waitPkgThresholdInMicroSeconds);
+template <typename T, typename Predicate>
+inline bool waitFunctionWithPredicate(volatile T const *pollAddress, T expectedValue, Predicate &&predicate, int64_t timeElapsedSinceWaitStarted, uint64_t counterValue) {
+    return waitFunctionWithPredicate<T>(pollAddress, expectedValue, std::forward<Predicate>(predicate), timeElapsedSinceWaitStarted, counterValue, waitPkgThresholdInMicroSeconds);
 }
 
-template <typename T>
-inline bool waitFunctionWithPredicate(volatile T const *pollAddress, T expectedValue, std::function<bool(T, T)> predicate, int64_t timeElapsedSinceWaitStarted) {
-    return waitFunctionWithPredicate<T>(pollAddress, expectedValue, std::move(predicate), timeElapsedSinceWaitStarted, waitpkgCounterValue);
+template <typename T, typename Predicate>
+inline bool waitFunctionWithPredicate(volatile T const *pollAddress, T expectedValue, Predicate &&predicate, int64_t timeElapsedSinceWaitStarted) {
+    return waitFunctionWithPredicate<T>(pollAddress, expectedValue, std::forward<Predicate>(predicate), timeElapsedSinceWaitStarted, waitpkgCounterValue);
 }
 
 inline void waitFunctionWithoutPredicate(int64_t timeElapsedSinceWaitStarted) {

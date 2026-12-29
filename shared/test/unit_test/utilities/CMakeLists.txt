@@ -17,6 +17,7 @@ target_sources(neo_shared_tests PRIVATE
                ${CMAKE_CURRENT_SOURCE_DIR}/directory_tests.cpp
                ${CMAKE_CURRENT_SOURCE_DIR}/heap_allocator_tests.cpp
                ${CMAKE_CURRENT_SOURCE_DIR}/host_clock_tests.cpp
+               ${CMAKE_CURRENT_SOURCE_DIR}/host_wait_timer_tests.cpp
                ${CMAKE_CURRENT_SOURCE_DIR}/kernel_dispatch_stats_tests.cpp
                ${CMAKE_CURRENT_SOURCE_DIR}/logger_tests.cpp
                ${CMAKE_CURRENT_SOURCE_DIR}/mem_lifetime_tests.cpp

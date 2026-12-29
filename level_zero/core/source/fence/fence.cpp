@@ -8,11 +8,9 @@
 #include "level_zero/core/source/fence/fence.h"
 
 #include "shared/source/command_stream/command_stream_receiver.h"
-#include "shared/source/utilities/host_clock.h"
+#include "shared/source/utilities/host_wait_timer.h"
 
 #include "level_zero/core/source/cmdqueue/cmdqueue.h"
-
-#include <limits>
 
 namespace L0 {
 namespace FenceDefinition {
@@ -50,8 +48,6 @@ ze_result_t Fence::reset(bool signaled) {
 }
 
 ze_result_t Fence::hostSynchronize(uint64_t timeout) {
-    uint64_t timeDiff = 0;
-    ze_result_t ret = ZE_RESULT_NOT_READY;
     const auto csr = cmdQueue->getCsr();
 
     if (csr->getType() == NEO::CommandStreamReceiverType::aub) {
@@ -62,33 +58,23 @@ ze_result_t Fence::hostSynchronize(uint64_t timeout) {
         return ZE_RESULT_NOT_READY;
     }
 
-    const auto waitStartTime = NEO::HostClock::getCurrentTimeInNs();
-    auto lastHangCheckTime = waitStartTime;
+    NEO::HostWaitTimer waitTimer(timeout);
+    auto lastHangCheckTime = waitTimer.getStartTime();
     do {
-        ret = queryStatus(timeout != 0);
-        if (ret == ZE_RESULT_SUCCESS) {
+        if (queryStatus(waitTimer.blockOnMiss()) == ZE_RESULT_SUCCESS) {
             cmdQueue->printKernelsPrintfOutput(false);
             cmdQueue->checkAssert();
             return ZE_RESULT_SUCCESS;
         }
 
-        const auto currentTime = NEO::HostClock::getCurrentTimeInNs();
-        if (csr->checkGpuHangDetected(currentTime, lastHangCheckTime)) {
+        if (csr->checkGpuHangDetected(waitTimer.update(), lastHangCheckTime)) {
             cmdQueue->printKernelsPrintfOutput(true);
             cmdQueue->checkAssert();
             return ZE_RESULT_ERROR_DEVICE_LOST;
         }
+    } while (!waitTimer.isExpired());
 
-        if (timeout == std::numeric_limits<uint64_t>::max()) {
-            continue;
-        } else if (timeout == 0) {
-            break;
-        }
-
-        timeDiff = static_cast<uint64_t>(currentTime - waitStartTime);
-    } while (timeDiff < timeout);
-
-    return ret;
+    return ZE_RESULT_NOT_READY;
 }
 
 } // namespace L0

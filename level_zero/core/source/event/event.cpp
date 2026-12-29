@@ -38,6 +38,7 @@
 #include "shared/source/os_interface/product_helper.h"
 #include "shared/source/os_interface/user_fence.h"
 #include "shared/source/utilities/host_clock.h"
+#include "shared/source/utilities/host_wait_timer.h"
 #include "shared/source/utilities/pool_allocators.h"
 #include "shared/source/utilities/shared_pool_allocation.h"
 #include "shared/source/utilities/staging_buffer_manager.h"
@@ -494,19 +495,16 @@ TaskCountType Event::getTaskCount(const NEO::CommandStreamReceiver &csr) const {
     return taskCount;
 }
 
-NEO::WaitStatus Event::tryKmdWaitForHostSynchronize(NEO::CommandStreamReceiver &csrForCacheFlush,
-                                                    bool cacheFlushRequiredForHostSync,
-                                                    TaskCountType &taskCountToWaitForCacheFlush,
-                                                    bool &taskCountWaitedForCacheFlush,
-                                                    uint64_t timeoutNanoseconds) {
-    if (!cacheFlushRequiredForHostSync) {
+NEO::WaitStatus Event::tryKmdWaitForHostSynchronize(HostSyncCacheFlush &cacheFlush, uint64_t timeoutNanoseconds) {
+    if (!cacheFlush.required) {
         return NEO::WaitStatus::notReady;
     }
 
-    if (!isUsableTaskCountForHostSync(taskCountToWaitForCacheFlush)) {
-        taskCountToWaitForCacheFlush = flushTagUpdateForHostSync(csrForCacheFlush);
+    auto &csrForCacheFlush = *cacheFlush.csr;
+    if (!isUsableTaskCountForHostSync(cacheFlush.taskCountToWait)) {
+        cacheFlush.taskCountToWait = flushTagUpdateForHostSync(csrForCacheFlush);
     }
-    const auto taskCountToWait = taskCountToWaitForCacheFlush;
+    const auto taskCountToWait = cacheFlush.taskCountToWait;
     if (!isUsableTaskCountForHostSync(taskCountToWait)) {
         return NEO::WaitStatus::notReady;
     }
@@ -516,20 +514,13 @@ NEO::WaitStatus Event::tryKmdWaitForHostSynchronize(NEO::CommandStreamReceiver &
         flushStampToWait = taskCountToWait;
     }
 
-    const auto waitStatus = timeoutNanoseconds == std::numeric_limits<uint64_t>::max()
-                                ? csrForCacheFlush.waitForTaskCountWithKmdNotifyFallback(taskCountToWait,
-                                                                                         flushStampToWait,
-                                                                                         false,
-                                                                                         NEO::QueueThrottle::LOW)
-                                : csrForCacheFlush.waitForTaskCountWithKmdNotifyFallback(taskCountToWait,
-                                                                                         flushStampToWait,
-                                                                                         false,
-                                                                                         NEO::QueueThrottle::LOW,
-                                                                                         timeoutNanoseconds);
+    const auto waitStatus = timeoutNanoseconds == NEO::HostWaitTimer::infiniteTimeoutNs
+                                ? csrForCacheFlush.waitForTaskCountWithKmdNotifyFallback(taskCountToWait, flushStampToWait, false, NEO::QueueThrottle::LOW)
+                                : csrForCacheFlush.waitForTaskCountWithKmdNotifyFallback(taskCountToWait, flushStampToWait, false, NEO::QueueThrottle::LOW, timeoutNanoseconds);
     if (waitStatus == NEO::WaitStatus::ready) {
         csrForCacheFlush.updateHostObservedCompletedTaskCount(taskCountToWait);
-        taskCountWaitedForCacheFlush = true;
-        taskCountToWaitForCacheFlush = 0;
+        cacheFlush.taskCountWaited = true;
+        cacheFlush.taskCountToWait = 0;
     }
     return waitStatus;
 }
@@ -938,6 +929,137 @@ ze_result_t Event::waitForUserFence(uint64_t timeout, int64_t timeSinceWait) {
     return ZE_RESULT_SUCCESS;
 }
 
+Event::HostSyncCacheFlush Event::getHostSyncCacheFlush() {
+    HostSyncCacheFlush cacheFlush{};
+    const auto selectedCsrForCacheFlush = this->getCsrForCacheFlush();
+    cacheFlush.csr = selectedCsrForCacheFlush ? selectedCsrForCacheFlush : this->device->getNEODevice()->getDefaultEngine().commandStreamReceiver;
+    cacheFlush.required = this->isCacheFlushRequiredForHostSync();
+    cacheFlush.secondaryContextsSupported = this->device->getGfxCoreHelper().areSecondaryContextsSupported();
+    return cacheFlush;
+}
+
+Event::HostSyncKmdWaits Event::getHostSyncKmdWaits(const HostSyncCacheFlush &cacheFlush, uint64_t timeout) {
+    HostSyncKmdWaits kmdWaits{};
+    kmdWaits.interruptFence = isKmdWaitModeEnabled() && isCounterBased() && !this->cbEventWithProfiling && csrs[0]->waitUserFenceSupported(inOrderExecHelper.getInterruptFence());
+
+    if (NEO::debugManager.flags.EventHostSynchronizeWaitStrategy.get() != 3) {
+        return kmdWaits;
+    }
+
+    kmdWaits.taskCount = cacheFlush.required &&
+                         EventHostSynchronize::isNativeWddm(*cacheFlush.csr) &&
+                         this->device->getNEODevice()->getHardwareInfo().capabilityTable.isIntegratedDevice;
+    kmdWaits.userFence = NEO::debugManager.flags.EventHostSynchronizeLinuxUserFenceKmdWait.get() &&
+                         (timeout == NEO::HostWaitTimer::infiniteTimeoutNs) &&
+                         EventHostSynchronize::isDrm(*csrs[0]) &&
+                         !NEO::EngineHelpers::isBcs(csrs[0]->getOsContext().getEngineType()) &&
+                         csrs[0]->waitUserFenceSupported(nullptr) &&
+                         this->isLinuxUserFenceKmdWaitEnabled() &&
+                         (this->metricNotification == nullptr);
+    kmdWaits.monitoredFence = this->isWindowsDiscreteKmdWaitEnabled() &&
+                              !cacheFlush.required &&
+                              (this->csrs.size() == 1u) &&
+                              (this->metricNotification == nullptr) &&
+                              !Event::isAggregatedEvent(this) &&
+                              this->getSignalFlushStamp(this->csrs[0], kmdWaits.signalFlushStamp);
+    kmdWaits.monitoredFenceTimeoutNs = static_cast<uint64_t>(std::max<int64_t>(NEO::debugManager.flags.EventHostSynchronizeWindowsDiscreteKmdWaitTimeoutNanoseconds.get(), 0));
+    kmdWaits.initialPollUs = std::max<int64_t>(NEO::debugManager.flags.EventHostSynchronizeKmdWaitInitialPollMicroseconds.get(), 0);
+    return kmdWaits;
+}
+
+ze_result_t Event::queryStatusForHostSynchronize(const NEO::HostWaitTimer &waitTimer, bool interruptFenceWait) {
+    if (this->cbEventWithProfiling && !isAlreadyCompleted()) {
+        return queryCounterBasedEventWithProfilingStatus(waitTimer.getElapsedUs(), waitTimer.blockOnMiss());
+    }
+    if (interruptFenceWait) {
+        return waitForUserFence(waitTimer.getTimeoutNs(), waitTimer.getElapsedUs());
+    }
+    return queryStatus(waitTimer.getElapsedUs(), waitTimer.blockOnMiss());
+}
+
+ze_result_t Event::completeHostSynchronize(HostSyncCacheFlush &cacheFlush, uint64_t timeout, NEO::AssertHandler *assertHandler) {
+    auto &csrForCacheFlush = *cacheFlush.csr;
+    if (cacheFlush.required && !cacheFlush.taskCountWaited &&
+        (cacheFlush.secondaryContextsSupported || !isUsableTaskCountForHostSync(cacheFlush.taskCountToWait))) {
+        cacheFlush.taskCountToWait = flushTagUpdateForHostSync(csrForCacheFlush);
+    }
+
+    const bool cacheFlushTaskCountUsable = isUsableTaskCountForHostSync(cacheFlush.taskCountToWait);
+    if (this->cacheFlushDeferredToHostSync && (timeout != NEO::HostWaitTimer::infiniteTimeoutNs) && cacheFlushTaskCountUsable &&
+        !csrForCacheFlush.testTaskCountReady(csrForCacheFlush.getTagAddress(), cacheFlush.taskCountToWait)) {
+        return ZE_RESULT_NOT_READY;
+    }
+
+    if (auto printfMutex = this->getKernelWithPrintfDeviceMutex()) {
+        std::lock_guard<std::mutex> lock(*printfMutex);
+        if (auto kernelWithPrintf = this->getKernelForPrintf().lock()) {
+            kernelWithPrintf->printPrintfOutput(true);
+        }
+        this->resetKernelForPrintf();
+        this->resetKernelWithPrintfDeviceMutex();
+    }
+    if (assertHandler) {
+        assertHandler->printAssertAndAbort();
+    }
+    if ((NEO::debugManager.flags.ForceGpuStatusCheckOnSuccessfulEventHostSynchronize.get() == 1) && this->isGpuHangDetectedOnSignalingContexts(csrForCacheFlush)) {
+        return ZE_RESULT_ERROR_DEVICE_LOST;
+    }
+    if (cacheFlushTaskCountUsable) {
+        const auto cacheFlushWaitStatus = csrForCacheFlush.waitForTaskCount(cacheFlush.taskCountToWait);
+        if (cacheFlushWaitStatus == NEO::WaitStatus::gpuHang) {
+            return ZE_RESULT_ERROR_DEVICE_LOST;
+        }
+        if (cacheFlushWaitStatus == NEO::WaitStatus::ready) {
+            csrForCacheFlush.updateHostObservedCompletedTaskCount(cacheFlush.taskCountToWait);
+        }
+    }
+    return ZE_RESULT_SUCCESS;
+}
+
+Event::HostSyncKmdWaitResult Event::tryKmdWaitsForHostSynchronize(HostSyncKmdWaits &kmdWaits, HostSyncCacheFlush &cacheFlush,
+                                                                  const NEO::HostWaitTimer &waitTimer) {
+    const bool initialPollElapsed = (waitTimer.getElapsedUs() >= kmdWaits.initialPollUs);
+
+    if (kmdWaits.taskCount && initialPollElapsed) {
+        const auto kmdWaitTimeoutNs = EventHostSynchronize::getKmdWaitTimeout(waitTimer.getTimeoutNs(), waitTimer.getElapsedNs());
+        const auto waitStatus = (kmdWaitTimeoutNs == 0) ? NEO::WaitStatus::notReady : tryKmdWaitForHostSynchronize(cacheFlush, kmdWaitTimeoutNs);
+        if (waitStatus == NEO::WaitStatus::gpuHang) {
+            return HostSyncKmdWaitResult::gpuHang;
+        }
+        if (waitStatus == NEO::WaitStatus::ready) {
+            return HostSyncKmdWaitResult::retry;
+        }
+    }
+
+    if (kmdWaits.interruptFence) {
+        return HostSyncKmdWaitResult::retry;
+    }
+
+    if (kmdWaits.userFence && initialPollElapsed && (tryUserFenceWaitForHostSynchronize(waitTimer.getElapsedUs()) == NEO::WaitStatus::ready)) {
+        return HostSyncKmdWaitResult::retry;
+    }
+
+    if (kmdWaits.monitoredFence && initialPollElapsed) {
+        const auto kmdWaitTimeoutNs = std::min(EventHostSynchronize::getKmdWaitTimeout(waitTimer.getTimeoutNs(), waitTimer.getElapsedNs()), kmdWaits.monitoredFenceTimeoutNs);
+        if (kmdWaitTimeoutNs > 0) {
+            if (!kmdWaits.kmdWaiter) {
+                kmdWaits.kmdWaiter = csrs[0]->createKmdWaiter(kmdWaits.signalFlushStamp, this->cleanupTaskCount);
+                kmdWaits.monitoredFence = (kmdWaits.kmdWaiter != nullptr);
+            }
+            if (kmdWaits.kmdWaiter) {
+                const auto waitStatus = kmdWaits.kmdWaiter->wait(kmdWaitTimeoutNs);
+                if (waitStatus == NEO::WaitStatus::gpuHang) {
+                    return HostSyncKmdWaitResult::gpuHang;
+                }
+                kmdWaits.monitoredFence = (waitStatus == NEO::WaitStatus::notReady);
+                return HostSyncKmdWaitResult::retry;
+            }
+        }
+    }
+
+    return HostSyncKmdWaitResult::notWaited;
+}
+
 ze_result_t Event::hostSynchronize(uint64_t timeout) {
     if (Event::isBeingUsedInActiveGraphRecording(this)) {
         return ZE_RESULT_ERROR_GRAPH_CAPTURE_UNSUPPORTED;
@@ -959,62 +1081,21 @@ ze_result_t Event::hostSynchronize(uint64_t timeout) {
     if (NEO::debugManager.flags.OverrideEventSynchronizeTimeout.get() != -1) {
         timeout = NEO::debugManager.flags.OverrideEventSynchronizeTimeout.get();
     }
-    constexpr uint64_t infiniteTimeout = std::numeric_limits<uint64_t>::max();
 
-    auto neoDevice = this->device->getNEODevice();
-    auto selectedCsrForCacheFlush = this->getCsrForCacheFlush();
-    auto csrForCacheFlush = selectedCsrForCacheFlush ? selectedCsrForCacheFlush : neoDevice->getDefaultEngine().commandStreamReceiver;
-    const bool cacheFlushRequiredForHostSync = this->isCacheFlushRequiredForHostSync();
-    const bool secondaryContextsSupported = this->device->getGfxCoreHelper().areSecondaryContextsSupported();
-    const bool kmdWaitStrategy = (NEO::debugManager.flags.EventHostSynchronizeWaitStrategy.get() == 3);
-    const bool waitForTaskCountUsingKmd = kmdWaitStrategy &&
-                                          cacheFlushRequiredForHostSync &&
-                                          EventHostSynchronize::isNativeWddm(*csrForCacheFlush) &&
-                                          neoDevice->getHardwareInfo().capabilityTable.isIntegratedDevice;
-    const bool waitForUserFenceUsingKmd = kmdWaitStrategy &&
-                                          NEO::debugManager.flags.EventHostSynchronizeLinuxUserFenceKmdWait.get() &&
-                                          (timeout == infiniteTimeout) &&
-                                          EventHostSynchronize::isDrm(*csrs[0]) &&
-                                          !NEO::EngineHelpers::isBcs(csrs[0]->getOsContext().getEngineType()) &&
-                                          csrs[0]->waitUserFenceSupported(nullptr) &&
-                                          this->isLinuxUserFenceKmdWaitEnabled() &&
-                                          (this->metricNotification == nullptr);
-    const auto monitoredFenceKmdWaitTimeoutNs = static_cast<uint64_t>(std::max<int64_t>(NEO::debugManager.flags.EventHostSynchronizeWindowsDiscreteKmdWaitTimeoutNanoseconds.get(), 0));
-    NEO::FlushStamp signalFlushStamp = 0;
-    bool waitForMonitoredFenceUsingKmd = kmdWaitStrategy &&
-                                         this->isWindowsDiscreteKmdWaitEnabled() &&
-                                         !cacheFlushRequiredForHostSync &&
-                                         (this->csrs.size() == 1u) &&
-                                         (this->metricNotification == nullptr) &&
-                                         !Event::isAggregatedEvent(this) &&
-                                         this->getSignalFlushStamp(this->csrs[0], signalFlushStamp);
-    const auto kmdWaitInitialPollUs = std::max<int64_t>(NEO::debugManager.flags.EventHostSynchronizeKmdWaitInitialPollMicroseconds.get(), 0);
-    TaskCountType taskCountToWaitForCacheFlush = 0;
-    bool taskCountWaitedForCacheFlush = false;
-
-    if (cacheFlushRequiredForHostSync && !secondaryContextsSupported) {
-        taskCountToWaitForCacheFlush = flushTagUpdateForHostSync(*csrForCacheFlush);
+    auto cacheFlush = getHostSyncCacheFlush();
+    auto kmdWaits = getHostSyncKmdWaits(cacheFlush, timeout);
+    if (cacheFlush.required && !cacheFlush.secondaryContextsSupported) {
+        cacheFlush.taskCountToWait = flushTagUpdateForHostSync(*cacheFlush.csr);
     }
 
-    const auto waitStartTime = NEO::HostClock::getCurrentTimeInNs();
-    auto lastHangCheckTime = waitStartTime;
-    NEO::HostClock::TimestampNs currentTime = 0;
-    int64_t elapsedTimeSinceWaitStartUs = 0;
-    uint64_t elapsedTimeSinceWaitStartNs = 0;
-    auto updateElapsedTime = [&]() {
-        currentTime = NEO::HostClock::getCurrentTimeInNs();
-        elapsedTimeSinceWaitStartUs = NEO::HostClock::getElapsedTimeInUs(waitStartTime, currentTime);
-        elapsedTimeSinceWaitStartNs = static_cast<uint64_t>(NEO::HostClock::getElapsedTimeInNs(waitStartTime, currentTime));
-    };
-
-    const bool fenceWait = isKmdWaitModeEnabled() && isCounterBased() && !this->cbEventWithProfiling && csrs[0]->waitUserFenceSupported(inOrderExecHelper.getInterruptFence());
+    NEO::HostWaitTimer waitTimer(timeout);
+    auto lastHangCheckTime = waitTimer.getStartTime();
     EventHostSynchronize::WaitController waitController(*csrs[0]);
-    std::unique_ptr<NEO::KmdWaiter> kmdWaiter;
 
-    auto *assertHndlr = neoDevice->getRootDeviceEnvironment().assertHandler.get();
-    auto printAssertAndReturn = [assertHndlr](ze_result_t result) {
-        if (assertHndlr) {
-            assertHndlr->printAssertAndAbort();
+    auto *assertHandler = this->device->getNEODevice()->getRootDeviceEnvironment().assertHandler.get();
+    auto printAssertAndReturn = [assertHandler](ze_result_t result) {
+        if (assertHandler) {
+            assertHandler->printAssertAndAbort();
         }
         return result;
     };
@@ -1022,108 +1103,35 @@ ze_result_t Event::hostSynchronize(uint64_t timeout) {
     ze_result_t ret = ZE_RESULT_NOT_READY;
 
     do {
-        if (this->cbEventWithProfiling && !isAlreadyCompleted()) {
-            ret = queryCounterBasedEventWithProfilingStatus(elapsedTimeSinceWaitStartUs, timeout != 0);
-        } else if (fenceWait) {
-            ret = waitForUserFence(timeout, elapsedTimeSinceWaitStartUs);
-        } else {
-            ret = queryStatus(elapsedTimeSinceWaitStartUs, timeout != 0);
-        }
-
-        if ((ret == ZE_RESULT_SUCCESS) && cacheFlushRequiredForHostSync && !taskCountWaitedForCacheFlush &&
-            (secondaryContextsSupported || !isUsableTaskCountForHostSync(taskCountToWaitForCacheFlush))) {
-            taskCountToWaitForCacheFlush = flushTagUpdateForHostSync(*csrForCacheFlush);
-        }
-        if ((ret == ZE_RESULT_SUCCESS) && this->cacheFlushDeferredToHostSync && (timeout != infiniteTimeout) &&
-            isUsableTaskCountForHostSync(taskCountToWaitForCacheFlush) && !csrForCacheFlush->testTaskCountReady(csrForCacheFlush->getTagAddress(), taskCountToWaitForCacheFlush)) {
-            ret = ZE_RESULT_NOT_READY;
-        }
+        ret = queryStatusForHostSynchronize(waitTimer, kmdWaits.interruptFence);
         if (ret == ZE_RESULT_SUCCESS) {
-            if (auto printfMutex = this->getKernelWithPrintfDeviceMutex()) {
-                std::lock_guard<std::mutex> lock(*printfMutex);
-                if (auto kernelWithPrintf = this->getKernelForPrintf().lock()) {
-                    kernelWithPrintf->printPrintfOutput(true);
-                }
-                this->resetKernelForPrintf();
-                this->resetKernelWithPrintfDeviceMutex();
+            ret = completeHostSynchronize(cacheFlush, timeout, assertHandler);
+            if (ret != ZE_RESULT_NOT_READY) {
+                return ret;
             }
-            if (assertHndlr) {
-                assertHndlr->printAssertAndAbort();
-            }
-            if ((NEO::debugManager.flags.ForceGpuStatusCheckOnSuccessfulEventHostSynchronize.get() == 1) && this->isGpuHangDetectedOnSignalingContexts(*csrForCacheFlush)) {
-                return ZE_RESULT_ERROR_DEVICE_LOST;
-            }
-            if (isUsableTaskCountForHostSync(taskCountToWaitForCacheFlush)) {
-                const auto cacheFlushWaitStatus = csrForCacheFlush->waitForTaskCount(taskCountToWaitForCacheFlush);
-                if (cacheFlushWaitStatus == NEO::WaitStatus::gpuHang) {
-                    return ZE_RESULT_ERROR_DEVICE_LOST;
-                }
-                if (cacheFlushWaitStatus == NEO::WaitStatus::ready) {
-                    csrForCacheFlush->updateHostObservedCompletedTaskCount(taskCountToWaitForCacheFlush);
-                }
-            }
-            return ret;
         }
 
-        updateElapsedTime();
-
-        if (csrForCacheFlush->isGpuHangCheckPeriodElapsed(NEO::HostClock::getElapsedTimeInUs(lastHangCheckTime, currentTime))) {
+        const auto currentTime = waitTimer.update();
+        if (cacheFlush.csr->isGpuHangCheckPeriodElapsed(NEO::HostClock::getElapsedTimeInUs(lastHangCheckTime, currentTime))) {
             lastHangCheckTime = currentTime;
-            if (this->isGpuHangDetectedOnSignalingContexts(*csrForCacheFlush)) {
+            if (this->isGpuHangDetectedOnSignalingContexts(*cacheFlush.csr)) {
                 return printAssertAndReturn(ZE_RESULT_ERROR_DEVICE_LOST);
             }
         }
 
-        const bool kmdWaitInitialPollElapsed = (elapsedTimeSinceWaitStartUs >= kmdWaitInitialPollUs);
-
-        if (waitForTaskCountUsingKmd && kmdWaitInitialPollElapsed) {
-            const auto kmdWaitTimeoutNanoseconds = EventHostSynchronize::getKmdWaitTimeout(timeout, elapsedTimeSinceWaitStartNs);
-            const auto waitStatus = kmdWaitTimeoutNanoseconds == 0
-                                        ? NEO::WaitStatus::notReady
-                                        : tryKmdWaitForHostSynchronize(*csrForCacheFlush,
-                                                                       cacheFlushRequiredForHostSync,
-                                                                       taskCountToWaitForCacheFlush,
-                                                                       taskCountWaitedForCacheFlush,
-                                                                       kmdWaitTimeoutNanoseconds);
-            if (waitStatus == NEO::WaitStatus::gpuHang) {
-                return printAssertAndReturn(ZE_RESULT_ERROR_DEVICE_LOST);
-            }
-            if (waitStatus == NEO::WaitStatus::ready) {
-                continue;
-            }
+        const auto kmdWaitResult = tryKmdWaitsForHostSynchronize(kmdWaits, cacheFlush, waitTimer);
+        if (kmdWaitResult == HostSyncKmdWaitResult::gpuHang) {
+            return printAssertAndReturn(ZE_RESULT_ERROR_DEVICE_LOST);
         }
-
-        if (fenceWait) {
+        if (kmdWaitResult == HostSyncKmdWaitResult::retry) {
             continue;
         }
 
-        if (waitForUserFenceUsingKmd && kmdWaitInitialPollElapsed && (tryUserFenceWaitForHostSynchronize(elapsedTimeSinceWaitStartUs) == NEO::WaitStatus::ready)) {
-            continue;
-        }
-
-        if (waitForMonitoredFenceUsingKmd && kmdWaitInitialPollElapsed) {
-            const auto kmdWaitTimeoutNs = std::min(EventHostSynchronize::getKmdWaitTimeout(timeout, elapsedTimeSinceWaitStartNs), monitoredFenceKmdWaitTimeoutNs);
-            if (kmdWaitTimeoutNs > 0) {
-                if (!kmdWaiter) {
-                    kmdWaiter = csrs[0]->createKmdWaiter(signalFlushStamp, this->cleanupTaskCount);
-                    waitForMonitoredFenceUsingKmd = (kmdWaiter != nullptr);
-                }
-                if (kmdWaiter) {
-                    const auto waitStatus = kmdWaiter->wait(kmdWaitTimeoutNs);
-                    if (waitStatus == NEO::WaitStatus::gpuHang) {
-                        return printAssertAndReturn(ZE_RESULT_ERROR_DEVICE_LOST);
-                    }
-                    waitForMonitoredFenceUsingKmd = (waitStatus == NEO::WaitStatus::notReady);
-                    continue;
-                }
-            }
-        }
-
-        if (const auto waitAction = waitController.getAction(elapsedTimeSinceWaitStartUs, timeout, elapsedTimeSinceWaitStartNs); waitAction.sleepUs > 0) {
+        if (const auto waitAction = waitController.getAction(waitTimer.getElapsedUs(), timeout, waitTimer.getElapsedNs()); waitAction.sleepUs > 0) {
             NEO::sleepUs(waitAction.sleepUs);
-            updateElapsedTime();
+            waitTimer.update();
         }
-    } while (elapsedTimeSinceWaitStartNs < timeout);
+    } while (!waitTimer.isExpired());
 
     return printAssertAndReturn(ret);
 }
