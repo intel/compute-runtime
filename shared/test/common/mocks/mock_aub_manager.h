@@ -14,7 +14,6 @@
 #include "aubstream/aubstream.h"
 #include "aubstream/hardware_context.h"
 
-#include <atomic>
 #include <functional>
 #include <optional>
 #include <unordered_map>
@@ -63,10 +62,7 @@ struct MockHardwareContext : public aub_stream::HardwareContext {
     void dumpSurface(const SurfaceInfo &surfaceInfo) override { dumpSurfaceCalled = true; }
     void pollForFenceCompletion() override {}
     bool isActive() override { return isActiveReturnValue; }
-    void resubmit() override {
-        resubmitCalled = true;
-        resubmitCalledCount++;
-    }
+    void resubmit() override { resubmitCalled = true; }
 
     std::vector<aub_stream::AllocationParams> storedAllocationParams;
     std::vector<std::pair<uint32_t, uint32_t>> writtenMmios;
@@ -79,7 +75,6 @@ struct MockHardwareContext : public aub_stream::HardwareContext {
     bool pollForCompletionWithTimeoutResult = true;
     bool isActiveReturnValue = false;
     bool resubmitCalled = false;
-    std::atomic<uint32_t> resubmitCalledCount{0};
     bool writeAndSubmitCalled = false;
     bool submitCalled = false;
     bool writeMemory2Called = false;

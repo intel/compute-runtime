@@ -457,41 +457,6 @@ TaskCountType TbxCommandStreamReceiverHw<GfxFamily>::peekCompletedTaskCount() co
 }
 
 template <typename GfxFamily>
-void TbxCommandStreamReceiverHw<GfxFamily>::resubmitStarvedHardwareContexts() {
-    // The simulator executes a single execlist per engine, so every load evicts contexts loaded before.
-    // Periodically load again one context that still has pending work, so that work depending on it can progress.
-    // Several threads can poll the same command stream receiver, only the one that claims the interval checks the engines.
-    // The stored time is loaded before the clock is read, so a claim made in between makes compare and exchange fail.
-    auto lastResubmitTime = lastStarvedHardwareContextsResubmitTime.load();
-    const auto currentTime = HostClock::getCurrentTimeInNs();
-    if (currentTime - lastResubmitTime < getStarvedHardwareContextsResubmitIntervalNs() ||
-        !lastStarvedHardwareContextsResubmitTime.compare_exchange_strong(lastResubmitTime, currentTime)) {
-        return;
-    }
-
-    const auto &engines = this->executionEnvironment.memoryManager->getRegisteredEngines(this->rootDeviceIndex);
-    const auto firstEngineIndex = nextStarvedHardwareContextsEngineIndex.load();
-    for (size_t i = 0; i < engines.size(); i++) {
-        const auto engineIndex = (firstEngineIndex + i) % engines.size();
-        auto csr = engines[engineIndex].commandStreamReceiver;
-        if (!csr->isTbxMode() || csr->peekTaskCount() == 0) {
-            continue;
-        }
-        auto tbxCsr = static_cast<TbxCommandStreamReceiverHw<GfxFamily> *>(csr);
-        auto lock = tbxCsr->tryObtainUniqueOwnership();
-        if (!lock.owns_lock() || !tbxCsr->hardwareContextController || !tbxCsr->getTagAllocation()) {
-            continue;
-        }
-        tbxCsr->downloadAllocation(*tbxCsr->getTagAllocation());
-        if (tbxCsr->peekTaskCount() > tbxCsr->peekCompletedTaskCount()) {
-            tbxCsr->hardwareContextController->resubmitInactiveContexts();
-            nextStarvedHardwareContextsEngineIndex = engineIndex + 1;
-            return;
-        }
-    }
-}
-
-template <typename GfxFamily>
 TaskCountType TbxCommandStreamReceiverHw<GfxFamily>::waitForCompletionOfTaskCount(TaskCountType taskCountToWait) {
     this->flushTagUpdateIfRequired(taskCountToWait);
 
@@ -503,7 +468,6 @@ TaskCountType TbxCommandStreamReceiverHw<GfxFamily>::waitForCompletionOfTaskCoun
                 return this->peekCompletedTaskCount();
             }
             this->downloadAllocation(*this->getTagAllocation());
-            this->resubmitStarvedHardwareContexts();
             const auto elapsedMs = static_cast<uint64_t>(HostClock::getElapsedTimeInMs(waitStartTime, HostClock::getCurrentTimeInNs()));
             if (elapsedMs > this->getNonBlockingDownloadTimeoutMs()) {
                 break;
@@ -594,7 +558,6 @@ void TbxCommandStreamReceiverHw<GfxFamily>::flushSubmissionsAndDownloadAllocatio
                 return;
             }
             this->downloadAllocation(*this->getTagAllocation());
-            this->resubmitStarvedHardwareContexts();
         }
         pollAddress = ptrOffset(pollAddress, this->immWritePostSyncWriteOffset);
     }
@@ -692,7 +655,6 @@ void TbxCommandStreamReceiverHw<GfxFamily>::downloadAllocations(bool blockingWai
     for (uint32_t i = 0; i < this->activePartitions; i++) {
         if (*pollAddress < waitTaskCount) {
             this->downloadAllocation(*this->getTagAllocation());
-            this->resubmitStarvedHardwareContexts();
 
             const auto waitStartTime = HostClock::getCurrentTimeInNs();
 
@@ -710,7 +672,6 @@ void TbxCommandStreamReceiverHw<GfxFamily>::downloadAllocations(bool blockingWai
                     }
                 }
                 this->downloadAllocation(*this->getTagAllocation());
-                this->resubmitStarvedHardwareContexts();
             }
         }
 

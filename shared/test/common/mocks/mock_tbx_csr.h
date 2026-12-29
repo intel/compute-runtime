@@ -115,7 +115,6 @@ struct MockTbxCsrRegisterDownloadedAllocations : TbxCommandStreamReceiverHw<GfxF
     using CommandStreamReceiver::downloadAllocations;
     using CommandStreamReceiver::latestFlushedTaskCount;
     using CommandStreamReceiver::tagsMultiAllocation;
-    using CommandStreamReceiver::taskCount;
     using TbxCommandStreamReceiverHw<GfxFamily>::flushSubmissionsAndDownloadAllocations;
 
     MockTbxCsrRegisterDownloadedAllocations(ExecutionEnvironment &executionEnvironment, uint32_t rootDeviceIndex, const DeviceBitfield deviceBitfield)
@@ -145,20 +144,6 @@ struct MockTbxCsrRegisterDownloadedAllocations : TbxCommandStreamReceiverHw<GfxF
         return TbxCommandStreamReceiverHw<GfxFamily>::obtainUniqueOwnership();
     }
 
-    uint64_t getStarvedHardwareContextsResubmitIntervalNs() const override {
-        if (starvedHardwareContextsResubmitIntervalNsOverride != 0) {
-            return starvedHardwareContextsResubmitIntervalNsOverride;
-        }
-        return TbxCommandStreamReceiverHw<GfxFamily>::getStarvedHardwareContextsResubmitIntervalNs();
-    }
-
-    std::unique_lock<CommandStreamReceiver::MutexType> tryObtainUniqueOwnership() override {
-        if (tryObtainUniqueOwnershipFails) {
-            return std::unique_lock<CommandStreamReceiver::MutexType>();
-        }
-        return TbxCommandStreamReceiverHw<GfxFamily>::tryObtainUniqueOwnership();
-    }
-
     uint64_t getNonBlockingDownloadTimeoutMs() const override {
         return 1;
     }
@@ -172,7 +157,5 @@ struct MockTbxCsrRegisterDownloadedAllocations : TbxCommandStreamReceiverHw<GfxF
     bool flushBatchedSubmissionsCalled = false;
     bool flushTagCalled = false;
     size_t obtainUniqueOwnershipCalled = 0;
-    bool tryObtainUniqueOwnershipFails = false;
-    uint64_t starvedHardwareContextsResubmitIntervalNsOverride = 0;
 };
 } // namespace NEO
