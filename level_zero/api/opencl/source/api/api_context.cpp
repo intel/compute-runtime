@@ -23,6 +23,11 @@
 
 #include "CL/cl.h"
 
+#include <algorithm>
+#include <memory>
+#include <span>
+#include <vector>
+
 namespace NEO {
 namespace LEO {
 
@@ -49,41 +54,31 @@ cl_context CL_API_CALL clCreateContext(const cl_context_properties *properties,
         return tracingScope.exit(nullptr);
     }
 
-    std::vector<ze_device_handle_t> l0Devices(numDevices);
-    for (int i = 0; i < std::ssize(l0Devices); ++i) {
-        l0Devices[i] = NEO::LEO::ConvertTo::zeDeviceHandle(devices[i]);
-    }
-    ze_driver_handle_t l0Driver = L0::Device::fromHandle(l0Devices[0])->getDriverHandle();
-
     const auto inputContextHandle = NEO::LEO::findProperty<uintptr_t>(properties, CL_CONTEXT_L0_HANDLE_INTEL);
-    const bool inputContext = inputContextHandle.has_value();
+    const bool externalHandle = inputContextHandle.has_value();
 
-    ze_context_handle_t context{};
-    cl_int ret = CL_SUCCESS;
-
-    if (inputContext) {
-        context = reinterpret_cast<ze_context_handle_t>(*inputContextHandle);
+    ze_context_handle_t l0Context = nullptr;
+    if (externalHandle) {
+        l0Context = reinterpret_cast<ze_context_handle_t>(*inputContextHandle);
     } else {
+        std::vector<ze_device_handle_t> l0Devices(numDevices);
+        std::ranges::transform(std::span(devices, numDevices), l0Devices.begin(), NEO::LEO::ConvertTo::zeDeviceHandle);
+        const auto l0Driver = L0::Device::fromHandle(l0Devices[0])->getDriverHandle();
         ze_context_desc_t contextDesc{ZE_STRUCTURE_TYPE_CONTEXT_DESC};
-        ret = L0ToClResultMapper(zeContextCreateEx(l0Driver, &contextDesc, numDevices, l0Devices.data(), &context));
+        if (const auto ret = L0ToClResultMapper(zeContextCreateEx(l0Driver, &contextDesc, numDevices, l0Devices.data(), &l0Context)); ret != CL_SUCCESS) {
+            err.set(ret);
+            return tracingScope.exit(nullptr);
+        }
     }
 
-    if (ret != CL_SUCCESS) {
-        err.set(ret);
-        return tracingScope.exit(nullptr);
-    }
-
-    auto pContext = new NEO::LEO::Context(properties, context, numDevices, devices, inputContext);
-    ret = pContext->initialize();
-
+    auto pContext = std::make_unique<NEO::LEO::Context>(properties, l0Context, numDevices, devices, externalHandle);
+    const auto ret = pContext->initialize();
     err.set(ret);
-
     if (ret != CL_SUCCESS) {
-        delete pContext;
         return tracingScope.exit(nullptr);
     }
 
-    return tracingScope.exit(pContext);
+    return tracingScope.exit(pContext.release());
 }
 
 cl_context CL_API_CALL clCreateContextFromType(const cl_context_properties *properties,

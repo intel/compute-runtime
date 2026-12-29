@@ -86,12 +86,12 @@ void NEO::LEO::Image::getOsSpecificImageInfo(const cl_mem_info &paramName, size_
     }
 }
 
-void *NEO::LEO::Context::getOsContextInfo(cl_context_info &paramName, size_t *srcParamSize) {
+const void *NEO::LEO::Context::getOsContextInfo(cl_context_info paramName, size_t &srcParamSize) const {
     switch (paramName) {
     case CL_CONTEXT_D3D10_PREFER_SHARED_RESOURCES_KHR:
     case CL_CONTEXT_D3D11_PREFER_SHARED_RESOURCES_KHR:
-        *srcParamSize = sizeof(cl_bool);
-        return &preferD3dSharedResources;
+        srcParamSize = sizeof(cl_bool);
+        return &this->preferD3dSharedResources;
     default:
         break;
     }

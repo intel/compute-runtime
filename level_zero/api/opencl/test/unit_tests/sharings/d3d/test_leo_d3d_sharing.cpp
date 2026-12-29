@@ -11,7 +11,6 @@
 #include "level_zero/api/opencl/source/context/leo_context.h"
 #include "level_zero/api/opencl/source/sharings/d3d/leo_d3d_sharing.h"
 #include "level_zero/api/opencl/source/sharings/d3d/leo_d3d_texture.h"
-#include "level_zero/api/opencl/source/sharings/leo_sharing_factory.h"
 #include "level_zero/api/opencl/test/unit_tests/sharings/d3d/d3d_sharing_fixture.h"
 
 #include "CL/cl.h"
@@ -25,9 +24,7 @@ namespace LEO {
 namespace ult {
 
 struct MockD3DContext : public Context {
-    MockD3DContext() : Context(nullptr, nullptr, 0, nullptr, false) {
-        this->sharingFunctions.resize(SharingType::MAX_SHARING_VALUE);
-    }
+    MockD3DContext() : Context(nullptr, nullptr, 0, nullptr, false) {}
 
     using Context::setInteropUserSyncEnabled;
 

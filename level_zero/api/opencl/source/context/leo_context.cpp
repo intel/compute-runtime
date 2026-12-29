@@ -34,32 +34,56 @@
 #include <algorithm>
 #include <ranges>
 #include <set>
+#include <span>
 
 namespace NEO {
 namespace LEO {
 
-Context::Context(const cl_context_properties *properties, ze_context_handle_t contextHandle, cl_uint numDevices, const cl_device_id *devices, bool externalHandle) : contextHandle(contextHandle), externalHandle(externalHandle) {
-    this->clDevices.reserve(numDevices);
-    for (uint32_t i = 0; i < numDevices; ++i) {
-        this->clDevices.push_back(NEO::LEO::castToObject<ClDevice>(devices[i]));
-        this->rootDeviceIndices.pushUnique(this->clDevices.back()->getRootDeviceIndex());
+namespace {
+
+template <typename Value, typename Projection>
+ClDevice *findClDeviceBy(const std::vector<ClDevice *> &clDevices, const Value &value, Projection projection) {
+    const auto clDeviceIt = std::ranges::find(clDevices, value, projection);
+    return clDeviceIt != clDevices.end() ? *clDeviceIt : nullptr;
+}
+
+cl_int getClMemAllocType(ze_memory_type_t memoryType) {
+    switch (memoryType) {
+    case ZE_MEMORY_TYPE_HOST:
+        return CL_MEM_TYPE_HOST_INTEL;
+    case ZE_MEMORY_TYPE_DEVICE:
+        return CL_MEM_TYPE_DEVICE_INTEL;
+    case ZE_MEMORY_TYPE_SHARED:
+        return CL_MEM_TYPE_SHARED_INTEL;
+    default:
+        return CL_MEM_TYPE_UNKNOWN_INTEL;
     }
+}
 
-    for (const auto &rootDeviceIndex : this->rootDeviceIndices) {
-        DeviceBitfield deviceBitfield{};
-        for (const auto clDevice : this->clDevices) {
-            if (clDevice->getRootDeviceIndex() == rootDeviceIndex) {
-                deviceBitfield |= clDevice->getDevice().getDeviceBitfield();
-            }
-        }
-        this->deviceBitfields.emplace(rootDeviceIndex, deviceBitfield);
+cl_mem_alloc_flags_intel getClMemAllocFlags(SVMAllocsManager &svmAllocsManager, const void *ptr) {
+    const auto allocData = svmAllocsManager.getSVMAlloc(ptr);
+    if (allocData == nullptr) {
+        return 0u;
     }
+    const auto &allocFlags = allocData->allocationFlagsProperty.allocFlags;
+    return (allocFlags.allocWriteCombined ? CL_MEM_ALLOC_WRITE_COMBINED_INTEL : 0u) |
+           (allocFlags.usmInitialPlacementGpu ? CL_MEM_ALLOC_INITIAL_PLACEMENT_DEVICE_INTEL : 0u) |
+           (allocFlags.usmInitialPlacementCpu ? CL_MEM_ALLOC_INITIAL_PLACEMENT_HOST_INTEL : 0u);
+}
 
-    this->storeProperties(properties);
+} // namespace
 
+Context::Context(const cl_context_properties *properties, ze_context_handle_t contextHandle, cl_uint numDevices, const cl_device_id *devices, bool externalHandle)
+    : sharingFunctions(SharingType::MAX_SHARING_VALUE), contextProperties(copyPropertyList(properties)), contextHandle(contextHandle), externalHandle(externalHandle) {
     std::vector<ze_device_handle_t> l0Devices;
-    l0Devices.reserve(this->clDevices.size());
-    for (auto *clDevice : this->clDevices) {
+    l0Devices.reserve(numDevices);
+    this->clDevices.reserve(numDevices);
+    for (const auto device : std::span(devices, numDevices)) {
+        auto clDevice = castToObject<ClDevice>(device);
+        const auto rootDeviceIndex = clDevice->getRootDeviceIndex();
+        this->clDevices.push_back(clDevice);
+        this->rootDeviceIndices.pushUnique(rootDeviceIndex);
+        this->deviceBitfields[rootDeviceIndex] |= clDevice->getDevice().getDeviceBitfield();
         l0Devices.push_back(clDevice->getL0Handle());
     }
     this->regularEventsManager = std::make_unique<RegularEventsManager>(contextHandle, std::move(l0Devices));
@@ -73,21 +97,20 @@ Context::Context(const cl_context_properties *properties, ze_context_handle_t co
 Context::~Context() {
     this->destroyPendingImageHandles();
 
-    for (auto &[rootDeviceIndex, cmdList] : this->internalComputeCmdLists) {
-        zeCommandListDestroy(cmdList);
-    }
-    for (auto &[rootDeviceIndex, cmdList] : this->internalCopyCmdLists) {
-        zeCommandListDestroy(cmdList);
+    for (const auto *internalCmdLists : {&this->internalComputeCmdLists, &this->internalCopyCmdLists}) {
+        for (const auto cmdList : std::views::values(*internalCmdLists)) {
+            zeCommandListDestroy(cmdList);
+        }
     }
 
     this->regularEventsManager.reset();
 
-    if (!externalHandle && this->contextHandle) {
+    if (!this->externalHandle && this->contextHandle) {
         zeContextDestroy(this->contextHandle);
     }
 
-    for (auto callback : std::ranges::reverse_view(callbacks)) {
-        callback.first(this, callback.second);
+    for (const auto &[callback, userData] : std::views::reverse(this->callbacks)) {
+        callback(this, userData);
     }
 
     if (this->platform) {
@@ -189,33 +212,29 @@ CreateImmediateFunc createImmediate = static_cast<CreateImmediateFunc>(&L0::Comm
 } // namespace InternalCmdListFunctions
 
 ze_result_t Context::getInternalCopyCmdList(uint32_t rootDeviceIndex, ze_command_list_handle_t &cmdList) {
-    return obtainInternalCmdList(this->internalCopyCmdLists, rootDeviceIndex, ZE_COMMAND_QUEUE_FLAG_COPY_OFFLOAD_HINT | ZE_COMMAND_QUEUE_FLAG_IN_ORDER, NEO::EngineGroupType::copy, cmdList);
+    return this->obtainInternalCmdList(this->internalCopyCmdLists, rootDeviceIndex, ZE_COMMAND_QUEUE_FLAG_COPY_OFFLOAD_HINT | ZE_COMMAND_QUEUE_FLAG_IN_ORDER, NEO::EngineGroupType::copy, cmdList);
 }
 
 ze_result_t Context::getInternalComputeCmdList(uint32_t rootDeviceIndex, ze_command_list_handle_t &cmdList) {
-    return obtainInternalCmdList(this->internalComputeCmdLists, rootDeviceIndex, 0, NEO::EngineGroupType::compute, cmdList);
+    return this->obtainInternalCmdList(this->internalComputeCmdLists, rootDeviceIndex, 0, NEO::EngineGroupType::compute, cmdList);
 }
 
 ze_result_t Context::obtainInternalCmdList(std::map<uint32_t, ze_command_list_handle_t> &internalCmdLists, uint32_t rootDeviceIndex, ze_command_queue_flags_t cmdListFlags, NEO::EngineGroupType engineGroupType, ze_command_list_handle_t &cmdList) {
     std::lock_guard<std::mutex> lock(this->internalCmdListsCreationMtx);
 
-    auto internalCmdListIt = internalCmdLists.find(rootDeviceIndex);
-    if (internalCmdListIt != internalCmdLists.end()) {
+    if (const auto internalCmdListIt = internalCmdLists.find(rootDeviceIndex); internalCmdListIt != internalCmdLists.end()) {
         cmdList = internalCmdListIt->second;
         return ZE_RESULT_SUCCESS;
     }
 
-    auto clDevice = getClDeviceByRootDeviceIndex(rootDeviceIndex);
+    const auto clDevice = this->getClDeviceByRootDeviceIndex(rootDeviceIndex);
     UNRECOVERABLE_IF(clDevice == nullptr);
 
-    ze_command_queue_desc_t cmdListDesc = {ZE_STRUCTURE_TYPE_COMMAND_QUEUE_DESC,
-                                           nullptr,
-                                           0,
-                                           0,
-                                           cmdListFlags,
-                                           ZE_COMMAND_QUEUE_MODE_ASYNCHRONOUS,
-                                           ZE_COMMAND_QUEUE_PRIORITY_NORMAL};
-    const auto internalUsage = true;
+    const ze_command_queue_desc_t cmdListDesc = {.stype = ZE_STRUCTURE_TYPE_COMMAND_QUEUE_DESC,
+                                                 .flags = cmdListFlags,
+                                                 .mode = ZE_COMMAND_QUEUE_MODE_ASYNCHRONOUS,
+                                                 .priority = ZE_COMMAND_QUEUE_PRIORITY_NORMAL};
+    constexpr bool internalUsage = true;
     auto resultValue = ZE_RESULT_SUCCESS;
     auto createdCmdList = InternalCmdListFunctions::createImmediate(clDevice->getL0Object(), &cmdListDesc, internalUsage, engineGroupType, resultValue);
     if (resultValue != ZE_RESULT_SUCCESS) {
@@ -229,48 +248,37 @@ ze_result_t Context::obtainInternalCmdList(std::map<uint32_t, ze_command_list_ha
 }
 
 cl_int Context::initialize() {
-    sharingFunctions.resize(SharingType::MAX_SHARING_VALUE);
-
     auto sharingBuilder = sharingFactory.build();
-    auto properties = this->contextProperties.data();
-
     std::set<cl_context_properties> parsedProperties{};
 
-    if (properties != nullptr) {
-        while (*properties != 0) {
-            auto propertyType = properties[0];
-            auto propertyValue = properties[1];
-            properties += 2;
+    for (auto properties = this->contextProperties.data(); properties != nullptr && *properties != 0; properties += 2) {
+        auto propertyType = properties[0];
+        auto propertyValue = properties[1];
 
-            auto insertRet = parsedProperties.insert(propertyType);
-            if (!insertRet.second) {
+        if (!parsedProperties.insert(propertyType).second) {
+            return CL_INVALID_PROPERTY;
+        }
+
+        switch (propertyType) {
+        case CL_CONTEXT_PLATFORM:
+            if (castToObject<Platform>(reinterpret_cast<cl_platform_id>(propertyValue)) == nullptr) {
+                return CL_INVALID_PLATFORM;
+            }
+            break;
+        case CL_CONTEXT_SHOW_DIAGNOSTICS_INTEL:
+        case CL_CONTEXT_L0_HANDLE_INTEL:
+            break;
+        case CL_CONTEXT_INTEROP_USER_SYNC:
+            if (propertyValue != CL_FALSE && propertyValue != CL_TRUE) {
                 return CL_INVALID_PROPERTY;
             }
-
-            switch (propertyType) {
-            case CL_CONTEXT_PLATFORM: {
-                auto pPlatform = NEO::LEO::castToObject<NEO::LEO::Platform>(reinterpret_cast<cl_platform_id>(propertyValue));
-                if (!pPlatform) {
-                    return CL_INVALID_PLATFORM;
-                }
-                break;
-            }
-            case CL_CONTEXT_SHOW_DIAGNOSTICS_INTEL:
-            case CL_CONTEXT_L0_HANDLE_INTEL:
-                break;
-            case CL_CONTEXT_INTEROP_USER_SYNC:
-                if (propertyValue != CL_FALSE && propertyValue != CL_TRUE) {
-                    return CL_INVALID_PROPERTY;
-                }
-                this->setInteropUserSyncEnabled(propertyValue > 0);
-                break;
-            default: {
-                if (sharingBuilder->processProperties(propertyType, propertyValue)) {
-                    break;
-                }
+            this->setInteropUserSyncEnabled(propertyValue == CL_TRUE);
+            break;
+        default:
+            if (!sharingBuilder->processProperties(propertyType, propertyValue)) {
                 return CL_INVALID_PROPERTY;
             }
-            }
+            break;
         }
     }
 
@@ -286,12 +294,12 @@ cl_int Context::getInfo(cl_context_info paramName, size_t paramValueSize,
 
     switch (paramName) {
     case CL_CONTEXT_DEVICES: {
-        const std::vector<cl_device_id> devIDs(clDevices.begin(), clDevices.end());
-        return infoWriter.writeBytes(devIDs.data(), devIDs.size() * sizeof(cl_device_id));
+        const std::vector<cl_device_id> deviceIds(this->clDevices.begin(), this->clDevices.end());
+        return infoWriter.writeBytes(deviceIds.data(), deviceIds.size() * sizeof(cl_device_id));
     }
 
     case CL_CONTEXT_NUM_DEVICES:
-        return infoWriter.writeValue(static_cast<cl_uint>(clDevices.size()));
+        return infoWriter.writeValue(static_cast<cl_uint>(this->clDevices.size()));
 
     case CL_CONTEXT_PROPERTIES:
         return infoWriter.writeBytes(this->contextProperties.data(), this->contextProperties.size() * sizeof(cl_context_properties));
@@ -304,8 +312,8 @@ cl_int Context::getInfo(cl_context_info paramName, size_t paramValueSize,
 
     default: {
         size_t valueSize = GetInfo::invalidSourceSize;
-        const void *pValue = this->getOsContextInfo(paramName, &valueSize);
-        return infoWriter.writeBytes(pValue, valueSize);
+        const auto value = this->getOsContextInfo(paramName, valueSize);
+        return infoWriter.writeBytes(value, valueSize);
     }
     }
 }
@@ -315,69 +323,38 @@ cl_int Context::getMemAllocInfo(const void *ptr,
                                 size_t paramValueSize,
                                 void *paramValue,
                                 size_t *paramValueSizeRet) {
-    cl_int memAllocType = CL_MEM_TYPE_UNKNOWN_INTEL;
-    void *basePtr = nullptr;
-    size_t allocSize = 0u;
-    cl_mem_alloc_flags_intel allocFlags = 0u;
-
-    ze_memory_allocation_properties_t memoryProperties{};
-    ze_device_handle_t l0Device = nullptr;
-
-    switch (paramName) {
-    case CL_MEM_ALLOC_TYPE_INTEL:
-    case CL_MEM_ALLOC_DEVICE_INTEL: {
-        auto status = zeMemGetAllocProperties(this->getL0ContextHandle(), ptr, &memoryProperties, &l0Device);
-        if (ZE_RESULT_SUCCESS != status) {
-            return L0ToClResultMapper(status);
-        }
-    } break;
-
-    case CL_MEM_ALLOC_BASE_PTR_INTEL:
-    case CL_MEM_ALLOC_SIZE_INTEL: {
-        if (ZE_RESULT_SUCCESS != zeMemGetAddressRange(this->getL0ContextHandle(), ptr, &basePtr, &allocSize)) {
-            basePtr = nullptr;
-            allocSize = 0u;
-        }
-    } break;
-
-    case CL_MEM_ALLOC_FLAGS_INTEL: {
-        auto *svmAllocsManager = this->getSvmAllocsManager();
-        if (svmAllocsManager) {
-            auto *allocData = svmAllocsManager->getSVMAlloc(ptr);
-            if (allocData) {
-                const auto &storedAllocFlags = allocData->allocationFlagsProperty.allocFlags;
-                allocFlags = (storedAllocFlags.allocWriteCombined ? CL_MEM_ALLOC_WRITE_COMBINED_INTEL : 0u) |
-                             (storedAllocFlags.usmInitialPlacementGpu ? CL_MEM_ALLOC_INITIAL_PLACEMENT_DEVICE_INTEL : 0u) |
-                             (storedAllocFlags.usmInitialPlacementCpu ? CL_MEM_ALLOC_INITIAL_PLACEMENT_HOST_INTEL : 0u);
-            }
-        }
-    } break;
-    }
-
     const InfoWriter infoWriter(paramValue, paramValueSize, paramValueSizeRet);
 
     switch (paramName) {
     case CL_MEM_ALLOC_TYPE_INTEL:
-        if (ZE_MEMORY_TYPE_HOST == memoryProperties.type) {
-            memAllocType = CL_MEM_TYPE_HOST_INTEL;
-        } else if (ZE_MEMORY_TYPE_DEVICE == memoryProperties.type) {
-            memAllocType = CL_MEM_TYPE_DEVICE_INTEL;
-        } else if (ZE_MEMORY_TYPE_SHARED == memoryProperties.type) {
-            memAllocType = CL_MEM_TYPE_SHARED_INTEL;
+    case CL_MEM_ALLOC_DEVICE_INTEL: {
+        ze_memory_allocation_properties_t memoryProperties{};
+        ze_device_handle_t l0Device = nullptr;
+        if (const auto status = zeMemGetAllocProperties(this->contextHandle, ptr, &memoryProperties, &l0Device); status != ZE_RESULT_SUCCESS) {
+            return L0ToClResultMapper(status);
         }
-        return infoWriter.writeValue(memAllocType);
-
-    case CL_MEM_ALLOC_DEVICE_INTEL:
+        if (paramName == CL_MEM_ALLOC_TYPE_INTEL) {
+            return infoWriter.writeValue(getClMemAllocType(memoryProperties.type));
+        }
         return infoWriter.writeValue<cl_device_id>(this->findClDevice(l0Device));
+    }
 
     case CL_MEM_ALLOC_BASE_PTR_INTEL:
-        return infoWriter.writeBytes(&basePtr, sizeof(uint64_t));
-
-    case CL_MEM_ALLOC_SIZE_INTEL:
+    case CL_MEM_ALLOC_SIZE_INTEL: {
+        void *basePtr = nullptr;
+        size_t allocSize = 0u;
+        if (zeMemGetAddressRange(this->contextHandle, ptr, &basePtr, &allocSize) != ZE_RESULT_SUCCESS) {
+            basePtr = nullptr;
+            allocSize = 0u;
+        }
+        if (paramName == CL_MEM_ALLOC_BASE_PTR_INTEL) {
+            return infoWriter.writeBytes(&basePtr, sizeof(uint64_t));
+        }
         return infoWriter.writeValue(allocSize);
+    }
 
     case CL_MEM_ALLOC_FLAGS_INTEL:
-        return infoWriter.writeValue(allocFlags);
+        return infoWriter.writeValue(getClMemAllocFlags(*this->getSvmAllocsManager(), ptr));
 
     default:
         return CL_INVALID_VALUE;
@@ -385,21 +362,11 @@ cl_int Context::getMemAllocInfo(const void *ptr,
 }
 
 ClDevice *Context::findClDevice(ze_device_handle_t l0Device) const {
-    for (auto device : this->clDevices) {
-        if (l0Device == device->getL0Handle()) {
-            return device;
-        }
-    }
-    return nullptr;
+    return findClDeviceBy(this->clDevices, l0Device, &ClDevice::getL0Handle);
 }
 
 ClDevice *Context::getClDeviceByRootDeviceIndex(uint32_t rootDeviceIndex) const {
-    for (auto device : this->clDevices) {
-        if (rootDeviceIndex == device->getRootDeviceIndex()) {
-            return device;
-        }
-    }
-    return nullptr;
+    return findClDeviceBy(this->clDevices, rootDeviceIndex, &ClDevice::getRootDeviceIndex);
 }
 
 cl_int Context::getSupportedImageFormats(
@@ -410,15 +377,14 @@ cl_int Context::getSupportedImageFormats(
     cl_uint *numImageFormatsReturned) {
     size_t numImageFormats = 0;
 
-    const bool nv12ExtensionEnabled = getClDevice()->getDeviceInfo().nv12Extension;
-    const bool packedYuvExtensionEnabled = getClDevice()->getDeviceInfo().packedYuvExtension;
+    const auto &deviceInfo = this->getClDevice()->getDeviceInfo();
+    const bool nv12ExtensionEnabled = deviceInfo.nv12Extension;
+    const bool packedYuvExtensionEnabled = deviceInfo.packedYuvExtension;
 
     auto appendImageFormats = [&](std::span<const ClSurfaceFormatInfo> formats) {
-        if (imageFormats) {
-            size_t offset = numImageFormats;
-            for (size_t i = 0; i < formats.size() && offset < numEntries; ++i) {
-                imageFormats[offset++] = formats[i].oclImageFormat;
-            }
+        if (imageFormats != nullptr && numImageFormats < numEntries) {
+            const auto numFormatsToCopy = std::min<size_t>(formats.size(), numEntries - numImageFormats);
+            std::ranges::transform(formats.first(numFormatsToCopy), imageFormats + numImageFormats, &ClSurfaceFormatInfo::oclImageFormat);
         }
         numImageFormats += formats.size();
     };
@@ -470,10 +436,6 @@ void Context::returnRegularEvent(ze_event_handle_t event, bool timestamp) {
 
 void Context::returnUnsubmittedRegularEvent(ze_event_handle_t event, bool timestamp) {
     this->regularEventsManager->returnUnsubmittedEvent(event, timestamp);
-}
-
-void Context::storeProperties(const cl_context_properties *properties) {
-    this->contextProperties = copyPropertyList(properties);
 }
 
 L0::Context *Context::getL0Object() const { return L0::Context::fromHandle(this->contextHandle); }

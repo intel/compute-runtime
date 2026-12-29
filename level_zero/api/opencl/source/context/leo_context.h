@@ -37,22 +37,22 @@ using CreateImmediateFunc = L0::CommandList *(*)(L0::Device * device, const ze_c
 extern CreateImmediateFunc createImmediate;
 } // namespace InternalCmdListFunctions
 
+class Context;
 class MemObj;
 class RegularEventsManager;
 
 template <>
 struct OpenCLObjectMapper<_cl_context> {
-    typedef class Context DerivedType;
+    using DerivedType = Context;
 };
 
 class Context : public BaseObject<_cl_context> {
   public:
-    static const cl_ulong objectMagic = 0xA4234321DC002130LL;
+    static constexpr cl_ulong objectMagic = 0xA4234321DC002130LL;
 
     using CallbackT = void(CL_CALLBACK *)(cl_context, void *);
 
     Context(const cl_context_properties *properties, ze_context_handle_t contextHandle, cl_uint numDevices, const cl_device_id *devices, bool externalHandle);
-    Context() = delete;
     ~Context() override;
 
     cl_int initialize();
@@ -66,7 +66,7 @@ class Context : public BaseObject<_cl_context> {
                            void *paramValue,
                            size_t *paramValueSizeRet);
 
-    void *getOsContextInfo(cl_context_info &paramName, size_t *srcParamSize);
+    const void *getOsContextInfo(cl_context_info paramName, size_t &srcParamSize) const;
 
     cl_int getSupportedImageFormats(
         cl_mem_flags flags,
@@ -82,14 +82,10 @@ class Context : public BaseObject<_cl_context> {
     void registerCallback(CallbackT func, void *userData) {
         auto lock = this->takeOwnership();
         this->callbacks.emplace_back(func, userData);
-    };
+    }
 
     template <typename Sharing>
     Sharing *getSharing() {
-        if (Sharing::sharingId >= this->sharingFunctions.size()) {
-            return nullptr;
-        }
-
         return static_cast<Sharing *>(this->sharingFunctions[Sharing::sharingId].get());
     }
 
@@ -99,30 +95,30 @@ class Context : public BaseObject<_cl_context> {
         this->sharingFunctions[Sharing::sharingId].reset(sharing);
     }
 
-    uint32_t getDefaultRootDeviceIndex() const { return this->clDevices[0]->getRootDeviceIndex(); };
+    uint32_t getDefaultRootDeviceIndex() const { return this->clDevices[0]->getRootDeviceIndex(); }
     ze_result_t getInternalCopyCmdList(uint32_t rootDeviceIndex, ze_command_list_handle_t &cmdList);
-    ze_result_t getInternalCopyCmdList(ze_command_list_handle_t &cmdList) { return getInternalCopyCmdList(getDefaultRootDeviceIndex(), cmdList); };
+    ze_result_t getInternalCopyCmdList(ze_command_list_handle_t &cmdList) { return this->getInternalCopyCmdList(this->getDefaultRootDeviceIndex(), cmdList); }
     ze_result_t getInternalComputeCmdList(uint32_t rootDeviceIndex, ze_command_list_handle_t &cmdList);
-    ze_result_t getInternalComputeCmdList(ze_command_list_handle_t &cmdList) { return getInternalComputeCmdList(getDefaultRootDeviceIndex(), cmdList); };
+    ze_result_t getInternalComputeCmdList(ze_command_list_handle_t &cmdList) { return this->getInternalComputeCmdList(this->getDefaultRootDeviceIndex(), cmdList); }
 
-    [[nodiscard]] std::unique_lock<std::mutex> lockInternalCopy() { return std::unique_lock(this->internalCopyMtx); };
-    [[nodiscard]] std::unique_lock<std::mutex> lockInternalCompute() { return std::unique_lock(this->internalComputeMtx); };
+    [[nodiscard]] std::unique_lock<std::mutex> lockInternalCopy() { return std::unique_lock(this->internalCopyMtx); }
+    [[nodiscard]] std::unique_lock<std::mutex> lockInternalCompute() { return std::unique_lock(this->internalComputeMtx); }
 
-    bool isTerminated() const { return this->executionTerminated; };
-    void terminateExecution() { this->executionTerminated = true; };
-    bool getInteropUserSyncEnabled() { return interopUserSync; }
+    bool isTerminated() const { return this->executionTerminated; }
+    void terminateExecution() { this->executionTerminated = true; }
+    bool getInteropUserSyncEnabled() const { return this->interopUserSync; }
 
-    ClDevice *getClDevice() const { return this->clDevices[0]; };
-    const std::vector<ClDevice *> &getClDevices() const { return this->clDevices; };
+    ClDevice *getClDevice() const { return this->clDevices[0]; }
+    const std::vector<ClDevice *> &getClDevices() const { return this->clDevices; }
     bool isDeviceAssociated(const ClDevice &clDevice) const;
     ClDevice *findClDevice(ze_device_handle_t l0Device) const;
     ClDevice *getClDeviceByRootDeviceIndex(uint32_t rootDeviceIndex) const;
 
-    const RootDeviceIndicesContainer &getRootDeviceIndices() const { return this->rootDeviceIndices; };
-    const std::map<uint32_t, DeviceBitfield> &getDeviceBitfields() const { return this->deviceBitfields; };
-    bool isSingleDeviceContext() const { return this->rootDeviceIndices.size() == 1u; };
+    const RootDeviceIndicesContainer &getRootDeviceIndices() const { return this->rootDeviceIndices; }
+    const std::map<uint32_t, DeviceBitfield> &getDeviceBitfields() const { return this->deviceBitfields; }
+    bool isSingleDeviceContext() const { return this->rootDeviceIndices.size() == 1u; }
 
-    ze_context_handle_t getL0ContextHandle() const { return this->contextHandle; };
+    ze_context_handle_t getL0ContextHandle() const { return this->contextHandle; }
     L0::Context *getL0Object() const;
     SVMAllocsManager *getSvmAllocsManager() const;
 
@@ -142,13 +138,12 @@ class Context : public BaseObject<_cl_context> {
     void waitAndDestroyImageHandles(const PendingImageDestroy &pendingImageDestroy) const;
     static void destroyImageHandlesNow(const PendingImageDestroy &pendingImageDestroy);
 
-    void storeProperties(const cl_context_properties *properties);
-    void setInteropUserSyncEnabled(bool enabled) { interopUserSync = enabled; }
+    void setInteropUserSyncEnabled(bool enabled) { this->interopUserSync = enabled; }
     ze_result_t obtainInternalCmdList(std::map<uint32_t, ze_command_list_handle_t> &internalCmdLists, uint32_t rootDeviceIndex, ze_command_queue_flags_t cmdListFlags, NEO::EngineGroupType engineGroupType, ze_command_list_handle_t &cmdList);
 
     std::vector<std::pair<CallbackT, void *>> callbacks{};
 
-    std::vector<std::unique_ptr<SharingFunctions>> sharingFunctions;
+    std::vector<std::unique_ptr<SharingFunctions>> sharingFunctions{};
     cl_bool preferD3dSharedResources = 0u;
 
     std::unique_ptr<RegularEventsManager> regularEventsManager;

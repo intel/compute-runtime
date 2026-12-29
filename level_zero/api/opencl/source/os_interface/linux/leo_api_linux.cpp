@@ -44,6 +44,6 @@ void NEO::LEO::Image::getOsSpecificImageInfo(const cl_image_info &paramName, siz
     }
 }
 
-void *NEO::LEO::Context::getOsContextInfo(cl_context_info &paramName, size_t *srcParamSize) {
+const void *NEO::LEO::Context::getOsContextInfo(cl_context_info paramName, size_t &srcParamSize) const {
     return nullptr;
 }
