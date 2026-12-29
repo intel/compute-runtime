@@ -1,6 +1,6 @@
 <!---
 
-Copyright (C) 2022 Intel Corporation
+Copyright (C) 2022-2026 Intel Corporation
 
 SPDX-License-Identifier: MIT
 
@@ -94,12 +94,11 @@ For more code samples, please refer [compute-benchmarks](https://github.com/inte
 
 # Optimizations
 
-* Optimized support using CSR flush task interface for immediate command lists is available by default on all platforms (Gen 9 onwards)
+* Optimized support using CSR flush task interface for immediate command lists is available on all platforms (Gen 9 onwards)
 * Optimized CSR heap sharing functionality for immediate command list is available from Xe_HPG/Xe_HPC onwards.
 
 # Debug Keys
 
-* `EnableFlushTaskSubmission=0/1` : Force enable/disable support for using optimizations in non-pipelined state filtering for immediate command lists. Defaults to 1.
 * `EnableImmediateCmdListHeapSharing=0/1` : Force enable/disable support for using CSR heap resources for immediate command list. Defaults to 1 from Xe_HPG/Xe_HPC onwards. When enabled, all immediate command lists created against same ordinal share GPU heaps instead of allocating separate heaps for each command list.
 
 # Notes
