@@ -30,9 +30,11 @@ namespace ult {
 
 struct WhiteBoxInternalCmdListsContext : public Context {
     using Context::Context;
-    using Context::internalComputeCmdLists;
-    using Context::internalCopyCmdLists;
+    using Context::getInternalCmdListHandles;
+    using Context::InternalCmdListType;
 };
+
+using InternalCmdListType = WhiteBoxInternalCmdListsContext::InternalCmdListType;
 
 struct ContextImplFixture : public Test<OclFixture> {
     void SetUp() override {
@@ -59,8 +61,8 @@ TEST_F(ContextImplFixture, givenInitializedContextThenInternalCommandListsAreNot
     auto context = createContext();
     ASSERT_EQ(CL_SUCCESS, context->initialize());
 
-    EXPECT_TRUE(context->internalCopyCmdLists.empty());
-    EXPECT_TRUE(context->internalComputeCmdLists.empty());
+    EXPECT_TRUE(context->getInternalCmdListHandles(InternalCmdListType::copy).empty());
+    EXPECT_TRUE(context->getInternalCmdListHandles(InternalCmdListType::compute).empty());
     EXPECT_TRUE(createImmediateHook.requestedFlags.empty());
 }
 
@@ -80,7 +82,7 @@ TEST_F(ContextImplFixture, givenInitializedContextWhenGettingInternalCopyCmdList
     EXPECT_EQ(static_cast<ze_command_queue_flags_t>(ZE_COMMAND_QUEUE_FLAG_COPY_OFFLOAD_HINT | ZE_COMMAND_QUEUE_FLAG_IN_ORDER), createImmediateHook.requestedFlags[0]);
     EXPECT_TRUE(createImmediateHook.requestedInternalUsage[0]);
     EXPECT_EQ(NEO::EngineGroupType::copy, createImmediateHook.requestedEngineGroupTypes[0]);
-    EXPECT_TRUE(context->internalComputeCmdLists.empty());
+    EXPECT_TRUE(context->getInternalCmdListHandles(InternalCmdListType::compute).empty());
 
     auto l0CmdList = L0::CommandList::fromHandle(firstCmdList);
     EXPECT_TRUE(l0CmdList->isInternal());
@@ -103,7 +105,7 @@ TEST_F(ContextImplFixture, givenInitializedContextWhenGettingInternalComputeCmdL
     EXPECT_EQ(0u, createImmediateHook.requestedFlags[0]);
     EXPECT_TRUE(createImmediateHook.requestedInternalUsage[0]);
     EXPECT_EQ(NEO::EngineGroupType::compute, createImmediateHook.requestedEngineGroupTypes[0]);
-    EXPECT_TRUE(context->internalCopyCmdLists.empty());
+    EXPECT_TRUE(context->getInternalCmdListHandles(InternalCmdListType::copy).empty());
 
     auto l0CmdList = L0::CommandList::fromHandle(firstCmdList);
     EXPECT_TRUE(l0CmdList->isInternal());
@@ -140,8 +142,8 @@ TEST_F(ContextImplFixture, givenInitializedContextThenInternalCommandListsAreKey
 
     EXPECT_EQ(defaultCopyCmdList, indexedCopyCmdList);
     EXPECT_EQ(defaultComputeCmdList, indexedComputeCmdList);
-    EXPECT_EQ(1u, context->internalCopyCmdLists.count(rootDeviceIndex));
-    EXPECT_EQ(1u, context->internalComputeCmdLists.count(rootDeviceIndex));
+    EXPECT_TRUE(context->getInternalCmdListHandles(InternalCmdListType::copy).contains(rootDeviceIndex));
+    EXPECT_TRUE(context->getInternalCmdListHandles(InternalCmdListType::compute).contains(rootDeviceIndex));
     EXPECT_EQ(rootDeviceIndex, context->getDefaultRootDeviceIndex());
 }
 
@@ -158,8 +160,8 @@ TEST_F(ContextImplFixture, givenRootDeviceIndexNotInContextWhenGettingInternalCm
 
     EXPECT_EQ(nullptr, copyCmdList);
     EXPECT_EQ(nullptr, computeCmdList);
-    EXPECT_TRUE(context->internalCopyCmdLists.empty());
-    EXPECT_TRUE(context->internalComputeCmdLists.empty());
+    EXPECT_TRUE(context->getInternalCmdListHandles(InternalCmdListType::copy).empty());
+    EXPECT_TRUE(context->getInternalCmdListHandles(InternalCmdListType::compute).empty());
     EXPECT_TRUE(createImmediateHook.requestedFlags.empty());
 }
 
@@ -175,8 +177,8 @@ TEST_F(ContextImplFixture, givenCmdListCreationFailureWhenGettingInternalCmdList
     EXPECT_EQ(ZE_RESULT_ERROR_OUT_OF_HOST_MEMORY, context->getInternalComputeCmdList(computeCmdList));
     EXPECT_EQ(nullptr, copyCmdList);
     EXPECT_EQ(nullptr, computeCmdList);
-    EXPECT_TRUE(context->internalCopyCmdLists.empty());
-    EXPECT_TRUE(context->internalComputeCmdLists.empty());
+    EXPECT_TRUE(context->getInternalCmdListHandles(InternalCmdListType::copy).empty());
+    EXPECT_TRUE(context->getInternalCmdListHandles(InternalCmdListType::compute).empty());
 
     createImmediateHook.resultToReturn = ZE_RESULT_SUCCESS;
     EXPECT_EQ(ZE_RESULT_SUCCESS, context->getInternalCopyCmdList(copyCmdList));

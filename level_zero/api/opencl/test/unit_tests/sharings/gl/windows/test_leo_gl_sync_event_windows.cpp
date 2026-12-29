@@ -70,8 +70,11 @@ struct StubGlSyncSharingFunctionsWindows : public GLSharingFunctionsWindows {
 
 struct WhiteBoxGlSyncContext : public Context {
     using Context::Context;
-    using Context::internalComputeCmdLists;
+    using Context::getInternalCmdListHandles;
+    using Context::InternalCmdListType;
 };
+
+using InternalCmdListType = WhiteBoxGlSyncContext::InternalCmdListType;
 
 struct LeoGlSyncEventWindowsTest : public Test<OclFixture> {
     void SetUp() override {
@@ -83,7 +86,7 @@ struct LeoGlSyncEventWindowsTest : public Test<OclFixture> {
     }
 
     void TearDown() override {
-        leoContext->internalComputeCmdLists.clear();
+        leoContext->getInternalCmdListHandles(InternalCmdListType::compute).clear();
         leoContext.reset();
         Test<OclFixture>::TearDown();
     }
@@ -102,12 +105,12 @@ TEST_F(LeoGlSyncEventWindowsTest, givenInternalComputeCmdListCreationFailureWhen
     EXPECT_EQ(nullptr, glSyncEvent);
     EXPECT_EQ(CL_OUT_OF_HOST_MEMORY, err);
     EXPECT_EQ(0u, StubGlSyncSharingFunctionsWindows::retainSyncCalled);
-    EXPECT_TRUE(leoContext->internalComputeCmdLists.empty());
+    EXPECT_TRUE(leoContext->getInternalCmdListHandles(InternalCmdListType::compute).empty());
 }
 
 TEST_F(LeoGlSyncEventWindowsTest, givenInternalComputeCmdListWhenCreatingGlSyncEventThenSignalHostFunctionIsAppendedToIt) {
     CapturingCommandList capturingCmdList{};
-    leoContext->internalComputeCmdLists[leoContext->getDefaultRootDeviceIndex()] = capturingCmdList.toHandle();
+    leoContext->getInternalCmdListHandles(InternalCmdListType::compute)[leoContext->getDefaultRootDeviceIndex()] = capturingCmdList.toHandle();
 
     cl_int err = CL_INVALID_VALUE;
     auto glSyncEvent = GlSyncEvent::create(*leoContext, glSync, &err);
@@ -129,7 +132,7 @@ TEST_F(LeoGlSyncEventWindowsTest, givenInternalComputeCmdListWhenCreatingGlSyncE
 
 TEST_F(LeoGlSyncEventWindowsTest, givenL0EventCreationFailureWhenCreatingGlSyncEventThenOutOfResourcesIsReturnedAndGlSyncIsReleasedWithoutHostFunction) {
     CapturingCommandList capturingCmdList{};
-    leoContext->internalComputeCmdLists[leoContext->getDefaultRootDeviceIndex()] = capturingCmdList.toHandle();
+    leoContext->getInternalCmdListHandles(InternalCmdListType::compute)[leoContext->getDefaultRootDeviceIndex()] = capturingCmdList.toHandle();
 
     cl_int err = CL_SUCCESS;
     {

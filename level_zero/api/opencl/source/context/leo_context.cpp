@@ -97,8 +97,8 @@ Context::Context(const cl_context_properties *properties, ze_context_handle_t co
 Context::~Context() {
     this->destroyPendingImageHandles();
 
-    for (const auto *internalCmdLists : {&this->internalComputeCmdLists, &this->internalCopyCmdLists}) {
-        for (const auto cmdList : std::views::values(*internalCmdLists)) {
+    for (const auto &internalCmdListsOfType : this->internalCmdLists) {
+        for (const auto cmdList : std::views::values(internalCmdListsOfType.handles)) {
             zeCommandListDestroy(cmdList);
         }
     }
@@ -211,18 +211,11 @@ namespace InternalCmdListFunctions {
 CreateImmediateFunc createImmediate = static_cast<CreateImmediateFunc>(&L0::CommandList::createImmediate);
 } // namespace InternalCmdListFunctions
 
-ze_result_t Context::getInternalCopyCmdList(uint32_t rootDeviceIndex, ze_command_list_handle_t &cmdList) {
-    return this->obtainInternalCmdList(this->internalCopyCmdLists, rootDeviceIndex, ZE_COMMAND_QUEUE_FLAG_COPY_OFFLOAD_HINT | ZE_COMMAND_QUEUE_FLAG_IN_ORDER, NEO::EngineGroupType::copy, cmdList);
-}
-
-ze_result_t Context::getInternalComputeCmdList(uint32_t rootDeviceIndex, ze_command_list_handle_t &cmdList) {
-    return this->obtainInternalCmdList(this->internalComputeCmdLists, rootDeviceIndex, 0, NEO::EngineGroupType::compute, cmdList);
-}
-
-ze_result_t Context::obtainInternalCmdList(std::map<uint32_t, ze_command_list_handle_t> &internalCmdLists, uint32_t rootDeviceIndex, ze_command_queue_flags_t cmdListFlags, NEO::EngineGroupType engineGroupType, ze_command_list_handle_t &cmdList) {
+ze_result_t Context::getInternalCmdList(InternalCmdListType type, uint32_t rootDeviceIndex, ze_command_list_handle_t &cmdList) {
     std::lock_guard<std::mutex> lock(this->internalCmdListsCreationMtx);
 
-    if (const auto internalCmdListIt = internalCmdLists.find(rootDeviceIndex); internalCmdListIt != internalCmdLists.end()) {
+    auto &handles = this->getInternalCmdListHandles(type);
+    if (const auto internalCmdListIt = handles.find(rootDeviceIndex); internalCmdListIt != handles.end()) {
         cmdList = internalCmdListIt->second;
         return ZE_RESULT_SUCCESS;
     }
@@ -230,19 +223,21 @@ ze_result_t Context::obtainInternalCmdList(std::map<uint32_t, ze_command_list_ha
     const auto clDevice = this->getClDeviceByRootDeviceIndex(rootDeviceIndex);
     UNRECOVERABLE_IF(clDevice == nullptr);
 
+    const bool isCopy = type == InternalCmdListType::copy;
     const ze_command_queue_desc_t cmdListDesc = {.stype = ZE_STRUCTURE_TYPE_COMMAND_QUEUE_DESC,
-                                                 .flags = cmdListFlags,
+                                                 .flags = isCopy ? static_cast<ze_command_queue_flags_t>(ZE_COMMAND_QUEUE_FLAG_COPY_OFFLOAD_HINT | ZE_COMMAND_QUEUE_FLAG_IN_ORDER) : 0u,
                                                  .mode = ZE_COMMAND_QUEUE_MODE_ASYNCHRONOUS,
                                                  .priority = ZE_COMMAND_QUEUE_PRIORITY_NORMAL};
     constexpr bool internalUsage = true;
     auto resultValue = ZE_RESULT_SUCCESS;
+    const auto engineGroupType = isCopy ? NEO::EngineGroupType::copy : NEO::EngineGroupType::compute;
     auto createdCmdList = InternalCmdListFunctions::createImmediate(clDevice->getL0Object(), &cmdListDesc, internalUsage, engineGroupType, resultValue);
     if (resultValue != ZE_RESULT_SUCCESS) {
         return resultValue;
     }
     createdCmdList->setCmdListContext(this->contextHandle);
 
-    internalCmdLists.emplace(rootDeviceIndex, createdCmdList->toHandle());
+    handles.emplace(rootDeviceIndex, createdCmdList->toHandle());
     cmdList = createdCmdList->toHandle();
     return ZE_RESULT_SUCCESS;
 }

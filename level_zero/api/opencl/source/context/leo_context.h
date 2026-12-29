@@ -14,6 +14,7 @@
 #include "level_zero/api/opencl/source/helpers/leo_base_object.h"
 #include "level_zero/api/opencl/source/sharings/leo_sharing.h"
 
+#include <array>
 #include <atomic>
 #include <map>
 #include <memory>
@@ -96,13 +97,13 @@ class Context : public BaseObject<_cl_context> {
     }
 
     uint32_t getDefaultRootDeviceIndex() const { return this->clDevices[0]->getRootDeviceIndex(); }
-    ze_result_t getInternalCopyCmdList(uint32_t rootDeviceIndex, ze_command_list_handle_t &cmdList);
+    ze_result_t getInternalCopyCmdList(uint32_t rootDeviceIndex, ze_command_list_handle_t &cmdList) { return this->getInternalCmdList(InternalCmdListType::copy, rootDeviceIndex, cmdList); }
     ze_result_t getInternalCopyCmdList(ze_command_list_handle_t &cmdList) { return this->getInternalCopyCmdList(this->getDefaultRootDeviceIndex(), cmdList); }
-    ze_result_t getInternalComputeCmdList(uint32_t rootDeviceIndex, ze_command_list_handle_t &cmdList);
+    ze_result_t getInternalComputeCmdList(uint32_t rootDeviceIndex, ze_command_list_handle_t &cmdList) { return this->getInternalCmdList(InternalCmdListType::compute, rootDeviceIndex, cmdList); }
     ze_result_t getInternalComputeCmdList(ze_command_list_handle_t &cmdList) { return this->getInternalComputeCmdList(this->getDefaultRootDeviceIndex(), cmdList); }
 
-    [[nodiscard]] std::unique_lock<std::mutex> lockInternalCopy() { return std::unique_lock(this->internalCopyMtx); }
-    [[nodiscard]] std::unique_lock<std::mutex> lockInternalCompute() { return std::unique_lock(this->internalComputeMtx); }
+    [[nodiscard]] std::unique_lock<std::mutex> lockInternalCopy() { return this->lockInternalCmdList(InternalCmdListType::copy); }
+    [[nodiscard]] std::unique_lock<std::mutex> lockInternalCompute() { return this->lockInternalCmdList(InternalCmdListType::compute); }
 
     bool isTerminated() const { return this->executionTerminated; }
     void terminateExecution() { this->executionTerminated = true; }
@@ -139,7 +140,21 @@ class Context : public BaseObject<_cl_context> {
     static void destroyImageHandlesNow(const PendingImageDestroy &pendingImageDestroy);
 
     void setInteropUserSyncEnabled(bool enabled) { this->interopUserSync = enabled; }
-    ze_result_t obtainInternalCmdList(std::map<uint32_t, ze_command_list_handle_t> &internalCmdLists, uint32_t rootDeviceIndex, ze_command_queue_flags_t cmdListFlags, NEO::EngineGroupType engineGroupType, ze_command_list_handle_t &cmdList);
+    enum class InternalCmdListType : uint32_t {
+        compute,
+        copy,
+        count
+    };
+
+    struct InternalCmdLists {
+        std::map<uint32_t, ze_command_list_handle_t> handles;
+        std::mutex submissionMtx;
+    };
+
+    ze_result_t getInternalCmdList(InternalCmdListType type, uint32_t rootDeviceIndex, ze_command_list_handle_t &cmdList);
+    [[nodiscard]] std::unique_lock<std::mutex> lockInternalCmdList(InternalCmdListType type) { return std::unique_lock(this->getInternalCmdLists(type).submissionMtx); }
+    InternalCmdLists &getInternalCmdLists(InternalCmdListType type) { return this->internalCmdLists[static_cast<size_t>(type)]; }
+    std::map<uint32_t, ze_command_list_handle_t> &getInternalCmdListHandles(InternalCmdListType type) { return this->getInternalCmdLists(type).handles; }
 
     std::vector<std::pair<CallbackT, void *>> callbacks{};
 
@@ -155,10 +170,7 @@ class Context : public BaseObject<_cl_context> {
     std::map<uint32_t, DeviceBitfield> deviceBitfields{};
     Platform *platform = nullptr;
     ze_context_handle_t contextHandle = nullptr;
-    std::map<uint32_t, ze_command_list_handle_t> internalCopyCmdLists{};
-    std::map<uint32_t, ze_command_list_handle_t> internalComputeCmdLists{};
-    std::mutex internalCopyMtx;
-    std::mutex internalComputeMtx;
+    std::array<InternalCmdLists, static_cast<size_t>(InternalCmdListType::count)> internalCmdLists{};
     std::mutex pendingImageDestroysMtx;
     std::vector<PendingImageDestroy> pendingImageDestroys;
     std::atomic<size_t> numPendingImageDestroys = 0u;

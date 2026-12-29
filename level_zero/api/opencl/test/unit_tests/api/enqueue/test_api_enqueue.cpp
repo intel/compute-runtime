@@ -916,8 +916,11 @@ TEST_F(EnqueueMapHostBackedImageFixture, givenMappedHostBackedImageWithUnaligned
 
 struct WhiteBoxMapImageContext : public Context {
     using Context::Context;
-    using Context::internalCopyCmdLists;
+    using Context::getInternalCmdListHandles;
+    using Context::InternalCmdListType;
 };
+
+using InternalCmdListType = WhiteBoxMapImageContext::InternalCmdListType;
 
 struct EnqueueMapUseHostPtrImageFixture : public Test<OclFixture> {
     void SetUp() override {
@@ -930,7 +933,7 @@ struct EnqueueMapUseHostPtrImageFixture : public Test<OclFixture> {
         cl_device_id clDeviceId = clDevice;
         whiteBoxContext = std::make_unique<WhiteBoxMapImageContext>(nullptr, context->toHandle(), 1, &clDeviceId, true);
         capturingCmdList.setCmdListContext(whiteBoxContext->getL0ContextHandle());
-        whiteBoxContext->internalCopyCmdLists[clDevice->getRootDeviceIndex()] = capturingCmdList.toHandle();
+        whiteBoxContext->getInternalCmdListHandles(InternalCmdListType::copy)[clDevice->getRootDeviceIndex()] = capturingCmdList.toHandle();
         commandQueue = new CommandQueue(whiteBoxContext.get(), clDevice, nullptr, capturingCmdList.toHandle());
     }
 
@@ -942,7 +945,7 @@ struct EnqueueMapUseHostPtrImageFixture : public Test<OclFixture> {
             commandQueue->decRefApi();
         }
         if (whiteBoxContext != nullptr) {
-            whiteBoxContext->internalCopyCmdLists.clear();
+            whiteBoxContext->getInternalCmdListHandles(InternalCmdListType::copy).clear();
             whiteBoxContext.reset();
         }
         Test<OclFixture>::TearDown();

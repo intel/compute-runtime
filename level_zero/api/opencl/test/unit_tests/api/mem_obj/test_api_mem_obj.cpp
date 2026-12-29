@@ -1063,8 +1063,11 @@ TEST_F(LeoNv12ImageTest, givenParentReleasedBeforePlaneThenPlaneKeepsParentAlive
 
 struct WhiteBoxNv12Context : public Context {
     using Context::Context;
-    using Context::internalCopyCmdLists;
+    using Context::getInternalCmdListHandles;
+    using Context::InternalCmdListType;
 };
+
+using InternalCmdListType = WhiteBoxNv12Context::InternalCmdListType;
 
 struct LeoNv12HostPtrImageTest : LeoNv12ImageTest {
     void SetUp() override {
@@ -1074,12 +1077,12 @@ struct LeoNv12HostPtrImageTest : LeoNv12ImageTest {
         }
         cl_device_id clDevice = device;
         hostPtrContext = std::make_unique<WhiteBoxNv12Context>(nullptr, this->L0::ult::DeviceFixture::context->toHandle(), 1, &clDevice, true);
-        hostPtrContext->internalCopyCmdLists[device->getRootDeviceIndex()] = capturingCmdList.toHandle();
+        hostPtrContext->getInternalCmdListHandles(InternalCmdListType::copy)[device->getRootDeviceIndex()] = capturingCmdList.toHandle();
     }
 
     void TearDown() override {
         if (hostPtrContext) {
-            hostPtrContext->internalCopyCmdLists.clear();
+            hostPtrContext->getInternalCmdListHandles(InternalCmdListType::copy).clear();
             hostPtrContext.reset();
         }
         LeoNv12ImageTest::TearDown();
@@ -1150,7 +1153,7 @@ TEST_F(LeoNv12HostPtrImageTest, givenHostPtrCopyFailureWhenCreateImageThenNoImag
 }
 
 TEST_F(LeoNv12HostPtrImageTest, givenInternalCopyCmdListCreationFailureWhenCreateImageWithHostPtrThenNoImageIsReturnedAndErrorIsPropagated) {
-    hostPtrContext->internalCopyCmdLists.clear();
+    hostPtrContext->getInternalCmdListHandles(InternalCmdListType::copy).clear();
     CommandListCreateImmediateHook createImmediateHook;
     createImmediateHook.resultToReturn = ZE_RESULT_ERROR_OUT_OF_HOST_MEMORY;
     std::vector<uint8_t> hostData((width * height * 3) / 2, 0x80);
@@ -1163,7 +1166,7 @@ TEST_F(LeoNv12HostPtrImageTest, givenInternalCopyCmdListCreationFailureWhenCreat
     EXPECT_EQ(nullptr, parent);
     EXPECT_EQ(CL_OUT_OF_HOST_MEMORY, err);
     EXPECT_EQ(1u, createImmediateHook.requestedFlags.size());
-    EXPECT_TRUE(hostPtrContext->internalCopyCmdLists.empty());
+    EXPECT_TRUE(hostPtrContext->getInternalCmdListHandles(InternalCmdListType::copy).empty());
     EXPECT_FALSE(capturingCmdList.appendImageCopyFromMemoryExtArgs.wasCalled());
 }
 
@@ -1178,7 +1181,8 @@ TEST_F(LeoNv12ImageTest, givenImageWithoutHostPtrWhenCreateImageThenInternalCopy
 
 struct WhiteBoxHostPtrContext : public Context {
     using Context::Context;
-    using Context::internalCopyCmdLists;
+    using Context::getInternalCmdListHandles;
+    using Context::InternalCmdListType;
 };
 
 struct MemFreeHook {
@@ -1211,7 +1215,7 @@ struct CreateBufferWithCopyHostPtrTest : public Test<OclFixture> {
     }
 
     void TearDown() override {
-        leoContext->internalCopyCmdLists.clear();
+        leoContext->getInternalCmdListHandles(InternalCmdListType::copy).clear();
         leoContext.reset();
         Test<OclFixture>::TearDown();
     }
@@ -1228,14 +1232,14 @@ TEST_F(CreateBufferWithCopyHostPtrTest, givenCopyHostPtrWhenCreatingBufferThenIn
     CapturingCommandList capturingCmdList{};
     CommandListCreateImmediateHook createImmediateHook;
     createImmediateHook.cmdListToReturn = capturingCmdList.toHandle();
-    EXPECT_TRUE(leoContext->internalCopyCmdLists.empty());
+    EXPECT_TRUE(leoContext->getInternalCmdListHandles(InternalCmdListType::copy).empty());
 
     cl_int err = CL_INVALID_VALUE;
     auto buffer = clCreateBuffer(leoContext.get(), CL_MEM_READ_WRITE | CL_MEM_COPY_HOST_PTR, bufferSize, hostData.data(), &err);
     EXPECT_EQ(CL_SUCCESS, err);
     ASSERT_NE(nullptr, buffer);
 
-    EXPECT_EQ(capturingCmdList.toHandle(), leoContext->internalCopyCmdLists[clDevice->getRootDeviceIndex()]);
+    EXPECT_EQ(capturingCmdList.toHandle(), leoContext->getInternalCmdListHandles(InternalCmdListType::copy)[clDevice->getRootDeviceIndex()]);
     ASSERT_EQ(1u, createImmediateHook.requestedFlags.size());
     EXPECT_EQ(static_cast<ze_command_queue_flags_t>(ZE_COMMAND_QUEUE_FLAG_COPY_OFFLOAD_HINT | ZE_COMMAND_QUEUE_FLAG_IN_ORDER), createImmediateHook.requestedFlags[0]);
     ASSERT_EQ(1u, capturingCmdList.appendMemoryCopyArgs.count());
@@ -1258,7 +1262,7 @@ TEST_F(CreateBufferWithCopyHostPtrTest, givenInternalCopyCmdListCreationFailureW
     EXPECT_EQ(CL_OUT_OF_HOST_MEMORY, err);
     ASSERT_EQ(1u, memFreeHook.freedPtrs.size());
     EXPECT_NE(nullptr, memFreeHook.freedPtrs[0]);
-    EXPECT_TRUE(leoContext->internalCopyCmdLists.empty());
+    EXPECT_TRUE(leoContext->getInternalCmdListHandles(InternalCmdListType::copy).empty());
 }
 
 TEST_F(CreateBufferWithCopyHostPtrTest, givenUsmHostPtrSmallerThanBufferWhenCreatingBufferWithUseHostPtrThenInvalidBufferSizeIsReturnedAndInternalCopyCmdListIsNotCreated) {
@@ -1273,7 +1277,7 @@ TEST_F(CreateBufferWithCopyHostPtrTest, givenUsmHostPtrSmallerThanBufferWhenCrea
     EXPECT_EQ(nullptr, buffer);
     EXPECT_EQ(CL_INVALID_BUFFER_SIZE, err);
     EXPECT_TRUE(createImmediateHook.requestedFlags.empty());
-    EXPECT_TRUE(leoContext->internalCopyCmdLists.empty());
+    EXPECT_TRUE(leoContext->getInternalCmdListHandles(InternalCmdListType::copy).empty());
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, zeMemFree(context->toHandle(), usmHostPtr));
 }
@@ -1307,7 +1311,7 @@ struct LeoZeroCopyUseHostPtrTest : public Test<OclFixture> {
         clDevice = platform->getDevices()[0].get();
         cl_device_id clDeviceId = clDevice;
         leoContext = std::make_unique<WhiteBoxHostPtrContext>(nullptr, this->L0::ult::DeviceFixture::context->toHandle(), 1, &clDeviceId, true);
-        leoContext->internalCopyCmdLists[clDevice->getRootDeviceIndex()] = capturingCmdList.toHandle();
+        leoContext->getInternalCmdListHandles(InternalCmdListType::copy)[clDevice->getRootDeviceIndex()] = capturingCmdList.toHandle();
         svmManager = leoContext->getL0Object()->getDriverHandle()->getSvmAllocsManager();
 
         hostPtr = alignedMalloc(bufferSize, MemoryConstants::pageSize);
@@ -1320,7 +1324,7 @@ struct LeoZeroCopyUseHostPtrTest : public Test<OclFixture> {
             EXPECT_EQ(ZE_RESULT_SUCCESS, zeMemFree(this->L0::ult::DeviceFixture::context->toHandle(), usmPtr));
         }
         alignedFree(hostPtr);
-        leoContext->internalCopyCmdLists.clear();
+        leoContext->getInternalCmdListHandles(InternalCmdListType::copy).clear();
         leoContext.reset();
         Test<OclFixture>::TearDown();
     }
