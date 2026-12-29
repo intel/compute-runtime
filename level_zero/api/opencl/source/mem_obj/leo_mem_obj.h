@@ -41,14 +41,14 @@ class MemObj : public BaseObject<_cl_mem> {
         image,
     };
 
-    MemObj(Context *context, MemoryProperties &properties, cl_mem_flags flags, void *cpuPtr, bool externalHandle, MemObjType memObjType);
+    MemObj(Context *context, const MemoryProperties &properties, cl_mem_flags flags, void *cpuPtr, bool externalHandle, MemObjType memObjType);
     MemObj() = delete;
     ~MemObj() override;
 
-    cl_int getMemObjectInfo(cl_mem_info paramName,
-                            size_t paramValueSize,
-                            void *paramValue,
-                            size_t *paramValueSizeRet);
+    virtual cl_int getMemObjectInfo(cl_mem_info paramName,
+                                    size_t paramValueSize,
+                                    void *paramValue,
+                                    size_t *paramValueSizeRet);
 
     void getOsSpecificMemObjectInfo(const cl_mem_info &paramName, size_t *srcParamSize, void **srcParam);
 
@@ -116,10 +116,6 @@ class MemObj : public BaseObject<_cl_mem> {
     }
 
     void storeProperties(const cl_mem_properties *properties);
-    void setUsesSvm(bool usesSvm) { this->usesSvm = usesSvm; }
-    bool getUsesSvm() const { return this->usesSvm; }
-    void setZeroCopy(bool zeroCopy) { this->zeroCopy = zeroCopy; }
-    bool isZeroCopy() const { return this->zeroCopy; }
     void addCallback(CallbackT callback, void *userData) {
         auto lock = this->takeOwnership();
         this->callbacks.emplace_back(callback, userData);
@@ -127,19 +123,15 @@ class MemObj : public BaseObject<_cl_mem> {
 
     cl_mem_flags getFlags() const { return this->flags; };
     void *getCpuPtr() const { return this->cpuPtr; }
-    void setCpuPtr(void *cpuPtr) { this->cpuPtr = cpuPtr; }
 
     bool isImage() const { return this->memObjType == MemObjType::image; }
     bool isBuffer() const { return this->memObjType == MemObjType::buffer; }
-    bool isSubBuffer() const { return this->isBuffer() && this->associatedMemObject != nullptr; }
     Context *getContext() const { return this->context; };
 
     MapOperationsHandler &getMapOperationsHandler() { return this->mapOperationHandler; }
 
     virtual cl_mem_object_type getClObjectType() const = 0;
     virtual size_t getApiSize() const = 0;
-    virtual bool isCompressionEnabled() = 0;
-
     virtual GraphicsAllocation *getGraphicsAllocation(uint32_t rootDeviceIndex) = 0;
 
     std::shared_ptr<SharingHandler> &getSharingHandler() { return sharingHandler; };
@@ -155,6 +147,7 @@ class MemObj : public BaseObject<_cl_mem> {
   protected:
     void setAssociatedMemObject(MemObj *parent);
     void freeUsmMemory(void *ptr) const;
+    cl_int allocateMapStorage(size_t size, bool relaxedSizeLimits);
 
     ze_driver_memory_free_policy_ext_flags_t getFreePolicy() const {
         const bool waitForGpuCompletion = this->properties.flags.useHostPtr || false == this->callbacks.empty();
@@ -174,11 +167,9 @@ class MemObj : public BaseObject<_cl_mem> {
 
     Context *context = nullptr;
     void *cpuPtr = nullptr;
-    size_t offset = 0u;
     MemObj *associatedMemObject = nullptr;
     const bool externalHandle = false;
-    bool usesSvm = false;
-    bool zeroCopy = false;
+    bool ownsCpuPtr = false;
     const MemObjType memObjType;
 };
 

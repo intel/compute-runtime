@@ -80,9 +80,15 @@ struct CapturingContext : public L0::ult::Mock<L0::Context> {
         return allocDeviceMemResult;
     }
 
+    ze_result_t allocHostMem(const ze_host_mem_alloc_desc_t *hostDesc, size_t size, size_t alignment, void **ptr) override {
+        *ptr = allocHostMemPtr;
+        return ZE_RESULT_SUCCESS;
+    }
+
     CapturedApi<FreeMemExtArgs> freeMemExtArgs{};
     CapturedApi<AllocDeviceMemArgs> allocDeviceMemArgs{};
     void *allocDeviceMemPtr = nullptr;
+    void *allocHostMemPtr = nullptr;
     ze_result_t allocDeviceMemResult = ZE_RESULT_SUCCESS;
     ze_result_t freeMemExtResult = ZE_RESULT_SUCCESS;
 };

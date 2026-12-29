@@ -51,10 +51,13 @@ TEST_F(BufferDestructorTest, givenBufferWithoutSvmAndWithoutExternalHandleWhenDe
     EXPECT_EQ(usmPtr, freeMem.ptr);
 }
 
-TEST_F(BufferDestructorTest, givenBufferWithCpuAllocationAndSvmWhenDestroyedThenMemObjCallsZeMemFreeExtWithDeferPolicy) {
+TEST_F(BufferDestructorTest, givenBufferWithMapAllocationAndSvmWhenDestroyedThenMemObjCallsZeMemFreeExtWithDeferPolicy) {
     uint64_t dummyCpuStorage = 0u;
-    auto buffer = createBuffer(&dummyStorage, false, &dummyCpuStorage);
+    capturingContext->allocHostMemPtr = &dummyCpuStorage;
+    auto buffer = createBuffer(&dummyStorage);
     buffer->setUsesSvm(true);
+    ASSERT_EQ(CL_SUCCESS, buffer->createMapAllocation());
+    EXPECT_EQ(&dummyCpuStorage, buffer->getCpuPtr());
 
     delete buffer;
 
@@ -92,10 +95,12 @@ TEST_F(BufferDestructorTest, givenBufferWithDestructorCallbackWhenDestroyedThenZ
     EXPECT_EQ(usmPtr, freeMem.ptr);
 }
 
-TEST_F(BufferDestructorTest, givenMemObjWithDestructorCallbackAndCpuAllocationWhenDestroyedThenZeMemFreeExtIsCalledWithBlockingPolicy) {
+TEST_F(BufferDestructorTest, givenMemObjWithDestructorCallbackAndMapAllocationWhenDestroyedThenZeMemFreeExtIsCalledWithBlockingPolicy) {
     uint64_t dummyCpuStorage = 0u;
-    auto buffer = createBuffer(&dummyStorage, false, &dummyCpuStorage);
+    capturingContext->allocHostMemPtr = &dummyCpuStorage;
+    auto buffer = createBuffer(&dummyStorage);
     buffer->setUsesSvm(true);
+    ASSERT_EQ(CL_SUCCESS, buffer->createMapAllocation());
     buffer->addCallback(&destructorCallback, nullptr);
 
     delete buffer;
@@ -115,6 +120,28 @@ TEST_F(BufferDestructorTest, givenBufferWithCpuPtrAliasingUsmPtrWhenDestroyedThe
 
     ASSERT_EQ(1u, capturingContext->freeMemExtArgs.count());
     EXPECT_EQ(usmPtr, capturingContext->freeMemExtArgs[0].ptr);
+}
+
+TEST_F(BufferDestructorTest, givenBufferWithCpuPtrPassedAtCreationAndSvmWhenDestroyedThenZeMemFreeExtIsNotCalled) {
+    uint64_t dummyCpuStorage = 0u;
+    auto buffer = createBuffer(&dummyStorage, false, &dummyCpuStorage);
+    buffer->setUsesSvm(true);
+
+    delete buffer;
+
+    EXPECT_FALSE(capturingContext->freeMemExtArgs.wasCalled());
+}
+
+TEST_F(BufferDestructorTest, givenBufferWithMapAllocationWhenMapAllocationIsCreatedAgainThenExistingOneIsKept) {
+    uint64_t dummyCpuStorage = 0u;
+    uint64_t otherCpuStorage = 0u;
+    capturingContext->allocHostMemPtr = &dummyCpuStorage;
+    std::unique_ptr<Buffer> buffer{createBuffer(&dummyStorage)};
+    ASSERT_EQ(CL_SUCCESS, buffer->createMapAllocation());
+
+    capturingContext->allocHostMemPtr = &otherCpuStorage;
+    EXPECT_EQ(CL_SUCCESS, buffer->createMapAllocation());
+    EXPECT_EQ(&dummyCpuStorage, buffer->getCpuPtr());
 }
 
 TEST_F(BufferDestructorTest, givenBufferWithSvmWhenDestroyedThenZeMemFreeExtIsNotCalled) {
@@ -503,7 +530,7 @@ TEST_F(SharedBufferDeviceAddressTest, givenSubBufferWhenParentAddressChangesThen
 
     constexpr size_t regionOrigin = 0x100u;
     cl_buffer_region region{regionOrigin, MemoryConstants::pageSize};
-    auto subBuffer = buffer->createSubBuffer(CL_MEM_READ_WRITE, 0, &region);
+    auto subBuffer = buffer->createSubBuffer(CL_MEM_READ_WRITE, &region);
     ASSERT_NE(nullptr, subBuffer);
     EXPECT_EQ(baseAddress + regionOrigin, castToUint64(subBuffer->getUsmPtr()));
 
@@ -532,7 +559,7 @@ TEST_F(SharedBufferDeviceAddressTest, givenSubBufferWhenRefreshingItsDeviceAddre
 
     constexpr size_t regionOrigin = 0x100u;
     cl_buffer_region region{regionOrigin, 0x100u};
-    auto subBuffer = buffer->createSubBuffer(CL_MEM_READ_WRITE, 0, &region);
+    auto subBuffer = buffer->createSubBuffer(CL_MEM_READ_WRITE, &region);
     ASSERT_NE(nullptr, subBuffer);
 
     graphicsAllocation->setAllocationOffset(0x40u);

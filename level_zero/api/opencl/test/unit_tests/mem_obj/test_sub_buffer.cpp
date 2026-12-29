@@ -193,7 +193,7 @@ TEST_F(SubBufferFixture, givenWholeBufferRegionWhenValidatingSubBufferRegionThen
 TEST_F(SubBufferFixture, givenSubBufferWhenValidatingSubBufferRegionThenReturnsInvalidMemObject) {
     std::unique_ptr<Buffer> buffer{createParentBuffer()};
     cl_buffer_region region{0u, 64u};
-    std::unique_ptr<Buffer> subBuffer{buffer->createSubBuffer(CL_MEM_READ_WRITE, 0, &region)};
+    std::unique_ptr<Buffer> subBuffer{buffer->createSubBuffer(CL_MEM_READ_WRITE, &region)};
     ASSERT_NE(nullptr, subBuffer);
 
     cl_buffer_region nestedRegion{0u, 32u};
@@ -221,7 +221,7 @@ TEST_F(SubBufferFixture, givenRegionWhenCreatingSubBufferThenSizeAndParentAreSet
     std::unique_ptr<Buffer> buffer{createParentBuffer()};
     cl_buffer_region region{256u, 512u};
 
-    std::unique_ptr<Buffer> subBuffer{buffer->createSubBuffer(CL_MEM_READ_WRITE, 0, &region)};
+    std::unique_ptr<Buffer> subBuffer{buffer->createSubBuffer(CL_MEM_READ_WRITE, &region)};
     ASSERT_NE(nullptr, subBuffer);
 
     EXPECT_EQ(512u, subBuffer->getApiSize());
@@ -236,7 +236,7 @@ TEST_F(SubBufferFixture, givenRegionWhenCreatingSubBufferThenItsDeviceAddressIsO
     const auto parentAddress = castToUint64(buffer->getUsmPtr());
     cl_buffer_region region{256u, 512u};
 
-    std::unique_ptr<Buffer> subBuffer{buffer->createSubBuffer(CL_MEM_READ_WRITE, 0, &region)};
+    std::unique_ptr<Buffer> subBuffer{buffer->createSubBuffer(CL_MEM_READ_WRITE, &region)};
     ASSERT_NE(nullptr, subBuffer);
 
     EXPECT_EQ(parentAddress + 256u, castToUint64(subBuffer->getUsmPtr()));
@@ -247,7 +247,7 @@ TEST_F(SubBufferFixture, givenSubBufferWhenCreatedThenParentInternalReferenceIsH
     const auto refCountBefore = buffer->getRefInternalCount();
     cl_buffer_region region{0u, 64u};
 
-    auto subBuffer = buffer->createSubBuffer(CL_MEM_READ_WRITE, 0, &region);
+    auto subBuffer = buffer->createSubBuffer(CL_MEM_READ_WRITE, &region);
     ASSERT_NE(nullptr, subBuffer);
     EXPECT_EQ(refCountBefore + 1, buffer->getRefInternalCount());
 
@@ -259,7 +259,7 @@ TEST_F(SubBufferFixture, givenParentUsingSvmWhenCreatingSubBufferThenTheFlagIsPr
     buffer->setUsesSvm(true);
     cl_buffer_region region{0u, 64u};
 
-    std::unique_ptr<Buffer> subBuffer{buffer->createSubBuffer(CL_MEM_READ_WRITE, 0, &region)};
+    std::unique_ptr<Buffer> subBuffer{buffer->createSubBuffer(CL_MEM_READ_WRITE, &region)};
     ASSERT_NE(nullptr, subBuffer);
 
     EXPECT_TRUE(subBuffer->getUsesSvm());
@@ -270,7 +270,7 @@ TEST_F(SubBufferFixture, givenParentWithoutSvmWhenCreatingSubBufferThenTheFlagIs
     std::unique_ptr<Buffer> buffer{createParentBuffer()};
     cl_buffer_region region{0u, 64u};
 
-    std::unique_ptr<Buffer> subBuffer{buffer->createSubBuffer(CL_MEM_READ_WRITE, 0, &region)};
+    std::unique_ptr<Buffer> subBuffer{buffer->createSubBuffer(CL_MEM_READ_WRITE, &region)};
     ASSERT_NE(nullptr, subBuffer);
 
     EXPECT_FALSE(subBuffer->getUsesSvm());
@@ -280,7 +280,7 @@ TEST_F(SubBufferFixture, givenParentWithSharingHandlerWhenCreatingSubBufferThenT
     std::unique_ptr<Buffer> buffer{createParentBuffer()};
     cl_buffer_region region{0u, 64u};
 
-    std::unique_ptr<Buffer> subBuffer{buffer->createSubBuffer(CL_MEM_READ_WRITE, 0, &region)};
+    std::unique_ptr<Buffer> subBuffer{buffer->createSubBuffer(CL_MEM_READ_WRITE, &region)};
     ASSERT_NE(nullptr, subBuffer);
 
     EXPECT_NE(nullptr, subBuffer->peekSharingHandler());
@@ -291,7 +291,7 @@ TEST_F(SubBufferFixture, givenNoAccessFlagsWhenCreatingSubBufferThenParentFlagsA
     std::unique_ptr<Buffer> buffer{createParentBuffer(CL_MEM_READ_ONLY)};
     cl_buffer_region region{0u, 64u};
 
-    std::unique_ptr<Buffer> subBuffer{buffer->createSubBuffer(0, 0, &region)};
+    std::unique_ptr<Buffer> subBuffer{buffer->createSubBuffer(0, &region)};
     ASSERT_NE(nullptr, subBuffer);
 
     EXPECT_EQ(static_cast<cl_mem_flags>(CL_MEM_READ_ONLY), subBuffer->getFlags());
@@ -301,7 +301,7 @@ TEST_F(SubBufferFixture, givenOwnAccessFlagsWhenCreatingSubBufferThenTheyWinOver
     std::unique_ptr<Buffer> buffer{createParentBuffer(CL_MEM_READ_WRITE)};
     cl_buffer_region region{0u, 64u};
 
-    std::unique_ptr<Buffer> subBuffer{buffer->createSubBuffer(CL_MEM_READ_ONLY, 0, &region)};
+    std::unique_ptr<Buffer> subBuffer{buffer->createSubBuffer(CL_MEM_READ_ONLY, &region)};
     ASSERT_NE(nullptr, subBuffer);
 
     EXPECT_EQ(static_cast<cl_mem_flags>(CL_MEM_READ_ONLY), subBuffer->getFlags());
@@ -311,7 +311,7 @@ TEST_F(SubBufferFixture, givenSubBufferWhenQueryingMemObjectInfoThenOffsetAndAss
     std::unique_ptr<Buffer> buffer{createParentBuffer()};
     cl_buffer_region region{128u, 256u};
 
-    std::unique_ptr<Buffer> subBuffer{buffer->createSubBuffer(CL_MEM_READ_WRITE, 0, &region)};
+    std::unique_ptr<Buffer> subBuffer{buffer->createSubBuffer(CL_MEM_READ_WRITE, &region)};
     ASSERT_NE(nullptr, subBuffer);
 
     size_t offset = 0;
@@ -345,8 +345,8 @@ TEST_F(SubBufferFixture, givenSeveralSubBuffersOfTheSameParentWhenCreatedThenEac
 
     cl_buffer_region firstRegion{0u, 64u};
     cl_buffer_region secondRegion{256u, 128u};
-    std::unique_ptr<Buffer> firstSubBuffer{buffer->createSubBuffer(CL_MEM_READ_WRITE, 0, &firstRegion)};
-    std::unique_ptr<Buffer> secondSubBuffer{buffer->createSubBuffer(CL_MEM_READ_WRITE, 0, &secondRegion)};
+    std::unique_ptr<Buffer> firstSubBuffer{buffer->createSubBuffer(CL_MEM_READ_WRITE, &firstRegion)};
+    std::unique_ptr<Buffer> secondSubBuffer{buffer->createSubBuffer(CL_MEM_READ_WRITE, &secondRegion)};
     ASSERT_NE(nullptr, firstSubBuffer);
     ASSERT_NE(nullptr, secondSubBuffer);
 

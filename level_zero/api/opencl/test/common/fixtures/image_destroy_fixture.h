@@ -54,7 +54,7 @@ struct ImageDestructorTest : public Test<OclFixture> {
         cl_image_format format{CL_R, CL_UNORM_INT8};
         // Null handle - the destructor then skips zeImageDestroy.
         return new Image(leoContext.get(), memoryProperties, CL_MEM_READ_WRITE, nullptr, nullptr, nullptr, false,
-                         format, static_cast<cl_mem>(parent));
+                         format, parent);
     }
 
     ClDevice *clDevice = nullptr;
@@ -132,7 +132,7 @@ struct ImageDeferredDestroyTest : public ImageDestructorTest {
         cl_image_format format{CL_R, CL_UNORM_INT8};
         auto l0Image = new DestroyCountingL0Image(&imageAllocation, destroyCount);
         return new Image(leoContext.get(), memoryProperties, CL_MEM_READ_WRITE, l0Image->toHandle(), nullptr, nullptr, false,
-                         format, static_cast<cl_mem>(parent));
+                         format, parent);
     }
 
     void completeSubmission() {

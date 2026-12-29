@@ -35,6 +35,8 @@
 
 #include <algorithm>
 #include <cstring>
+#include <iterator>
+#include <ranges>
 
 namespace NEO {
 namespace LEO {
@@ -189,13 +191,13 @@ std::array<size_t, 3> getMipLevelHostSizes(const ImageDescriptor &imgDesc, uint3
 
 } // namespace
 
-Image::Image(Context *context, MemoryProperties &properties, cl_mem_flags flags, ze_image_handle_t imageHandle,
+Image::Image(Context *context, const MemoryProperties &properties, cl_mem_flags flags, ze_image_handle_t imageHandle,
              void *cpuPtr, ze_image_handle_t baseImageHandle, bool externalHandle, cl_image_format originalFormat,
-             cl_mem memObject)
+             MemObj *parent)
     : MemObj(context, properties, flags, cpuPtr, externalHandle, MemObjType::image),
       imageHandle(imageHandle), baseImageHandle(baseImageHandle), originalFormat(originalFormat) {
     magic = objectMagic;
-    if (auto parent = castToObject<MemObj>(memObject)) {
+    if (parent) {
         // Image borrows the parent's storage, so the parent must outlive it.
         this->setAssociatedMemObject(parent);
     }
@@ -208,9 +210,7 @@ Image::~Image() {
         if (this->imageHandle) {
             imageHandlesToDestroy.push_back(this->imageHandle);
         }
-        for (const auto &[rootDeviceIndex, handle] : this->perDeviceImageHandles) {
-            imageHandlesToDestroy.push_back(handle);
-        }
+        std::ranges::copy(std::views::values(this->perDeviceImageHandles), std::back_inserter(imageHandlesToDestroy));
     }
     if (this->baseImageHandle) {
         imageHandlesToDestroy.push_back(this->baseImageHandle);
@@ -437,11 +437,17 @@ size_t Image::getHostptrSize() const {
     return lastMipLevelLayout.offset + calculateHostPtrSizeInMipLevel(imgInfo, getMipLevelHostSizes(imgInfo.imgDesc, lastMipLevel), lastMipLevelLayout);
 }
 
-bool Image::isCompressionEnabled() {
-    return false;
+cl_int Image::createMapAllocation() {
+    auto lock = this->takeOwnership();
+    if (this->cpuPtr) {
+        return CL_SUCCESS;
+    }
+    return this->allocateMapStorage(this->getHostptrSize(), true);
 }
 
-GraphicsAllocation *Image::getGraphicsAllocation(uint32_t rootDeviceIndex) { return static_cast<GraphicsAllocation *>(getL0Object(rootDeviceIndex)->getAllocation()); };
+GraphicsAllocation *Image::getGraphicsAllocation(uint32_t rootDeviceIndex) {
+    return this->getL0Object(rootDeviceIndex)->getAllocation();
+}
 
 L0::ImageImp *Image::getL0Object() const {
     return static_cast<L0::ImageImp *>(L0::Image::fromHandle(this->imageHandle));

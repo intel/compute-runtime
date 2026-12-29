@@ -241,8 +241,7 @@ cl_mem CL_API_CALL clCreateSubBuffer(cl_mem buffer,
     const cl_buffer_region *region = reinterpret_cast<const cl_buffer_region *>(bufferCreateInfo);
     NEO::LEO::Buffer *subBuffer = nullptr;
     if (ret == CL_SUCCESS && CL_SUCCESS == (ret = parentBuffer->validateSubBufferRegion(region))) {
-        cl_mem_flags_intel emptyFlagsIntel = 0;
-        subBuffer = parentBuffer->createSubBuffer(flags, emptyFlagsIntel, region);
+        subBuffer = parentBuffer->createSubBuffer(flags, region);
     }
     err.set(ret);
     return tracingScope.exit(subBuffer);
@@ -569,7 +568,7 @@ cl_mem CL_API_CALL clCreateImageWithProperties(cl_context context,
         return tracingScope.exit(nullptr);
     }
 
-    cl_mem associatedMemObject = inputMemObjFound ? nullptr : imageDesc->mem_object;
+    auto associatedMemObject = inputMemObjFound ? nullptr : NEO::LEO::castToObject<NEO::LEO::MemObj>(imageDesc->mem_object);
     auto image = new NEO::LEO::Image(pContext, memoryProperties, flags, imageHandle, cpuPtr, nullptr, inputMemObjFound, resolvedFormat, associatedMemObject);
     image->setOwnerRootDeviceIndex(inputMemObjFound ? pContext->getRootDeviceIndices()[0]
                                                     : pContext->getL0Object()->getDevices().begin()->first);

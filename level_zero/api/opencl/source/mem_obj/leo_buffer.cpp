@@ -17,9 +17,8 @@
 #include "shared/source/memory_manager/unified_memory_manager.h"
 
 #include "level_zero/api/opencl/source/context/leo_context.h"
-#include "level_zero/api/opencl/source/helpers/l0_to_cl_return_types_mapper.h"
 #include "level_zero/api/opencl/source/helpers/leo_cl_memory_properties_helpers.h"
-#include "level_zero/api/opencl/source/l0_dispatch/leo_l0_dispatch.h"
+#include "level_zero/api/opencl/source/helpers/leo_info_writer.h"
 #include "level_zero/core/source/context/context.h"
 #include "level_zero/core/source/driver/driver_handle.h"
 
@@ -58,7 +57,7 @@ void Buffer::resetGraphicsAllocation(GraphicsAllocation *newGraphicsAllocation) 
 
 void Buffer::refreshDeviceAddress(uint32_t rootDeviceIndex) {
     if (this->isSubBuffer()) {
-        static_cast<Buffer *>(this->associatedMemObject)->refreshDeviceAddress(rootDeviceIndex);
+        this->getParentBuffer()->refreshDeviceAddress(rootDeviceIndex);
         return;
     }
 
@@ -184,18 +183,37 @@ void *Buffer::tryImportUserPtr(Context *context, void *hostPtr, size_t size, con
 }
 
 Buffer::~Buffer() {
-    if (associatedMemObject) {
-        associatedMemObject->decRefInternal();
+    if (this->isSubBuffer()) {
+        this->associatedMemObject->decRefInternal();
     } else if (this->peekSharingHandler()) {
-        peekSharingHandler()->releaseReusedGraphicsAllocation();
+        this->peekSharingHandler()->releaseReusedGraphicsAllocation();
         this->checkUsageAndReleaseOldAllocation(this->getContext()->getClDevice()->getRootDeviceIndex());
-    } else {
-        if (!externalHandle && !usesSvm) {
-            this->freeUsmMemory(usmPtr);
-            if (usmPtr == cpuPtr) {
-                this->cpuPtr = nullptr;
-            }
-        }
+    } else if (!this->externalHandle && !this->usesSvm) {
+        this->freeUsmMemory(this->usmPtr);
+    }
+}
+
+cl_int Buffer::getMemObjectInfo(cl_mem_info paramName,
+                                size_t paramValueSize,
+                                void *paramValue,
+                                size_t *paramValueSizeRet) {
+    const InfoWriter infoWriter(paramValue, paramValueSize, paramValueSizeRet);
+
+    switch (paramName) {
+    case CL_MEM_USES_SVM_POINTER:
+        return infoWriter.writeValue(static_cast<cl_bool>(this->usesSvm));
+
+    case CL_MEM_OFFSET:
+        return infoWriter.writeValue(this->offset);
+
+    case CL_MEM_USES_COMPRESSION_INTEL:
+        return infoWriter.writeValue(static_cast<cl_bool>(this->isCompressionEnabled()));
+
+    case CL_MEM_L0_HANDLE_INTEL:
+        return infoWriter.writeValue(this->getUsmPtr());
+
+    default:
+        return MemObj::getMemObjectInfo(paramName, paramValueSize, paramValue, paramValueSizeRet);
     }
 }
 
@@ -207,31 +225,24 @@ NEO::SvmAllocationData *Buffer::getAllocData() {
 }
 
 cl_int Buffer::createMapAllocation() {
-    cl_int ret = CL_SUCCESS;
     if (this->isSubBuffer()) {
-        auto parentBuffer = static_cast<Buffer *>(this->associatedMemObject);
-        if (nullptr == parentBuffer->getCpuPtr()) {
-            ret = parentBuffer->createMapAllocation();
+        auto parentBuffer = this->getParentBuffer();
+        const auto ret = parentBuffer->createMapAllocation();
+        if (ret == CL_SUCCESS) {
+            this->cpuPtr = ptrOffset(parentBuffer->getCpuPtr(), this->offset);
         }
-        if (CL_SUCCESS == ret) {
-            this->setCpuPtr(ptrOffset(parentBuffer->getCpuPtr(), this->offset));
-        }
-    } else {
-        DEBUG_BREAK_IF(nullptr != this->getCpuPtr());
-        ze_host_mem_alloc_desc_t hostDesc{ZE_STRUCTURE_TYPE_HOST_MEM_ALLOC_DESC, nullptr, 0};
-        void *cpuPtr = nullptr;
-        ret = L0ToClResultMapper(zeMemAllocHost(this->context->getL0ContextHandle(),
-                                                &hostDesc,
-                                                this->getApiSize(),
-                                                1,
-                                                &cpuPtr));
-        this->setCpuPtr(cpuPtr);
+        return ret;
     }
-    return ret;
+
+    auto lock = this->takeOwnership();
+    if (this->cpuPtr) {
+        return CL_SUCCESS;
+    }
+    return this->allocateMapStorage(this->getApiSize(), false);
 }
 
 void *Buffer::getSubBufferUsmPtr() const {
-    auto parentPtr = static_cast<const Buffer *>(this->associatedMemObject)->getUsmPtr();
+    auto parentPtr = this->getParentBuffer()->getUsmPtr();
     return parentPtr ? ptrOffset(parentPtr, this->offset) : nullptr;
 }
 
@@ -274,12 +285,9 @@ cl_int Buffer::validateSubBufferRegion(const cl_buffer_region *region) {
     return CL_SUCCESS;
 }
 
-Buffer *Buffer::createSubBuffer(cl_mem_flags flags,
-                                cl_mem_flags_intel flagsIntel,
-                                const cl_buffer_region *region) {
+Buffer *Buffer::createSubBuffer(cl_mem_flags flags, const cl_buffer_region *region) {
     flags = inheritFlags(flags, this->flags);
-    cl_mem_flags_intel emptyFlagsIntel = 0;
-    auto memoryProperties = ClMemoryPropertiesHelper::createMemoryProperties(flags, emptyFlagsIntel, 0, this->properties.pDevice);
+    const auto memoryProperties = ClMemoryPropertiesHelper::createMemoryProperties(flags, 0, 0, this->properties.pDevice);
     auto subBuffer = new Buffer(this->context,
                                 memoryProperties,
                                 flags,
@@ -290,24 +298,14 @@ Buffer *Buffer::createSubBuffer(cl_mem_flags flags,
 
     subBuffer->setAssociatedMemObject(this);
     subBuffer->offset = region->origin;
-    subBuffer->setUsesSvm(this->usesSvm);
-    subBuffer->setZeroCopy(this->zeroCopy);
+    subBuffer->usesSvm = this->usesSvm;
+    subBuffer->zeroCopy = this->zeroCopy;
     return subBuffer;
 }
 
-cl_mem_flags Buffer::inheritFlags(cl_mem_flags flags, cl_mem_flags parentFlags) {
-    if ((flags & (CL_MEM_WRITE_ONLY | CL_MEM_READ_ONLY | CL_MEM_READ_WRITE)) == 0) {
-        flags |= parentFlags & (CL_MEM_WRITE_ONLY | CL_MEM_READ_ONLY | CL_MEM_READ_WRITE);
-    }
-    if ((flags & (CL_MEM_HOST_WRITE_ONLY | CL_MEM_HOST_READ_ONLY | CL_MEM_HOST_NO_ACCESS)) == 0) {
-        flags |= parentFlags & (CL_MEM_HOST_WRITE_ONLY | CL_MEM_HOST_READ_ONLY |
-                                CL_MEM_HOST_NO_ACCESS);
-    }
-    flags |= parentFlags & (CL_MEM_USE_HOST_PTR | CL_MEM_ALLOC_HOST_PTR | CL_MEM_COPY_HOST_PTR);
-    return flags;
+GraphicsAllocation *Buffer::getGraphicsAllocation(uint32_t rootDeviceIndex) {
+    return this->getAllocData()->gpuAllocations.getGraphicsAllocation(rootDeviceIndex);
 }
-
-GraphicsAllocation *Buffer::getGraphicsAllocation(uint32_t rootDeviceIndex) { return static_cast<GraphicsAllocation *>(this->getAllocData()->gpuAllocations.getGraphicsAllocation(rootDeviceIndex)); }
 
 } // namespace LEO
 } // namespace NEO

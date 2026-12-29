@@ -424,6 +424,23 @@ TEST_F(LeoInteropImageFixture, givenImageWhenQueryingBufferHandleThroughMemObjec
     EXPECT_EQ(CL_INVALID_VALUE, clGetMemObjectInfo(image.get(), CL_MEM_L0_HANDLE_INTEL, sizeof(queried), &queried, nullptr));
 }
 
+TEST_F(LeoInteropImageFixture, givenImageWhenQueryingBufferOnlyMemObjectInfoThenDefaultValuesAreReturned) {
+    auto image = createPlainImage();
+    ASSERT_NE(nullptr, image);
+
+    cl_bool usesSvm = CL_TRUE;
+    EXPECT_EQ(CL_SUCCESS, clGetMemObjectInfo(image.get(), CL_MEM_USES_SVM_POINTER, sizeof(usesSvm), &usesSvm, nullptr));
+    EXPECT_EQ(static_cast<cl_bool>(CL_FALSE), usesSvm);
+
+    cl_bool usesCompression = CL_TRUE;
+    EXPECT_EQ(CL_SUCCESS, clGetMemObjectInfo(image.get(), CL_MEM_USES_COMPRESSION_INTEL, sizeof(usesCompression), &usesCompression, nullptr));
+    EXPECT_EQ(static_cast<cl_bool>(CL_FALSE), usesCompression);
+
+    size_t offset = 1u;
+    EXPECT_EQ(CL_SUCCESS, clGetMemObjectInfo(image.get(), CL_MEM_OFFSET, sizeof(offset), &offset, nullptr));
+    EXPECT_EQ(0u, offset);
+}
+
 TEST_F(LeoInteropImageFixture, givenBufferWhenQueryingImageHandleThroughImageInfoThenInvalidMemObjectIsReturned) {
     uint64_t storage = 0;
     cl_mem_properties props[] = {CL_MEM_L0_HANDLE_INTEL, reinterpret_cast<cl_mem_properties>(&storage), 0};

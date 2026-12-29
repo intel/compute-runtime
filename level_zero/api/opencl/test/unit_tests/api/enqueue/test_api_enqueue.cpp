@@ -841,6 +841,10 @@ TEST_F(EnqueueMapMipmappedImageFixture, givenMappedMipLevelWhenClEnqueueUnmapMem
     EXPECT_EQ((width / 4) * elementSize, writeBack.srcRowPitch);
 }
 
+struct CpuPtrWhiteBoxImage : public Image {
+    using Image::cpuPtr;
+};
+
 struct EnqueueMapHostBackedImageFixture : public EnqueueMapImageFixture {
     void SetUp() override {
         EnqueueMapImageFixture::SetUp();
@@ -859,12 +863,11 @@ struct EnqueueMapHostBackedImageFixture : public EnqueueMapImageFixture {
         hostPtrImage = clCreateImage(clContext, CL_MEM_READ_WRITE, &format, &desc, nullptr, &errcode);
         ASSERT_EQ(CL_SUCCESS, errcode);
         ASSERT_NE(nullptr, hostPtrImage);
-        castToObject<MemObj>(hostPtrImage)->setCpuPtr(hostStorage.data());
+        static_cast<CpuPtrWhiteBoxImage *>(castToObject<Image>(hostPtrImage))->cpuPtr = hostStorage.data();
     }
 
     void TearDown() override {
         if (hostPtrImage != nullptr) {
-            castToObject<MemObj>(hostPtrImage)->setCpuPtr(nullptr);
             EXPECT_EQ(CL_SUCCESS, clReleaseMemObject(hostPtrImage));
         }
         EnqueueMapImageFixture::TearDown();

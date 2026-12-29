@@ -1056,7 +1056,7 @@ TEST_F(SharedObjKernelArgFixture, givenSubBufferOfSharedBufferWhenResetSharedObj
 
     constexpr size_t regionOrigin = 0x100u;
     cl_buffer_region region{regionOrigin, 0x100u};
-    std::unique_ptr<Buffer> subBuffer{buffer->createSubBuffer(CL_MEM_READ_WRITE, 0, &region)};
+    std::unique_ptr<Buffer> subBuffer{buffer->createSubBuffer(CL_MEM_READ_WRITE, &region)};
     ASSERT_NE(nullptr, subBuffer);
 
     cl_mem clMem = subBuffer.get();

@@ -13,23 +13,22 @@
 #include "shared/source/helpers/get_info.h"
 
 #include "level_zero/api/opencl/source/context/leo_context.h"
+#include "level_zero/api/opencl/source/helpers/l0_to_cl_return_types_mapper.h"
 #include "level_zero/api/opencl/source/helpers/leo_info_writer.h"
 #include "level_zero/api/opencl/source/l0_dispatch/leo_l0_dispatch.h"
-#include "level_zero/api/opencl/source/mem_obj/leo_buffer.h"
-#include "level_zero/api/opencl/source/mem_obj/leo_image.h"
 
 #include <ranges>
 
 namespace NEO {
 namespace LEO {
 
-MemObj::MemObj(Context *context, MemoryProperties &properties, cl_mem_flags flags, void *cpuPtr, bool externalHandle, MemObj::MemObjType memObjType) : properties(properties), flags(flags), context(context), cpuPtr(cpuPtr), externalHandle(externalHandle), memObjType(memObjType) {
+MemObj::MemObj(Context *context, const MemoryProperties &properties, cl_mem_flags flags, void *cpuPtr, bool externalHandle, MemObj::MemObjType memObjType) : properties(properties), flags(flags), context(context), cpuPtr(cpuPtr), externalHandle(externalHandle), memObjType(memObjType) {
     context->incRefInternal();
 }
 
 MemObj::~MemObj() {
-    if (cpuPtr && !properties.flags.useHostPtr && !this->isSubBuffer()) {
-        this->freeUsmMemory(cpuPtr);
+    if (this->ownsCpuPtr) {
+        this->freeUsmMemory(this->cpuPtr);
     }
     for (auto callback : std::ranges::reverse_view(callbacks)) {
         callback.first(this, callback.second);
@@ -41,6 +40,19 @@ void MemObj::freeUsmMemory(void *ptr) const {
     ze_memory_free_ext_desc_t freeDesc{ZE_STRUCTURE_TYPE_MEMORY_FREE_EXT_DESC, nullptr, this->getFreePolicy()};
     [[maybe_unused]] auto freeResult = zeMemFreeExt(this->context->getL0ContextHandle(), &freeDesc, ptr);
     DEBUG_BREAK_IF(ZE_RESULT_SUCCESS != freeResult);
+}
+
+cl_int MemObj::allocateMapStorage(size_t size, bool relaxedSizeLimits) {
+    ze_relaxed_allocation_limits_exp_desc_t relaxedSizeDesc{ZE_STRUCTURE_TYPE_RELAXED_ALLOCATION_LIMITS_EXP_DESC, nullptr, ZE_RELAXED_ALLOCATION_LIMITS_EXP_FLAG_MAX_SIZE};
+    ze_host_mem_alloc_desc_t hostDesc{ZE_STRUCTURE_TYPE_HOST_MEM_ALLOC_DESC, relaxedSizeLimits ? &relaxedSizeDesc : nullptr, 0};
+    void *mapStorage = nullptr;
+    const auto result = zeMemAllocHost(this->context->getL0ContextHandle(), &hostDesc, size, 1, &mapStorage);
+    if (result != ZE_RESULT_SUCCESS) {
+        return L0ToClResultMapper(result);
+    }
+    this->cpuPtr = mapStorage;
+    this->ownsCpuPtr = true;
+    return CL_SUCCESS;
 }
 
 void MemObj::setAssociatedMemObject(MemObj *parent) {
@@ -72,10 +84,11 @@ cl_int MemObj::getMemObjectInfo(cl_mem_info paramName,
         return infoWriter.writeValue<cl_context>(this->context);
 
     case CL_MEM_USES_SVM_POINTER:
-        return infoWriter.writeValue(static_cast<cl_bool>(this->usesSvm));
+    case CL_MEM_USES_COMPRESSION_INTEL:
+        return infoWriter.writeValue(static_cast<cl_bool>(CL_FALSE));
 
     case CL_MEM_OFFSET:
-        return infoWriter.writeValue(this->offset);
+        return infoWriter.writeValue(size_t{0u});
 
     case CL_MEM_ASSOCIATED_MEMOBJECT:
         return infoWriter.writeValue(static_cast<cl_mem>(this->associatedMemObject));
@@ -87,19 +100,11 @@ cl_int MemObj::getMemObjectInfo(cl_mem_info paramName,
         return infoWriter.writeValue(static_cast<cl_uint>(this->getReference()));
 
     case CL_MEM_ALLOCATION_HANDLE_INTEL:
+    case CL_MEM_L0_HANDLE_INTEL:
         return CL_INVALID_VALUE;
-
-    case CL_MEM_USES_COMPRESSION_INTEL:
-        return infoWriter.writeValue(static_cast<cl_bool>(this->isCompressionEnabled()));
 
     case CL_MEM_PROPERTIES:
         return infoWriter.writeBytes(this->propertiesVector.data(), this->propertiesVector.size() * sizeof(cl_mem_properties));
-
-    case CL_MEM_L0_HANDLE_INTEL:
-        if (false == this->isBuffer()) {
-            return CL_INVALID_VALUE;
-        }
-        return infoWriter.writeValue(static_cast<Buffer *>(this)->getUsmPtr());
 
     default: {
         size_t srcParamSize = GetInfo::invalidSourceSize;

@@ -53,6 +53,7 @@ struct MemObjInfoFixture : public Test<LeoCaptureFixture> {
     }
 
     MemObj *asMemObj(cl_mem mem) { return castToObject<MemObj>(mem); }
+    Buffer *asBuffer(cl_mem mem) { return castToObject<Buffer>(mem); }
 
     static constexpr size_t hostPtrSize = 2 * MemoryConstants::pageSize;
 
@@ -134,14 +135,14 @@ TEST_F(MemObjInfoFixture, givenPlainBufferWhenQueryingSvmUsageThenReturnsFalse) 
 
 TEST_F(MemObjInfoFixture, givenBufferMarkedAsSvmWhenQueryingSvmUsageThenReturnsTrue) {
     auto buffer = newBuffer(128u);
-    asMemObj(buffer)->setUsesSvm(true);
+    asBuffer(buffer)->setUsesSvm(true);
 
     cl_bool usesSvm = CL_FALSE;
     EXPECT_EQ(CL_SUCCESS, asMemObj(buffer)->getMemObjectInfo(CL_MEM_USES_SVM_POINTER, sizeof(usesSvm), &usesSvm, nullptr));
     EXPECT_EQ(static_cast<cl_bool>(CL_TRUE), usesSvm);
-    EXPECT_TRUE(asMemObj(buffer)->getUsesSvm());
+    EXPECT_TRUE(asBuffer(buffer)->getUsesSvm());
 
-    asMemObj(buffer)->setUsesSvm(false);
+    asBuffer(buffer)->setUsesSvm(false);
 }
 
 TEST_F(MemObjInfoFixture, givenPlainBufferWhenQueryingOffsetAndAssociatedObjectThenBothAreEmpty) {
@@ -153,7 +154,7 @@ TEST_F(MemObjInfoFixture, givenPlainBufferWhenQueryingOffsetAndAssociatedObjectT
     EXPECT_EQ(CL_SUCCESS, asMemObj(buffer)->getMemObjectInfo(CL_MEM_ASSOCIATED_MEMOBJECT, sizeof(associated), &associated, nullptr));
     EXPECT_EQ(0u, offset);
     EXPECT_EQ(nullptr, associated);
-    EXPECT_FALSE(asMemObj(buffer)->isSubBuffer());
+    EXPECT_FALSE(asBuffer(buffer)->isSubBuffer());
 }
 
 TEST_F(MemObjInfoFixture, givenSubBufferWhenQueryingOffsetAndAssociatedObjectThenParentAndOriginAreReported) {
@@ -179,7 +180,7 @@ TEST_F(MemObjInfoFixture, givenSubBufferWhenQueryingOffsetAndAssociatedObjectThe
     EXPECT_EQ(subOffset, offset);
     EXPECT_EQ(parent, associated);
     EXPECT_EQ(subSize, size);
-    EXPECT_TRUE(asMemObj(subBuffer)->isSubBuffer());
+    EXPECT_TRUE(asBuffer(subBuffer)->isSubBuffer());
 }
 
 TEST_F(MemObjInfoFixture, givenBufferWithoutMappingsWhenQueryingMapCountThenReturnsZero) {
@@ -227,7 +228,7 @@ TEST_F(MemObjInfoFixture, givenBufferWhenQueryingCompressionThenBooleanIsReporte
     EXPECT_EQ(CL_SUCCESS, asMemObj(buffer)->getMemObjectInfo(CL_MEM_USES_COMPRESSION_INTEL, sizeof(usesCompression),
                                                              &usesCompression, &retSize));
     EXPECT_EQ(sizeof(cl_bool), retSize);
-    EXPECT_EQ(asMemObj(buffer)->isCompressionEnabled() ? static_cast<cl_bool>(CL_TRUE) : static_cast<cl_bool>(CL_FALSE),
+    EXPECT_EQ(asBuffer(buffer)->isCompressionEnabled() ? static_cast<cl_bool>(CL_TRUE) : static_cast<cl_bool>(CL_FALSE),
               usesCompression);
 }
 
