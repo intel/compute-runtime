@@ -19,6 +19,7 @@
 #include "CL/cl.h"
 #include "CL/cl_ext.h"
 
+#include <bit>
 #include <limits>
 #include <map>
 #include <memory>
@@ -158,7 +159,7 @@ TEST_F(SamplerInfoFixture, givenPropertiesWhenQueryingPropertiesThenTheyAreRetur
                                                 CL_SAMPLER_ADDRESSING_MODE, CL_ADDRESS_REPEAT,
                                                 0};
     cl_int errcode = CL_INVALID_VALUE;
-    auto sampler = Sampler::create(leoContext.get(), properties, errcode);
+    auto sampler = castToObject<Sampler>(clCreateSamplerWithProperties(leoContext.get(), properties, &errcode));
     ASSERT_EQ(CL_SUCCESS, errcode);
     this->sampler.reset(sampler);
 
@@ -175,45 +176,10 @@ TEST_F(SamplerInfoFixture, givenPropertiesWhenQueryingPropertiesThenTheyAreRetur
     EXPECT_EQ(static_cast<cl_sampler_properties>(0), stored[4]);
 }
 
-TEST_F(SamplerInfoFixture, givenPropertiesWhenResettingThemThenQueryingPropertiesReturnsNothing) {
-    SamplerDesc desc{};
-    desc.filterMode = CL_FILTER_LINEAR;
-    auto sampler = createSampler(desc, {CL_SAMPLER_FILTER_MODE, CL_FILTER_LINEAR, 0});
-
-    size_t retSize = 0;
-    ASSERT_EQ(CL_SUCCESS, sampler->getInfo(CL_SAMPLER_PROPERTIES, 0, nullptr, &retSize));
-    ASSERT_EQ(3u * sizeof(cl_sampler_properties), retSize);
-
-    sampler->resetProperties();
-
-    retSize = 123u;
-    EXPECT_EQ(CL_SUCCESS, sampler->getInfo(CL_SAMPLER_PROPERTIES, 0, nullptr, &retSize));
-    EXPECT_EQ(0u, retSize);
-}
-
-TEST_F(SamplerInfoFixture, givenResetPropertiesWhenQueryingOtherParamsThenTheyAreStillAvailable) {
-    SamplerDesc desc{};
-    desc.addressingMode = CL_ADDRESS_REPEAT;
-    desc.filterMode = CL_FILTER_LINEAR;
-    auto sampler = createSampler(desc, {CL_SAMPLER_FILTER_MODE, CL_FILTER_LINEAR, 0});
-    sampler->resetProperties();
-
-    cl_filter_mode filterMode = 0;
-    cl_addressing_mode addressingMode = 0;
-    cl_bool normalized = CL_FALSE;
-    EXPECT_EQ(CL_SUCCESS, sampler->getInfo(CL_SAMPLER_FILTER_MODE, sizeof(filterMode), &filterMode, nullptr));
-    EXPECT_EQ(CL_SUCCESS, sampler->getInfo(CL_SAMPLER_ADDRESSING_MODE, sizeof(addressingMode), &addressingMode, nullptr));
-    EXPECT_EQ(CL_SUCCESS, sampler->getInfo(CL_SAMPLER_NORMALIZED_COORDS, sizeof(normalized), &normalized, nullptr));
-
-    EXPECT_EQ(static_cast<cl_filter_mode>(CL_FILTER_LINEAR), filterMode);
-    EXPECT_EQ(static_cast<cl_addressing_mode>(CL_ADDRESS_REPEAT), addressingMode);
-    EXPECT_EQ(static_cast<cl_bool>(CL_TRUE), normalized);
-}
-
 TEST_F(SamplerInfoFixture, givenEmptyPropertiesListWhenQueryingPropertiesThenOnlyTerminatorIsStored) {
     const cl_sampler_properties properties[] = {0};
     cl_int errcode = CL_INVALID_VALUE;
-    auto sampler = Sampler::create(leoContext.get(), properties, errcode);
+    auto sampler = castToObject<Sampler>(clCreateSamplerWithProperties(leoContext.get(), properties, &errcode));
     ASSERT_EQ(CL_SUCCESS, errcode);
     this->sampler.reset(sampler);
 
@@ -226,14 +192,27 @@ TEST_F(SamplerInfoFixture, givenEmptyPropertiesListWhenQueryingPropertiesThenOnl
     EXPECT_EQ(static_cast<cl_sampler_properties>(0), stored);
 }
 
-TEST_F(SamplerInfoFixture, givenUnsupportedMipParamsWhenQueryingSamplerInfoThenReturnsInvalidValue) {
-    auto sampler = createSampler();
+TEST_F(SamplerInfoFixture, givenSamplerDescWhenQueryingMipmapStateThenStoredValuesAreReturned) {
+    SamplerDesc desc{};
+    desc.mipFilterMode = CL_FILTER_LINEAR;
+    desc.lodMin = 0.5f;
+    desc.lodMax = 3.0f;
+    auto sampler = createSampler(desc, {});
 
-    size_t retSize = 77u;
-    EXPECT_EQ(CL_INVALID_VALUE, sampler->getInfo(CL_SAMPLER_MIP_FILTER_MODE, 0, nullptr, &retSize));
-    EXPECT_EQ(77u, retSize);
-    EXPECT_EQ(CL_INVALID_VALUE, sampler->getInfo(CL_SAMPLER_LOD_MAX, 0, nullptr, &retSize));
-    EXPECT_EQ(77u, retSize);
+    cl_filter_mode mipFilterMode = 0;
+    cl_float lodMin = 0.0f;
+    cl_float lodMax = 0.0f;
+    size_t retSize = 0;
+    EXPECT_EQ(CL_SUCCESS, sampler->getInfo(CL_SAMPLER_MIP_FILTER_MODE, sizeof(mipFilterMode), &mipFilterMode, &retSize));
+    EXPECT_EQ(sizeof(cl_filter_mode), retSize);
+    EXPECT_EQ(CL_SUCCESS, sampler->getInfo(CL_SAMPLER_LOD_MIN, sizeof(lodMin), &lodMin, &retSize));
+    EXPECT_EQ(sizeof(cl_float), retSize);
+    EXPECT_EQ(CL_SUCCESS, sampler->getInfo(CL_SAMPLER_LOD_MAX, sizeof(lodMax), &lodMax, &retSize));
+    EXPECT_EQ(sizeof(cl_float), retSize);
+
+    EXPECT_EQ(static_cast<cl_filter_mode>(CL_FILTER_LINEAR), mipFilterMode);
+    EXPECT_EQ(0.5f, lodMin);
+    EXPECT_EQ(3.0f, lodMax);
 }
 
 TEST_F(SamplerInfoFixture, givenUnknownParamWhenQueryingSamplerInfoThenReturnsInvalidValue) {
@@ -387,8 +366,10 @@ TEST_F(CreateSamplerWithPropertiesFixture, givenInvalidPropertyOrValueWhenCreati
     const cl_sampler_properties invalidFilterMode[] = {CL_SAMPLER_FILTER_MODE, CL_ADDRESS_REPEAT, 0};
     const cl_sampler_properties invalidMipFilterMode[] = {CL_SAMPLER_MIP_FILTER_MODE_KHR, CL_ADDRESS_REPEAT, 0};
     const cl_sampler_properties nonBooleanNormalizedCoords[] = {CL_SAMPLER_NORMALIZED_COORDS, 2, 0};
+    const cl_sampler_properties negativeLodMin[] = {CL_SAMPLER_LOD_MIN_KHR, std::bit_cast<uint32_t>(-1.0f), 0};
+    const cl_sampler_properties infiniteLodMax[] = {CL_SAMPLER_LOD_MAX_KHR, std::bit_cast<uint32_t>(std::numeric_limits<float>::infinity()), 0};
     const cl_sampler_properties duplicatedProperty[] = {CL_SAMPLER_FILTER_MODE, CL_FILTER_NEAREST, CL_SAMPLER_NORMALIZED_COORDS, CL_TRUE, CL_SAMPLER_FILTER_MODE, CL_FILTER_LINEAR, 0};
-    for (auto properties : {unknownProperty, invalidAddressingMode, invalidFilterMode, invalidMipFilterMode, nonBooleanNormalizedCoords, duplicatedProperty}) {
+    for (auto properties : {unknownProperty, invalidAddressingMode, invalidFilterMode, invalidMipFilterMode, nonBooleanNormalizedCoords, negativeLodMin, infiniteLodMax, duplicatedProperty}) {
         cl_int errcode = CL_SUCCESS;
         EXPECT_EQ(nullptr, clCreateSamplerWithProperties(leoContext.get(), properties, &errcode));
         EXPECT_EQ(CL_INVALID_VALUE, errcode);
@@ -446,6 +427,34 @@ TEST_F(CreateSamplerWithPropertiesFixture, givenNoPropertiesWhenCreatingSamplerT
     clReleaseSampler(sampler);
 }
 
+TEST_F(CreateSamplerWithPropertiesFixture, givenLodPropertiesWhenCreatingSamplerThenTheirFloatValuesAreForwardedToL0AndReturnedByQuery) {
+    const cl_sampler_properties properties[] = {CL_SAMPLER_MIP_FILTER_MODE_KHR, CL_FILTER_LINEAR,
+                                                CL_SAMPLER_LOD_MIN_KHR, std::bit_cast<uint32_t>(1.5f),
+                                                CL_SAMPLER_LOD_MAX_KHR, std::bit_cast<uint32_t>(4.0f),
+                                                0};
+    cl_int errcode = CL_INVALID_VALUE;
+    auto sampler = clCreateSamplerWithProperties(leoContext.get(), properties, &errcode);
+    ASSERT_EQ(CL_SUCCESS, errcode);
+
+    const auto &lodDesc = capturingContext->capturedLodDescs.back();
+    EXPECT_EQ(1.5f, lodDesc.lodMin);
+    EXPECT_EQ(4.0f, lodDesc.lodMax);
+    EXPECT_EQ(static_cast<cl_filter_mode>(CL_FILTER_LINEAR), querySamplerInfo<cl_filter_mode>(sampler, CL_SAMPLER_MIP_FILTER_MODE));
+    EXPECT_EQ(1.5f, querySamplerInfo<cl_float>(sampler, CL_SAMPLER_LOD_MIN));
+    EXPECT_EQ(4.0f, querySamplerInfo<cl_float>(sampler, CL_SAMPLER_LOD_MAX));
+    clReleaseSampler(sampler);
+}
+
+TEST_F(CreateSamplerWithPropertiesFixture, givenNoMipmapPropertiesWhenCreatingSamplerThenMipmapQueriesReturnSpecDefaults) {
+    cl_int errcode = CL_INVALID_VALUE;
+    auto sampler = clCreateSamplerWithProperties(leoContext.get(), nullptr, &errcode);
+    ASSERT_EQ(CL_SUCCESS, errcode);
+    EXPECT_EQ(static_cast<cl_filter_mode>(CL_FILTER_NEAREST), querySamplerInfo<cl_filter_mode>(sampler, CL_SAMPLER_MIP_FILTER_MODE));
+    EXPECT_EQ(0.0f, querySamplerInfo<cl_float>(sampler, CL_SAMPLER_LOD_MIN));
+    EXPECT_EQ(std::numeric_limits<float>::max(), querySamplerInfo<cl_float>(sampler, CL_SAMPLER_LOD_MAX));
+    clReleaseSampler(sampler);
+}
+
 TEST_F(CreateSamplerWithPropertiesFixture, givenL0SamplerCreationFailureWhenCreatingSamplerThenMappedErrorIsReturned) {
     capturingContext->createSamplerResult = ZE_RESULT_ERROR_OUT_OF_HOST_MEMORY;
     const auto refCountBefore = leoContext->getRefInternalCount();
@@ -463,7 +472,18 @@ TEST_F(CreateSamplerWithPropertiesFixture, givenExplicitArgumentsWhenCreatingSam
     EXPECT_EQ(static_cast<cl_bool>(CL_FALSE), querySamplerInfo<cl_bool>(sampler, CL_SAMPLER_NORMALIZED_COORDS));
     EXPECT_EQ(static_cast<cl_addressing_mode>(CL_ADDRESS_NONE), querySamplerInfo<cl_addressing_mode>(sampler, CL_SAMPLER_ADDRESSING_MODE));
     EXPECT_EQ(static_cast<cl_filter_mode>(CL_FILTER_LINEAR), querySamplerInfo<cl_filter_mode>(sampler, CL_SAMPLER_FILTER_MODE));
+
+    size_t propertiesSize = 123u;
+    EXPECT_EQ(CL_SUCCESS, clGetSamplerInfo(sampler, CL_SAMPLER_PROPERTIES, 0, nullptr, &propertiesSize));
+    EXPECT_EQ(0u, propertiesSize);
     clReleaseSampler(sampler);
+}
+
+TEST_F(CreateSamplerWithPropertiesFixture, givenInvalidArgumentWhenCreatingSamplerWithoutPropertiesApiThenInvalidValueIsReturned) {
+    cl_int errcode = CL_SUCCESS;
+    EXPECT_EQ(nullptr, clCreateSampler(leoContext.get(), CL_FALSE, CL_FILTER_LINEAR, CL_FILTER_LINEAR, &errcode));
+    EXPECT_EQ(CL_INVALID_VALUE, errcode);
+    EXPECT_TRUE(capturingContext->createdSamplers.empty());
 }
 
 } // namespace ult

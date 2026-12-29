@@ -36,15 +36,13 @@ class Sampler : public BaseObject<_cl_sampler> {
   public:
     static const cl_ulong objectMagic = 0x4684913AC213EF00LL;
 
-    static Sampler *create(Context *context, const cl_sampler_properties *properties, cl_int &errcodeRet);
+    static Sampler *create(Context *context, const cl_sampler_properties *properties, std::vector<cl_sampler_properties> queryableProperties, cl_int &errcodeRet);
 
     Sampler(Context *context, std::map<uint32_t, ze_sampler_handle_t> samplerHandles, const SamplerDesc &desc, std::vector<cl_sampler_properties> properties);
     ~Sampler() override;
 
     cl_int getInfo(cl_sampler_info paramName, size_t paramValueSize,
                    void *paramValue, size_t *paramValueSizeRet) const;
-
-    void resetProperties();
 
     ze_sampler_handle_t getL0Handle(uint32_t rootDeviceIndex) const {
         const auto it = this->samplerHandles.find(rootDeviceIndex);

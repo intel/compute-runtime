@@ -14,7 +14,6 @@
 #include "level_zero/api/opencl/source/helpers/l0_to_cl_return_types_mapper.h"
 #include "level_zero/api/opencl/source/helpers/leo_info_writer.h"
 #include "level_zero/api/opencl/source/helpers/leo_per_root_device_handles.h"
-#include "level_zero/api/opencl/source/helpers/leo_property_list.h"
 #include "level_zero/api/opencl/source/l0_dispatch/leo_l0_dispatch.h"
 #include "level_zero/core/source/image/internal_core_image_ext.h"
 
@@ -22,6 +21,8 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
+#include <limits>
 #include <optional>
 #include <utility>
 
@@ -60,6 +61,15 @@ cl_int parseMode(const std::array<std::pair<ClModeT, ZeModeT>, count> &modes, cl
     return CL_SUCCESS;
 }
 
+cl_int parseLod(cl_sampler_properties value, float &lod) {
+    const auto parsedLod = std::bit_cast<float>(static_cast<uint32_t>(value));
+    if (parsedLod < 0.0f || parsedLod > std::numeric_limits<float>::max()) {
+        return CL_INVALID_VALUE;
+    }
+    lod = parsedLod;
+    return CL_SUCCESS;
+}
+
 cl_int parseProperty(cl_sampler_properties name, cl_sampler_properties value, SamplerDesc &desc) {
     switch (name) {
     case CL_SAMPLER_NORMALIZED_COORDS:
@@ -75,11 +85,9 @@ cl_int parseProperty(cl_sampler_properties name, cl_sampler_properties value, Sa
     case CL_SAMPLER_MIP_FILTER_MODE_KHR:
         return parseMode(filterModes, value, desc.mipFilterMode);
     case CL_SAMPLER_LOD_MIN_KHR:
-        desc.lodMin = static_cast<float>(value);
-        return CL_SUCCESS;
+        return parseLod(value, desc.lodMin);
     case CL_SAMPLER_LOD_MAX_KHR:
-        desc.lodMax = static_cast<float>(value);
-        return CL_SUCCESS;
+        return parseLod(value, desc.lodMax);
     default:
         return CL_INVALID_VALUE;
     }
@@ -105,7 +113,7 @@ cl_int parseProperties(const cl_sampler_properties *properties, SamplerDesc &des
 
 } // namespace
 
-Sampler *Sampler::create(Context *context, const cl_sampler_properties *properties, cl_int &errcodeRet) {
+Sampler *Sampler::create(Context *context, const cl_sampler_properties *properties, std::vector<cl_sampler_properties> queryableProperties, cl_int &errcodeRet) {
     SamplerDesc desc{};
     errcodeRet = parseProperties(properties, desc);
     if (errcodeRet != CL_SUCCESS) {
@@ -135,7 +143,7 @@ Sampler *Sampler::create(Context *context, const cl_sampler_properties *properti
         return nullptr;
     }
 
-    return new Sampler(context, std::move(samplerHandles), desc, copyPropertyList(properties));
+    return new Sampler(context, std::move(samplerHandles), desc, std::move(queryableProperties));
 }
 
 Sampler::Sampler(Context *context, std::map<uint32_t, ze_sampler_handle_t> samplerHandles, const SamplerDesc &desc, std::vector<cl_sampler_properties> properties)
@@ -167,6 +175,15 @@ cl_int Sampler::getInfo(cl_sampler_info paramName, size_t paramValueSize,
     case CL_SAMPLER_FILTER_MODE:
         return infoWriter.writeValue(this->desc.filterMode);
 
+    case CL_SAMPLER_MIP_FILTER_MODE:
+        return infoWriter.writeValue(this->desc.mipFilterMode);
+
+    case CL_SAMPLER_LOD_MIN:
+        return infoWriter.writeValue(this->desc.lodMin);
+
+    case CL_SAMPLER_LOD_MAX:
+        return infoWriter.writeValue(this->desc.lodMax);
+
     case CL_SAMPLER_REFERENCE_COUNT:
         return infoWriter.writeValue(static_cast<cl_uint>(this->getReference()));
 
@@ -176,10 +193,6 @@ cl_int Sampler::getInfo(cl_sampler_info paramName, size_t paramValueSize,
     default:
         return CL_INVALID_VALUE;
     }
-}
-
-void Sampler::resetProperties() {
-    this->samplerProperties.clear();
 }
 
 } // namespace LEO
