@@ -25,12 +25,13 @@ class PerformanceCounters;
 namespace NEO {
 namespace LEO {
 
+class CommandQueue;
 class Event;
 class EventHandleSpan;
 
 template <>
 struct OpenCLObjectMapper<_cl_command_queue> {
-    typedef class CommandQueue DerivedType;
+    using DerivedType = CommandQueue;
 };
 
 class CommandQueue : public BaseObject<_cl_command_queue> {

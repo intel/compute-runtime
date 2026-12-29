@@ -22,9 +22,11 @@
 namespace NEO {
 namespace LEO {
 
+class Program;
+
 template <>
 struct OpenCLObjectMapper<_cl_program> {
-    typedef class Program DerivedType;
+    using DerivedType = Program;
 };
 
 class Program : public BaseObject<_cl_program> {
@@ -52,7 +54,7 @@ class Program : public BaseObject<_cl_program> {
      *     it is not exposed to the caller.
      */
   public:
-    static const cl_ulong objectMagic = 0x5651C89100AAACFELL;
+    static constexpr cl_ulong objectMagic = 0x5651C89100AAACFELL;
     enum class CreatedFrom {
         source,
         il,

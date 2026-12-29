@@ -68,8 +68,8 @@ class BaseObject : public B, public ReferenceTrackedObject<DerivedType_t<B>>, NE
     using BaseType = B;
     using DerivedType = DerivedType_t<B>;
 
-    constexpr static cl_ulong maskMagic = 0xFFFFFFFFFFFFFFFFLL;
-    constexpr static cl_ulong deadMagic = maskMagic;
+    static constexpr cl_ulong maskMagic = 0xFFFFFFFFFFFFFFFFLL;
+    static constexpr cl_ulong deadMagic = maskMagic;
 
   protected:
     cl_long magic;

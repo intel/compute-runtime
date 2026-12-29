@@ -21,10 +21,11 @@ namespace NEO {
 namespace LEO {
 
 class ClDevice;
+class Platform;
 
 template <>
 struct OpenCLObjectMapper<_cl_platform_id> {
-    typedef class Platform DerivedType;
+    using DerivedType = Platform;
 };
 
 class Platform : public BaseObject<_cl_platform_id> {

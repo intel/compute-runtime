@@ -26,16 +26,17 @@ namespace LEO {
 class Buffer;
 class ClDevice;
 class Image;
+class Kernel;
 class Sampler;
 
 template <>
 struct OpenCLObjectMapper<_cl_kernel> {
-    typedef class Kernel DerivedType;
+    using DerivedType = Kernel;
 };
 
 class Kernel : public BaseObject<_cl_kernel> {
   public:
-    static const cl_ulong objectMagic = 0x3284ADC8EA0AFE25LL;
+    static constexpr cl_ulong objectMagic = 0x3284ADC8EA0AFE25LL;
 
     static ze_kernel_indirect_access_flags_t indirectAccessFlagToL0(cl_kernel_exec_info clFlag);
     static ze_scheduling_hint_exp_flags_t schedulingHintToL0(uint32_t arbitrationPolicy);

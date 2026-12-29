@@ -33,8 +33,8 @@ struct MipLevelHostLayout {
 
 class Image : public MemObj {
   public:
-    constexpr static cl_ulong maskMagic = 0xFFFFFFFFFFFFFFFFLL;
-    constexpr static cl_ulong objectMagic = MemObj::objectMagic | 0x01;
+    static constexpr cl_ulong maskMagic = 0xFFFFFFFFFFFFFFFFLL;
+    static constexpr cl_ulong objectMagic = MemObj::objectMagic | 0x01;
 
     Image(Context *context, const MemoryProperties &properties, cl_mem_flags flags, ze_image_handle_t imageHandle, void *cpuPtr, ze_image_handle_t baseImageHandle, bool externalHandle, cl_image_format originalFormat, MemObj *parent);
     Image() = delete;

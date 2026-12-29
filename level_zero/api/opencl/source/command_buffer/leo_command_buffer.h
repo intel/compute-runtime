@@ -15,13 +15,14 @@
 namespace NEO {
 namespace LEO {
 
+class CommandBuffer;
 class CommandQueue;
 class Kernel;
 class MemObj;
 
 template <>
 struct OpenCLObjectMapper<_cl_command_buffer_khr> {
-    typedef class CommandBuffer DerivedType;
+    using DerivedType = CommandBuffer;
 };
 
 // An OpenCL command buffer is a record-once, replay-many container, which maps onto a
@@ -29,7 +30,7 @@ struct OpenCLObjectMapper<_cl_command_buffer_khr> {
 // command list backing the target CommandQueue.
 class CommandBuffer : public BaseObject<_cl_command_buffer_khr> {
   public:
-    static const cl_ulong objectMagic = 0x7C31A5D0428E9B16LL;
+    static constexpr cl_ulong objectMagic = 0x7C31A5D0428E9B16LL;
     static constexpr cl_command_queue_properties supportedQueueProperties = CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE | CL_QUEUE_PROFILING_ENABLE;
 
     CommandBuffer(Context *context, CommandQueue *commandQueue, ze_command_list_handle_t cmdListHandle, const cl_command_buffer_properties_khr *properties);

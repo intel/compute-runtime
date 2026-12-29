@@ -20,8 +20,8 @@ struct UnifiedSharingMemoryDescription;
 
 class Buffer : public MemObj {
   public:
-    constexpr static cl_ulong maskMagic = 0xFFFFFFFFFFFFFFFFLL;
-    constexpr static cl_ulong objectMagic = MemObj::objectMagic | 0x02;
+    static constexpr cl_ulong maskMagic = 0xFFFFFFFFFFFFFFFFLL;
+    static constexpr cl_ulong objectMagic = MemObj::objectMagic | 0x02;
 
     Buffer(Context *context, const MemoryProperties &properties, cl_mem_flags flags, void *ptr, void *cpuPtr, size_t size, bool externalHandle) : MemObj(context, properties, flags, cpuPtr, externalHandle, MemObjType::buffer), usmPtr(ptr), bufferSize(size) { magic = objectMagic; };
     Buffer() = delete;

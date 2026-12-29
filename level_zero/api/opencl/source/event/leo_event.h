@@ -31,9 +31,11 @@ class TagNodeBase;
 namespace NEO {
 namespace LEO {
 
+class Event;
+
 template <>
 struct OpenCLObjectMapper<_cl_event> {
-    typedef class Event DerivedType;
+    using DerivedType = Event;
 };
 
 class EventHandleSpan {
@@ -69,7 +71,7 @@ static_assert(std::is_nothrow_move_assignable_v<EventHandleSpan>);
 
 class Event : public BaseObject<_cl_event> {
   public:
-    static const cl_ulong objectMagic = 0x80134213A43C981ALL;
+    static constexpr cl_ulong objectMagic = 0x80134213A43C981ALL;
     static constexpr cl_int executionAbortedDueToGpuHang = -777;
     static constexpr cl_int executionTerminatedOnDestruction = -1;
     static constexpr uint64_t asyncCompletionWaitTimeoutNs = 100'000'000ull;

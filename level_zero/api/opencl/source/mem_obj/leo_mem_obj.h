@@ -24,15 +24,17 @@ class GraphicsAllocation;
 
 namespace LEO {
 
+class MemObj;
+
 template <>
 struct OpenCLObjectMapper<_cl_mem> {
-    typedef class MemObj DerivedType;
+    using DerivedType = MemObj;
 };
 
 class MemObj : public BaseObject<_cl_mem> {
   public:
-    constexpr static cl_ulong maskMagic = 0xFFFFFFFFFFFFFF00LL;
-    constexpr static cl_ulong objectMagic = 0xAB2212340CACDD00LL;
+    static constexpr cl_ulong maskMagic = 0xFFFFFFFFFFFFFF00LL;
+    static constexpr cl_ulong objectMagic = 0xAB2212340CACDD00LL;
 
     using CallbackT = void(CL_CALLBACK *)(cl_mem, void *);
 

@@ -23,16 +23,17 @@ class DriverInfo;
 
 namespace LEO {
 
+class ClDevice;
 class Platform;
 
 template <>
 struct OpenCLObjectMapper<_cl_device_id> {
-    typedef class ClDevice DerivedType;
+    using DerivedType = ClDevice;
 };
 
 class ClDevice : public BaseObject<_cl_device_id> {
   public:
-    static const cl_ulong objectMagic = 0x8055832341AC8D08LL;
+    static constexpr cl_ulong objectMagic = 0x8055832341AC8D08LL;
 
     ClDevice(cl_platform_id platform, ze_device_handle_t deviceHandle) : platform(platform), deviceHandle(deviceHandle) { this->initializeCaps(); };
     ClDevice() = delete;

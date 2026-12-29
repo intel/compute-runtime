@@ -17,10 +17,11 @@
 namespace NEO {
 namespace LEO {
 class Context;
+class Sampler;
 
 template <>
 struct OpenCLObjectMapper<_cl_sampler> {
-    typedef class Sampler DerivedType;
+    using DerivedType = Sampler;
 };
 
 struct SamplerDesc {
@@ -34,7 +35,7 @@ struct SamplerDesc {
 
 class Sampler : public BaseObject<_cl_sampler> {
   public:
-    static const cl_ulong objectMagic = 0x4684913AC213EF00LL;
+    static constexpr cl_ulong objectMagic = 0x4684913AC213EF00LL;
 
     static Sampler *create(Context *context, const cl_sampler_properties *properties, std::vector<cl_sampler_properties> queryableProperties, cl_int &errcodeRet);
 
