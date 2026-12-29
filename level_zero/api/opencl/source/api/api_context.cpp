@@ -54,6 +54,11 @@ cl_context CL_API_CALL clCreateContext(const cl_context_properties *properties,
         return tracingScope.exit(nullptr);
     }
 
+    if (const auto retVal = NEO::LEO::validateObject(NEO::LEO::DeviceList(devices, numDevices)); retVal != CL_SUCCESS) {
+        err.set(retVal);
+        return tracingScope.exit(nullptr);
+    }
+
     const auto inputContextHandle = NEO::LEO::findProperty<uintptr_t>(properties, CL_CONTEXT_L0_HANDLE_INTEL);
     const bool externalHandle = inputContextHandle.has_value();
 

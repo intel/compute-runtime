@@ -39,6 +39,14 @@ TEST(CreateContextTests, givenNullFuncNotifyWithUserDataWhenCreateContextThenRet
     EXPECT_EQ(CL_INVALID_VALUE, errcode);
 }
 
+TEST(CreateContextTests, givenNullDeviceInDeviceListWhenCreateContextThenReturnsCLInvalidDevice) {
+    cl_int errcode = CL_SUCCESS;
+    cl_device_id device = nullptr;
+    cl_context ctx = clCreateContext(nullptr, 1, &device, nullptr, nullptr, &errcode);
+    EXPECT_EQ(nullptr, ctx);
+    EXPECT_EQ(CL_INVALID_DEVICE, errcode);
+}
+
 TEST(RetainReleaseContextTests, givenNullContextWhenRetainContextThenReturnsCLInvalidContext) {
     auto retVal = clRetainContext(nullptr);
     EXPECT_EQ(CL_INVALID_CONTEXT, retVal);
