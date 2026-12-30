@@ -18,7 +18,7 @@
 #include "shared/test/common/helpers/stream_capture.h"
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/mocks/mock_device.h"
-#include "shared/test/common/mocks/mock_gmm_client_context_base.h"
+#include "shared/test/common/mocks/mock_gmm_client_context.h"
 #include "shared/test/common/mocks/mock_io_functions.h"
 #include "shared/test/common/mocks/mock_os_context.h"
 #include "shared/test/common/mocks/mock_product_helper.h"
@@ -351,6 +351,17 @@ TEST_F(WddmTests, GivengtSystemInfoSliceInfoHasEnabledSlicesAtHigherIndicesThenE
         auto hwInfo = *defaultHwInfo;
         setAdapterInfo(&hwInfo);
     }
+}
+
+TEST_F(WddmTests, givenGmmInitializationFailureWhenInitializingWddmThenFalseIsReturnedAndDependencyUnavailableErrorIsSet) {
+    auto gmmHelper = std::move(rootDeviceEnvironment->gmmHelper);
+    {
+        VariableBackup<decltype(GmmHelper::createGmmContextWrapperFunc)> createGmmContextBackup(&GmmHelper::createGmmContextWrapperFunc, GmmClientContext::create<MockGmmClientContextWithFailingInitialize>);
+        EXPECT_FALSE(wddm->init());
+    }
+    EXPECT_EQ(nullptr, rootDeviceEnvironment->getGmmHelper());
+    EXPECT_TRUE(executionEnvironment->isDependencyUnavailableError());
+    rootDeviceEnvironment->gmmHelper = std::move(gmmHelper);
 }
 
 TEST_F(WddmTests, GivenProperTopologyDataWhenInitializingWddmThenExpectTopologyMapCreateAndReturnTrue) {

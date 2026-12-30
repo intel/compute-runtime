@@ -128,13 +128,11 @@ void GmmHelper::forceAllResourcesUncached() {
     initMocsDefaults();
 }
 
-GmmHelper::GmmHelper(const RootDeviceEnvironment &rootDeviceEnvironmentArg) : rootDeviceEnvironment(rootDeviceEnvironmentArg) {
+GmmHelper::GmmHelper(const RootDeviceEnvironment &rootDeviceEnvironmentArg, std::unique_ptr<GmmClientContext> gmmClientContextArg)
+    : rootDeviceEnvironment(rootDeviceEnvironmentArg), gmmClientContext(std::move(gmmClientContextArg)) {
     auto hwInfo = getHardwareInfo();
     auto hwInfoAddressWidth = Math::log2(hwInfo->capabilityTable.gpuAddressSpace + 1);
     addressWidth = std::max(hwInfoAddressWidth, 48u);
-
-    gmmClientContext = GmmHelper::createGmmContextWrapperFunc(rootDeviceEnvironment);
-    UNRECOVERABLE_IF(!gmmClientContext);
 
     initMocsDefaults();
 }

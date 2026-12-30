@@ -9,6 +9,8 @@
 
 #include "shared/source/device/device.h"
 #include "shared/source/execution_environment/root_device_environment.h"
+#include "shared/source/gmm_helper/gmm_helper.h"
+#include "shared/source/helpers/options.h"
 #include "shared/source/memory_manager/memory_manager.h"
 #include "shared/source/os_interface/device_factory.h"
 #include "shared/source/os_interface/driver_info.h"
@@ -17,8 +19,10 @@
 #include "shared/source/os_interface/os_interface.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/default_hw_info.h"
+#include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/libult/linux/directory_linux.h"
 #include "shared/test/common/mocks/mock_driver_model.h"
+#include "shared/test/common/mocks/mock_gmm_client_context.h"
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
 
 TEST_F(DeviceFactoryLinuxTest, givenGetDeviceCallWhenItIsDoneThenOsInterfaceIsAllocatedAndItContainDrm) {
@@ -35,6 +39,27 @@ TEST_F(DeviceFactoryLinuxTest, whenDrmIsNotCretedThenPrepareDeviceEnvironmentsFa
 
     bool success = DeviceFactory::prepareDeviceEnvironments(executionEnvironment);
     EXPECT_FALSE(success);
+}
+
+TEST_F(DeviceFactoryLinuxTest, givenHardwareWithAubCsrWhenPrepareDeviceEnvironmentsIsCalledThenGmmIsInitializedAndAubDumpMemoryOperationsHandlerIsCreated) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.SetCommandStreamReceiver.set(static_cast<int32_t>(CommandStreamReceiverType::hardwareWithAub));
+    executionEnvironment.rootDeviceEnvironments[0]->gmmHelper.reset();
+
+    EXPECT_TRUE(DeviceFactory::prepareDeviceEnvironments(executionEnvironment));
+    EXPECT_NE(nullptr, executionEnvironment.rootDeviceEnvironments[0]->getGmmHelper());
+    EXPECT_NE(nullptr, executionEnvironment.rootDeviceEnvironments[0]->memoryOperationsInterface);
+    EXPECT_FALSE(executionEnvironment.isDependencyUnavailableError());
+}
+
+TEST_F(DeviceFactoryLinuxTest, givenHardwareWithAubCsrAndGmmInitializationFailureWhenPrepareDeviceEnvironmentsIsCalledThenFalseIsReturnedAndDependencyUnavailableErrorIsSet) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.SetCommandStreamReceiver.set(static_cast<int32_t>(CommandStreamReceiverType::hardwareWithAub));
+    executionEnvironment.rootDeviceEnvironments[0]->gmmHelper.reset();
+    VariableBackup<decltype(GmmHelper::createGmmContextWrapperFunc)> createGmmContextBackup(&GmmHelper::createGmmContextWrapperFunc, GmmClientContext::create<MockGmmClientContextWithFailingInitialize>);
+
+    EXPECT_FALSE(DeviceFactory::prepareDeviceEnvironments(executionEnvironment));
+    EXPECT_TRUE(executionEnvironment.isDependencyUnavailableError());
 }
 
 TEST(SortAndFilterDevicesDrmTest, whenSortingAndFilteringDevicesThenMemoryOperationHandlersHaveProperIndices) {

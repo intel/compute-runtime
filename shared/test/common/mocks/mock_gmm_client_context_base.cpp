@@ -38,9 +38,10 @@ uint8_t MockGmmClientContextBase::getMediaSurfaceStateCompressionFormat(GmmForma
     return compressionFormatToReturn;
 }
 
-void MockGmmClientContextBase::initialize(const RootDeviceEnvironment &rootDeviceEnvironment) {
+bool MockGmmClientContextBase::initialize(const RootDeviceEnvironment &rootDeviceEnvironment) {
     initializeCalled++;
     deviceHandle = 0x08;
     clientContext = {reinterpret_cast<GMM_CLIENT_CONTEXT *>(deviceHandle), [](auto) {}};
+    return true;
 };
 } // namespace NEO

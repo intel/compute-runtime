@@ -24,7 +24,7 @@ namespace NEO {
 
 GmmClientContext::~GmmClientContext() = default;
 
-void GmmClientContext::initialize(const RootDeviceEnvironment &rootDeviceEnvironment) {
+bool GmmClientContext::initialize(const RootDeviceEnvironment &rootDeviceEnvironment) {
     auto hardwareInfo = rootDeviceEnvironment.getHardwareInfo();
     _SKU_FEATURE_TABLE gmmFtrTable = {};
     _WA_TABLE gmmWaTable = {};
@@ -50,8 +50,9 @@ void GmmClientContext::initialize(const RootDeviceEnvironment &rootDeviceEnviron
     }
 
     auto ret = GmmInterface::initialize(&inArgs, &outArgs);
-
-    UNRECOVERABLE_IF(ret != GMM_SUCCESS);
+    if (ret != GMM_SUCCESS) {
+        return false;
+    }
 
     auto deleter = [](auto clientContextHandle) {
         GMM_INIT_OUT_ARGS outArgs;
@@ -59,6 +60,7 @@ void GmmClientContext::initialize(const RootDeviceEnvironment &rootDeviceEnviron
         GmmInterface::destroy(&outArgs);
     };
     clientContext = {outArgs.pGmmClientContext, deleter};
+    return true;
 }
 
 GMM_RESOURCE_INFO *GmmClientContext::createResInfoObject(GMM_RESCREATE_PARAMS *pCreateParams) {

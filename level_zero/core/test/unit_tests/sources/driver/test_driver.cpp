@@ -7,6 +7,7 @@
 
 #include "shared/source/device/sub_device.h"
 #include "shared/source/gmm_helper/gmm.h"
+#include "shared/source/gmm_helper/gmm_helper.h"
 #include "shared/source/gmm_helper/gmm_resource_usage_type.h"
 #include "shared/source/memory_manager/allocation_properties.h"
 #include "shared/source/memory_manager/external_memory_type.h"
@@ -27,6 +28,7 @@
 #include "shared/test/common/mocks/mock_device.h"
 #include "shared/test/common/mocks/mock_driver_model.h"
 #include "shared/test/common/mocks/mock_execution_environment.h"
+#include "shared/test/common/mocks/mock_gmm_client_context.h"
 #include "shared/test/common/mocks/mock_os_library.h"
 #include "shared/test/common/mocks/mock_product_helper.h"
 #include "shared/test/common/mocks/mock_sip.h"
@@ -1276,6 +1278,19 @@ TEST(DriverTest, givenInvalidCompilerEnvironmentThenDependencyUnavailableErrorIs
     Os::frontEndDllName = oldFclDllName;
 
     ASSERT_TRUE(globalDriverHandles->empty());
+}
+
+TEST(DriverTest, givenGmmInitializationFailureWhenInitializingDriverThenDependencyUnavailableErrorIsReturned) {
+    VariableBackup<UltHwConfig> backupUltHwConfig(&ultHwConfig);
+    ultHwConfig.useMockedPrepareDeviceEnvironmentsFunc = false;
+    VariableBackup<decltype(NEO::GmmHelper::createGmmContextWrapperFunc)> createGmmContextBackup(&NEO::GmmHelper::createGmmContextWrapperFunc, NEO::GmmClientContext::create<NEO::MockGmmClientContextWithFailingInitialize>);
+
+    ze_result_t result = ZE_RESULT_ERROR_UNINITIALIZED;
+    Driver driver;
+    driver.initialize(&result);
+
+    EXPECT_EQ(ZE_RESULT_ERROR_DEPENDENCY_UNAVAILABLE, result);
+    EXPECT_TRUE(globalDriverHandles->empty());
 }
 
 TEST(DriverTest, givenInvalidCompilerEnvironmentAndEnableProgramDebuggingWithValue2ThenDependencyUnavailableErrorIsReturned) {

@@ -1376,7 +1376,7 @@ TEST_F(MockExecutionEnvironmentGmmFixtureTest, givenGmmHelperWhenCreatedThenDefa
     RAIIProductHelperFactory<MockProductHelper> productHelper(*executionEnvironment->rootDeviceEnvironments[0]);
     VariableBackup<decltype(GmmHelper::createGmmContextWrapperFunc)> createGmmContextBackup(&GmmHelper::createGmmContextWrapperFunc, GmmClientContext::create<MocsQueryCapturingGmmClientContext>);
 
-    GmmHelper gmmHelper(*executionEnvironment->rootDeviceEnvironments[0]);
+    GmmHelper gmmHelper(*executionEnvironment->rootDeviceEnvironments[0], GmmHelper::createGmmContextWrapperFunc(*executionEnvironment->rootDeviceEnvironments[0]));
 
     const auto &mocsQueries = static_cast<MocsQueryCapturingGmmClientContext *>(gmmHelper.getClientContext())->mocsQueries;
     const GmmResourceUsageType expectedUsageTypes[] = {GmmResourceUsageType::oclBufferConst, GmmResourceUsageType::oclBuffer, GmmResourceUsageType::oclBufferCachelineMisaligned};
@@ -1392,7 +1392,7 @@ TEST_F(MockExecutionEnvironmentGmmFixtureTest, givenGmmHelperWhenCreatedThenDefa
 TEST_F(MockExecutionEnvironmentGmmFixtureTest, givenAllResourcesUncachedWhenInitializingMocsDefaultsThenUncachedUsageIsQueried) {
     RAIIProductHelperFactory<MockProductHelper> productHelper(*executionEnvironment->rootDeviceEnvironments[0]);
     VariableBackup<decltype(GmmHelper::createGmmContextWrapperFunc)> createGmmContextBackup(&GmmHelper::createGmmContextWrapperFunc, GmmClientContext::create<MocsQueryCapturingGmmClientContext>);
-    GmmHelper gmmHelper(*executionEnvironment->rootDeviceEnvironments[0]);
+    GmmHelper gmmHelper(*executionEnvironment->rootDeviceEnvironments[0], GmmHelper::createGmmContextWrapperFunc(*executionEnvironment->rootDeviceEnvironments[0]));
     auto &mocsQueries = static_cast<MocsQueryCapturingGmmClientContext *>(gmmHelper.getClientContext())->mocsQueries;
     mocsQueries.clear();
 
@@ -1437,7 +1437,7 @@ TEST_F(MockExecutionEnvironmentGmmFixtureTest, givenMocsDeferredToPatIndexWhenCr
     productHelper.mockProductHelper->deferMOCSToPatIndexResult = true;
     VariableBackup<decltype(GmmHelper::createGmmContextWrapperFunc)> createGmmContextBackup(&GmmHelper::createGmmContextWrapperFunc, GmmClientContext::create<MocsQueryCapturingGmmClientContext>);
 
-    GmmHelper gmmHelper(*executionEnvironment->rootDeviceEnvironments[0]);
+    GmmHelper gmmHelper(*executionEnvironment->rootDeviceEnvironments[0], GmmHelper::createGmmContextWrapperFunc(*executionEnvironment->rootDeviceEnvironments[0]));
 
     EXPECT_TRUE(static_cast<MocsQueryCapturingGmmClientContext *>(gmmHelper.getClientContext())->mocsQueries.empty());
     EXPECT_EQ(0u, gmmHelper.getL1EnabledMOCS());
@@ -1448,7 +1448,7 @@ TEST_F(MockExecutionEnvironmentGmmFixtureTest, givenMocsDeferredToPatIndexWhenCr
 TEST_F(MockExecutionEnvironmentGmmFixtureTest, givenCachingForHeapsDisabledOrEnabledWhenGettingHeapMocsThenMatchingCachedDefaultIsReturned) {
     DebugManagerStateRestore restore;
     RAIIProductHelperFactory<MockProductHelper> productHelper(*executionEnvironment->rootDeviceEnvironments[0]);
-    GmmHelper gmmHelper(*executionEnvironment->rootDeviceEnvironments[0]);
+    GmmHelper gmmHelper(*executionEnvironment->rootDeviceEnvironments[0], GmmHelper::createGmmContextWrapperFunc(*executionEnvironment->rootDeviceEnvironments[0]));
     ASSERT_NE(gmmHelper.getL3EnabledMOCS(), gmmHelper.getUncachedMOCS());
 
     EXPECT_EQ(gmmHelper.getL3EnabledMOCS(), gmmHelper.getHeapMOCS());

@@ -32,7 +32,7 @@ class GmmClientContext : public NonCopyableClass {
   public:
     GmmClientContext();
     MOCKABLE_VIRTUAL ~GmmClientContext();
-    MOCKABLE_VIRTUAL void initialize(const RootDeviceEnvironment &rootDeviceEnvironment);
+    MOCKABLE_VIRTUAL bool initialize(const RootDeviceEnvironment &rootDeviceEnvironment);
 
     MOCKABLE_VIRTUAL MEMORY_OBJECT_CONTROL_STATE cachePolicyGetMemoryObject(GmmResourceInfo &resourceInfo, GmmResourceUsageType usage);
     MOCKABLE_VIRTUAL uint32_t cachePolicyGetPATIndex(GmmResourceInfo &resourceInfo, GmmResourceUsageType usage, bool compressed, bool cpuCacheable);
@@ -52,7 +52,9 @@ class GmmClientContext : public NonCopyableClass {
     template <typename T>
     static std::unique_ptr<GmmClientContext> create(const RootDeviceEnvironment &rootDeviceEnvironment) {
         auto retVal = std::make_unique<T>();
-        retVal->initialize(rootDeviceEnvironment);
+        if (!retVal->initialize(rootDeviceEnvironment)) {
+            return nullptr;
+        }
         return retVal;
     }
 

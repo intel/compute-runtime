@@ -20,6 +20,7 @@
 #include "shared/source/debugger/debugger_l0.h"
 #include "shared/source/device/device.h"
 #include "shared/source/execution_environment/execution_environment.h"
+#include "shared/source/gmm_helper/client_context/gmm_client_context.h"
 #include "shared/source/gmm_helper/gmm_helper.h"
 #include "shared/source/gmm_helper/page_table_mngr.h"
 #include "shared/source/helpers/api_gfx_core_helper.h"
@@ -138,10 +139,18 @@ bool RootDeviceEnvironment::initAilConfiguration() {
     return true;
 }
 
-void RootDeviceEnvironment::initGmm() {
-    if (!gmmHelper) {
-        gmmHelper.reset(new GmmHelper(*this));
+bool RootDeviceEnvironment::initGmm() {
+    if (gmmHelper) {
+        return true;
     }
+    auto gmmClientContext = GmmHelper::createGmmContextWrapperFunc(*this);
+    if (!gmmClientContext) {
+        PRINT_STRING(debugManager.flags.PrintDebugMessages.get(), stderr, "Failed to initialize gmmlib.\n");
+        executionEnvironment.setDependencyUnavailableError(true);
+        return false;
+    }
+    gmmHelper = std::make_unique<GmmHelper>(*this, std::move(gmmClientContext));
+    return true;
 }
 
 void RootDeviceEnvironment::initOsTime() {

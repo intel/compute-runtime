@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2018-2022 Intel Corporation
+ * Copyright (C) 2018-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -12,5 +12,12 @@ namespace NEO {
 class MockGmmClientContext : public MockGmmClientContextBase {
   public:
     using MockGmmClientContextBase::MockGmmClientContextBase;
+};
+
+class MockGmmClientContextWithFailingInitialize : public MockGmmClientContext {
+  public:
+    bool initialize(const RootDeviceEnvironment &rootDeviceEnvironment) override {
+        return false;
+    }
 };
 } // namespace NEO

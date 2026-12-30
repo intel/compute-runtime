@@ -140,7 +140,9 @@ bool DeviceFactory::prepareDeviceEnvironmentsForProductFamilyOverride(ExecutionE
             auto csrType = static_cast<CommandStreamReceiverType>(debugManager.flags.SetCommandStreamReceiver.get());
             auto &gfxCoreHelper = rootDeviceEnvironment.getHelper<GfxCoreHelper>();
             auto localMemoryEnabled = gfxCoreHelper.getEnableLocalMemory(*hardwareInfo);
-            rootDeviceEnvironment.initGmm();
+            if (!rootDeviceEnvironment.initGmm()) {
+                return false;
+            }
             rootDeviceEnvironment.initAubCenter(localMemoryEnabled, "", csrType);
             auto aubCenter = rootDeviceEnvironment.aubCenter.get();
             auto opsHandler = std::make_unique<AubMemoryOperationsHandler>(*aubCenter);
@@ -263,9 +265,7 @@ static bool initHwDeviceIdResources(ExecutionEnvironment &executionEnvironment,
         executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->getMutableHardwareInfo()->featureTable.regionCount = static_cast<uint32_t>(debugManager.flags.OverrideRegionCount.get());
     }
 
-    executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->initGmm();
-
-    return true;
+    return executionEnvironment.rootDeviceEnvironments[rootDeviceIndex]->initGmm();
 }
 
 void dropLeoRootDeviceEnvironments(ExecutionEnvironment &executionEnvironment) {
@@ -298,6 +298,7 @@ bool DeviceFactory::prepareDeviceEnvironments(ExecutionEnvironment &executionEnv
 
     for (auto &hwDeviceId : hwDeviceIds) {
         if (initHwDeviceIdResources(executionEnvironment, std::move(hwDeviceId), rootDeviceIndex) == false) {
+            executionEnvironment.rootDeviceEnvironments[rootDeviceIndex] = std::make_unique<RootDeviceEnvironment>(executionEnvironment, rootDeviceIndex);
             continue;
         }
 

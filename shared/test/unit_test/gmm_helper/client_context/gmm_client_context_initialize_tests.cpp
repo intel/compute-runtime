@@ -59,8 +59,17 @@ TEST(GmmClientContextTest, whenInitializeIsCalledThenClientContextHandleIsSet) {
     MockExecutionEnvironment executionEnvironment{hwInfo};
 
     GmmClientContext clientContext{};
-    clientContext.initialize(*executionEnvironment.rootDeviceEnvironments[0]);
+    EXPECT_TRUE(clientContext.initialize(*executionEnvironment.rootDeviceEnvironments[0]));
     EXPECT_NE(nullptr, clientContext.getHandle());
+}
+
+TEST(GmmClientContextTest, givenGmmlibInitializationFailureWhenCreateIsCalledThenNullptrIsReturned) {
+    MockExecutionEnvironment executionEnvironment{defaultHwInfo.get()};
+    auto &rootDeviceEnvironment = *executionEnvironment.rootDeviceEnvironments[0];
+    rootDeviceEnvironment.getMutableHardwareInfo()->platform.eProductFamily = IGFX_UNKNOWN;
+    rootDeviceEnvironment.getMutableHardwareInfo()->platform.ePCHProductFamily = PCH_UNKNOWN;
+
+    EXPECT_EQ(nullptr, GmmClientContext::create<GmmClientContext>(rootDeviceEnvironment));
 }
 
 TEST(GmmClientContextTest, givenNoOsInterfaceWhenIntializeIsCalledThenProperFlagsArePassedToGmmlib) {

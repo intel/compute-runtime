@@ -192,7 +192,9 @@ bool Wddm::init() {
         hardwareInfo->featureTable.flags.ftrMultiTileArch = false;
     }
 
-    rootDeviceEnvironment.initGmm();
+    if (!rootDeviceEnvironment.initGmm()) {
+        return false;
+    }
     this->rootDeviceEnvironment.getGmmClientContext()->setHandleAllocator(this->hwDeviceId->getUmKmDataTranslator()->createGmmHandleAllocator());
 
     auto wddmVersion = getWddmVersion();

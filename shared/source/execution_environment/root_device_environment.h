@@ -70,7 +70,7 @@ struct RootDeviceEnvironment : NonCopyableClass {
     MOCKABLE_VIRTUAL void initAubCenter(bool localMemoryEnabled, const std::string &aubFileName, CommandStreamReceiverType csrType);
     MOCKABLE_VIRTUAL bool initOsInterface(std::unique_ptr<HwDeviceId> &&hwDeviceId, uint32_t rootDeviceIndex);
     void initOsTime();
-    void initGmm();
+    bool initGmm();
     void initDebuggerL0(Device *neoDevice);
     void initWaitUtils();
     MOCKABLE_VIRTUAL void initDummyAllocation();

@@ -23,7 +23,7 @@ struct RootDeviceEnvironment;
 class GmmHelper {
   public:
     GmmHelper() = delete;
-    GmmHelper(const RootDeviceEnvironment &rootDeviceEnvironment);
+    GmmHelper(const RootDeviceEnvironment &rootDeviceEnvironment, std::unique_ptr<GmmClientContext> gmmClientContext);
     MOCKABLE_VIRTUAL ~GmmHelper();
 
     const HardwareInfo *getHardwareInfo();

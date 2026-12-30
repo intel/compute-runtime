@@ -5,6 +5,7 @@
  *
  */
 
+#include "shared/source/gmm_helper/gmm_helper.h"
 #include "shared/source/helpers/constants.h"
 #include "shared/source/helpers/product_config_helper.h"
 #include "shared/source/memory_manager/memory_manager.h"
@@ -20,8 +21,10 @@
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/mocks/mock_driver_model.h"
 #include "shared/test/common/mocks/mock_execution_environment.h"
+#include "shared/test/common/mocks/mock_gmm_client_context.h"
 #include "shared/test/common/mocks/mock_product_helper.h"
 #include "shared/test/common/test_macros/hw_test.h"
+#include "shared/test/common/utilities/destructor_counted.h"
 
 using namespace NEO;
 
@@ -164,10 +167,8 @@ TEST_F(DeviceFactoryTests, givenMultipleDevicesWhenInitializeResourcesSucceedsFo
     rootDeviceEnvironment0->initOsInterfaceResults.push_back(true);
     rootDeviceEnvironment0->initOsInterfaceExpectedCallCount = 1u;
 
-    // making rootDeviceEnvironment1 returning false on first call and true on second call
     rootDeviceEnvironment1->initOsInterfaceResults.push_back(false);
-    rootDeviceEnvironment1->initOsInterfaceResults.push_back(true);
-    rootDeviceEnvironment1->initOsInterfaceExpectedCallCount = 2u;
+    rootDeviceEnvironment1->initOsInterfaceExpectedCallCount = 1u;
 
     rootDeviceEnvironment2->initOsInterfaceExpectedCallCount = 0u;
 
@@ -177,7 +178,28 @@ TEST_F(DeviceFactoryTests, givenMultipleDevicesWhenInitializeResourcesSucceedsFo
     EXPECT_EQ(2u, executionEnvironment.rootDeviceEnvironments.size());
 
     EXPECT_EQ(1u, rootDeviceEnvironment0->initOsInterfaceCalled);
-    EXPECT_EQ(2u, rootDeviceEnvironment1->initOsInterfaceCalled);
+    EXPECT_NE(nullptr, executionEnvironment.rootDeviceEnvironments[1]->osInterface);
+}
+
+TEST_F(DeviceFactoryTests, givenDeviceInitializationFailureAfterGmmInitializationWhenPrepareDeviceEnvironmentsIsCalledThenFailedRootDeviceEnvironmentIsReleasedAndNextDeviceIsInitializedInFreshRootDeviceEnvironment) {
+    debugManager.flags.CreateMultipleRootDevices.set(2);
+    MockExecutionEnvironment executionEnvironment(defaultHwInfo.get(), true, 2u);
+    auto failingRootDeviceEnvironment = static_cast<MockRootDeviceEnvironment *>(executionEnvironment.rootDeviceEnvironments[0].get());
+    failingRootDeviceEnvironment->initOsInterfaceResults.push_back(false);
+    failingRootDeviceEnvironment->initOsInterfaceExpectedCallCount = 1u;
+    uint32_t destructorId = 0u;
+    failingRootDeviceEnvironment->gmmHelper = std::make_unique<DestructorCounted<GmmHelper, 0>>(destructorId, *failingRootDeviceEnvironment, GmmHelper::createGmmContextWrapperFunc(*failingRootDeviceEnvironment));
+    static_cast<MockRootDeviceEnvironment *>(executionEnvironment.rootDeviceEnvironments[1].get())->initOsInterfaceExpectedCallCount = 0u;
+
+    EXPECT_TRUE(DeviceFactory::prepareDeviceEnvironments(executionEnvironment));
+
+    EXPECT_EQ(1u, destructorId);
+    ASSERT_EQ(1u, executionEnvironment.rootDeviceEnvironments.size());
+    auto &rootDeviceEnvironment = *executionEnvironment.rootDeviceEnvironments[0];
+    EXPECT_EQ(0u, rootDeviceEnvironment.getRootDeviceIndex());
+    EXPECT_NE(nullptr, rootDeviceEnvironment.osInterface);
+    EXPECT_NE(nullptr, rootDeviceEnvironment.getGmmHelper());
+    EXPECT_FALSE(executionEnvironment.isDependencyUnavailableError());
 }
 
 class MockExecutionEnvironmentConfigureCssMode : public MockExecutionEnvironment {
@@ -228,18 +250,41 @@ TEST_F(DeviceFactoryTests, givenMultipleDevicesWhenInitializeResourcesFailsForAl
     auto rootDeviceEnvironment1 = static_cast<MockRootDeviceEnvironment *>(executionEnvironment.rootDeviceEnvironments[1].get());
     auto rootDeviceEnvironment2 = static_cast<MockRootDeviceEnvironment *>(executionEnvironment.rootDeviceEnvironments[2].get());
 
-    // making root device environment failing three times (once per device)
     rootDeviceEnvironment0->initOsInterfaceResults.push_back(false);
-    rootDeviceEnvironment0->initOsInterfaceResults.push_back(false);
-    rootDeviceEnvironment0->initOsInterfaceResults.push_back(false);
-    rootDeviceEnvironment0->initOsInterfaceExpectedCallCount = 3u;
+    rootDeviceEnvironment0->initOsInterfaceExpectedCallCount = 1u;
     rootDeviceEnvironment1->initOsInterfaceExpectedCallCount = 0u;
     rootDeviceEnvironment2->initOsInterfaceExpectedCallCount = 0u;
+    VariableBackup<decltype(GmmHelper::createGmmContextWrapperFunc)> createGmmContextBackup(&GmmHelper::createGmmContextWrapperFunc, GmmClientContext::create<MockGmmClientContextWithFailingInitialize>);
 
     bool success = DeviceFactory::prepareDeviceEnvironments(executionEnvironment);
     EXPECT_FALSE(success);
 
     EXPECT_EQ(0u, executionEnvironment.rootDeviceEnvironments.size());
+    EXPECT_TRUE(executionEnvironment.isDependencyUnavailableError());
+}
+
+TEST_F(DeviceFactoryTests, givenGmmInitializationFailureWhenPrepareDeviceEnvironmentsIsCalledThenFalseIsReturnedAndDependencyUnavailableErrorIsSet) {
+    debugManager.flags.CreateMultipleRootDevices.set(1);
+    MockExecutionEnvironment executionEnvironment(defaultHwInfo.get(), true, 1u);
+    auto rootDeviceEnvironment = static_cast<MockRootDeviceEnvironment *>(executionEnvironment.rootDeviceEnvironments[0].get());
+    rootDeviceEnvironment->initOsInterfaceResults.push_back(true);
+    rootDeviceEnvironment->gmmHelper.reset();
+    VariableBackup<decltype(GmmHelper::createGmmContextWrapperFunc)> createGmmContextBackup(&GmmHelper::createGmmContextWrapperFunc, GmmClientContext::create<MockGmmClientContextWithFailingInitialize>);
+
+    EXPECT_FALSE(DeviceFactory::prepareDeviceEnvironments(executionEnvironment));
+    EXPECT_TRUE(executionEnvironment.rootDeviceEnvironments.empty());
+    EXPECT_TRUE(executionEnvironment.isDependencyUnavailableError());
+}
+
+TEST_F(DeviceFactoryTests, givenGmmInitializationFailureAndAubModeWhenPrepareDeviceEnvironmentsForProductFamilyOverrideIsCalledThenFalseIsReturnedAndDependencyUnavailableErrorIsSet) {
+    debugManager.flags.SetCommandStreamReceiver.set(static_cast<int32_t>(CommandStreamReceiverType::aub));
+    MockExecutionEnvironment executionEnvironment(defaultHwInfo.get());
+    executionEnvironment.rootDeviceEnvironments[0]->gmmHelper.reset();
+    VariableBackup<decltype(GmmHelper::createGmmContextWrapperFunc)> createGmmContextBackup(&GmmHelper::createGmmContextWrapperFunc, GmmClientContext::create<MockGmmClientContextWithFailingInitialize>);
+
+    EXPECT_FALSE(DeviceFactory::prepareDeviceEnvironmentsForProductFamilyOverride(executionEnvironment));
+    EXPECT_EQ(nullptr, executionEnvironment.rootDeviceEnvironments[0]->getGmmHelper());
+    EXPECT_TRUE(executionEnvironment.isDependencyUnavailableError());
 }
 
 TEST_F(DeviceFactoryTests, givenFailedAilInitializationResultWhenPrepareDeviceEnvironmentsIsCalledThenReturnFalse) {

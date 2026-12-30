@@ -18,7 +18,8 @@ namespace NEO {
 
 struct ResourceMocsQueryEnvironment {
     ResourceMocsQueryEnvironment() : productHelperBackup(getRootDeviceEnvironment()) {
-        getRootDeviceEnvironment().gmmHelper = std::make_unique<GmmHelper>(getRootDeviceEnvironment());
+        getRootDeviceEnvironment().gmmHelper.reset();
+        getRootDeviceEnvironment().initGmm();
     }
 
     RootDeviceEnvironment &getRootDeviceEnvironment() {

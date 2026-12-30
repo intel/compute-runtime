@@ -5,12 +5,14 @@
  *
  */
 
+#include "shared/source/gmm_helper/gmm_helper.h"
 #include "shared/source/os_interface/device_factory.h"
 #include "shared/source/os_interface/os_library.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/ult_hw_config.h"
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/mocks/mock_execution_environment.h"
+#include "shared/test/common/mocks/mock_gmm_client_context.h"
 #include "shared/test/common/mocks/mock_io_functions.h"
 #include "shared/test/common/mocks/mock_os_library.h"
 
@@ -67,6 +69,24 @@ TEST(clGetPlatformIDsNegativeTests, GivenFailedInitializationWhenGettingPlatform
     cl_uint numPlatforms = 0;
 
     retVal = clGetPlatformIDs(1, &platformRet, &numPlatforms);
+
+    EXPECT_EQ(CL_OUT_OF_HOST_MEMORY, retVal);
+    EXPECT_EQ(0u, numPlatforms);
+    EXPECT_EQ(nullptr, platformRet);
+
+    platformsImpl->clear();
+}
+
+TEST(clGetPlatformIDsNegativeTests, givenGmmInitializationFailureWhenGettingPlatformIdsThenClOutOfHostMemoryErrorIsReturnedAndNoPlatformIsExposed) {
+    platformsImpl->clear();
+    VariableBackup<UltHwConfig> backup{&ultHwConfig};
+    ultHwConfig.useMockedPrepareDeviceEnvironmentsFunc = false;
+    VariableBackup<decltype(GmmHelper::createGmmContextWrapperFunc)> createGmmContextBackup(&GmmHelper::createGmmContextWrapperFunc, GmmClientContext::create<MockGmmClientContextWithFailingInitialize>);
+
+    cl_platform_id platformRet = nullptr;
+    cl_uint numPlatforms = 0;
+
+    auto retVal = clGetPlatformIDs(1, &platformRet, &numPlatforms);
 
     EXPECT_EQ(CL_OUT_OF_HOST_MEMORY, retVal);
     EXPECT_EQ(0u, numPlatforms);

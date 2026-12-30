@@ -32,6 +32,7 @@
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/helpers/raii_gfx_core_helper.h"
 #include "shared/test/common/helpers/stream_capture.h"
+#include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/mocks/mock_ail_configuration.h"
 #include "shared/test/common/mocks/mock_allocation_properties.h"
 #include "shared/test/common/mocks/mock_aub_manager.h"
@@ -40,6 +41,7 @@
 #include "shared/test/common/mocks/mock_execution_environment.h"
 #include "shared/test/common/mocks/mock_gfx_core_helper.h"
 #include "shared/test/common/mocks/mock_gmm.h"
+#include "shared/test/common/mocks/mock_gmm_client_context.h"
 #include "shared/test/common/mocks/mock_io_functions.h"
 #include "shared/test/common/mocks/mock_memory_manager.h"
 #include "shared/test/common/mocks/mock_memory_operations_handler.h"
@@ -453,7 +455,7 @@ TEST(ExecutionEnvironment, givenExecutionEnvironmentWithVariousMembersWhenItIsDe
         DirectSubmissionControllerMock(uint32_t &destructorId) : DestructorCounted(destructorId) {}
     };
     struct GmmHelperMock : public DestructorCounted<GmmHelper, 5> {
-        GmmHelperMock(uint32_t &destructorId, const RootDeviceEnvironment &rootDeviceEnvironment) : DestructorCounted(destructorId, rootDeviceEnvironment) {}
+        GmmHelperMock(uint32_t &destructorId, const RootDeviceEnvironment &rootDeviceEnvironment) : DestructorCounted(destructorId, rootDeviceEnvironment, GmmHelper::createGmmContextWrapperFunc(rootDeviceEnvironment)) {}
     };
     struct OsInterfaceMock : public DestructorCounted<OSInterface, 4> {
         OsInterfaceMock(uint32_t &destructorId) : DestructorCounted(destructorId) {}
@@ -722,7 +724,7 @@ struct ExecutionEnvironmentTeardownTest : public ::testing::Test {
         GmmMock(uint32_t &destructorId, GmmHelper *gmmHelper) : DestructorCounted(destructorId, gmmHelper) {}
     };
     struct GmmHelperMock : public DestructorCounted<GmmHelper, 1> {
-        GmmHelperMock(uint32_t &destructorId, const RootDeviceEnvironment &rootDeviceEnvironment) : DestructorCounted(destructorId, rootDeviceEnvironment) {}
+        GmmHelperMock(uint32_t &destructorId, const RootDeviceEnvironment &rootDeviceEnvironment) : DestructorCounted(destructorId, rootDeviceEnvironment, GmmHelper::createGmmContextWrapperFunc(rootDeviceEnvironment)) {}
     };
 
     void SetUp() override {
@@ -855,6 +857,45 @@ TEST(ExecutionEnvironment, givenExecutionEnvironmentWhenSetDevicePermissionError
 
     executionEnvironment.setDevicePermissionError(false);
     EXPECT_FALSE(executionEnvironment.isDevicePermissionError());
+}
+
+TEST(RootDeviceEnvironmentGmmTest, givenGmmHelperAlreadyCreatedWhenInitGmmIsCalledThenTrueIsReturnedAndGmmHelperIsKept) {
+    MockExecutionEnvironment executionEnvironment;
+    auto &rootDeviceEnvironment = *executionEnvironment.rootDeviceEnvironments[0];
+    auto gmmHelper = rootDeviceEnvironment.getGmmHelper();
+    ASSERT_NE(nullptr, gmmHelper);
+
+    EXPECT_TRUE(rootDeviceEnvironment.initGmm());
+    EXPECT_EQ(gmmHelper, rootDeviceEnvironment.getGmmHelper());
+    EXPECT_FALSE(executionEnvironment.isDependencyUnavailableError());
+}
+
+TEST(RootDeviceEnvironmentGmmTest, givenNoGmmHelperWhenInitGmmIsCalledThenTrueIsReturnedAndGmmHelperIsCreated) {
+    MockExecutionEnvironment executionEnvironment;
+    auto &rootDeviceEnvironment = *executionEnvironment.rootDeviceEnvironments[0];
+    rootDeviceEnvironment.gmmHelper.reset();
+
+    EXPECT_TRUE(rootDeviceEnvironment.initGmm());
+    EXPECT_NE(nullptr, rootDeviceEnvironment.getGmmHelper());
+    EXPECT_FALSE(executionEnvironment.isDependencyUnavailableError());
+}
+
+TEST(RootDeviceEnvironmentGmmTest, givenGmmClientContextInitializationFailureWhenInitGmmIsCalledThenFalseIsReturnedAndDependencyUnavailableErrorIsSet) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.PrintDebugMessages.set(1);
+    MockExecutionEnvironment executionEnvironment;
+    auto &rootDeviceEnvironment = *executionEnvironment.rootDeviceEnvironments[0];
+    rootDeviceEnvironment.gmmHelper.reset();
+    VariableBackup<decltype(GmmHelper::createGmmContextWrapperFunc)> createGmmContextBackup(&GmmHelper::createGmmContextWrapperFunc, GmmClientContext::create<MockGmmClientContextWithFailingInitialize>);
+
+    StreamCapture capture;
+    capture.captureStderr();
+    EXPECT_FALSE(rootDeviceEnvironment.initGmm());
+    auto output = capture.getCapturedStderr();
+
+    EXPECT_EQ(nullptr, rootDeviceEnvironment.getGmmHelper());
+    EXPECT_TRUE(executionEnvironment.isDependencyUnavailableError());
+    EXPECT_EQ("Failed to initialize gmmlib.\n", output);
 }
 
 TEST(ExecutionEnvironment, givenExecutionEnvironmentWhenSetResourceDecompressionEnabledIsCalledThenCorrectValueIsReturned) {

@@ -22,7 +22,7 @@ class MockGmmClientContextBase : public GmmClientContext {
         static constexpr uint32_t twoWayCoherent = 3;
         static constexpr uint32_t error = GMM_PAT_ERROR;
     };
-    void initialize(const RootDeviceEnvironment &rootDeviceEnvironment) override;
+    bool initialize(const RootDeviceEnvironment &rootDeviceEnvironment) override;
     MEMORY_OBJECT_CONTROL_STATE cachePolicyGetMemoryObject(GmmResourceInfo &resourceInfo, GmmResourceUsageType usage) override;
     uint32_t cachePolicyGetPATIndex(GmmResourceInfo &resourceInfo, GmmResourceUsageType usage, bool compressed, bool cpuCacheable) override;
     GMM_RESOURCE_INFO *createResInfoObject(GMM_RESCREATE_PARAMS *pCreateParams) override;
