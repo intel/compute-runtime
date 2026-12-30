@@ -5239,6 +5239,37 @@ HWCMDTEST_F(IGFX_GEN12LP_CORE, TimestampEventCreate, givenEventTimestampsWhenQue
     EXPECT_EQ(data.globalEnd, result.global.kernelEnd);
 }
 
+TEST_F(TimestampEventCreate, givenEventWith64BitTimestampsWhenQueryKernelTimestampThenFullTimestampValuesAreReturned) {
+    ze_event_desc_t event64Desc = eventDesc;
+    event64Desc.index = 1;
+    ze_result_t result = ZE_RESULT_SUCCESS;
+    auto event64 = std::unique_ptr<Event>(static_cast<Event *>(L0::Event::create<uint64_t>(eventPool.get(), &event64Desc, device, result)));
+    ASSERT_NE(nullptr, event64);
+
+    using TimestampPackets64 = NEO::TimestampPackets<uint64_t, NEO::TimestampPacketConstants::preferredPacketCount>;
+    constexpr size_t timestampsPerPacket = TimestampPackets64::getSinglePacketSize() / sizeof(uint64_t);
+    constexpr uint64_t contextStart = (1ull << 32) + 1u;
+    constexpr uint64_t globalStart = (2ull << 32) + 3u;
+    constexpr uint64_t contextEnd = (3ull << 32) + 2u;
+    constexpr uint64_t globalEnd = (4ull << 32) + 4u;
+    std::vector<uint64_t> packets(event64->getMaxPacketsCount() * timestampsPerPacket, 0u);
+    packets[TimestampPackets64::getContextStartOffset() / sizeof(uint64_t)] = contextStart;
+    packets[TimestampPackets64::getGlobalStartOffset() / sizeof(uint64_t)] = globalStart;
+    packets[TimestampPackets64::getContextEndOffset() / sizeof(uint64_t)] = contextEnd;
+    packets[TimestampPackets64::getGlobalEndOffset() / sizeof(uint64_t)] = globalEnd;
+    event64->hostAddressFromPool = packets.data();
+
+    ze_kernel_timestamp_result_t timestamps = {};
+    EXPECT_EQ(ZE_RESULT_SUCCESS, event64->queryKernelTimestamp(&timestamps));
+
+    EXPECT_EQ(globalStart, timestamps.global.kernelStart);
+    EXPECT_EQ(globalEnd, timestamps.global.kernelEnd);
+    if (device->getGfxCoreHelper().useOnlyGlobalTimestamps() == false) {
+        EXPECT_EQ(contextStart, timestamps.context.kernelStart);
+        EXPECT_EQ(contextEnd, timestamps.context.kernelEnd);
+    }
+}
+
 HWTEST_F(TimestampEventCreate, givenOverflowingTimeStampDataOnMultiplePacketsWhenQueryKernelTimestampIsCalledOverflowIsObserved) {
     typename MockTimestampPackets32::Packet packetData[3] = {};
     event->hostAddressFromPool = packetData;

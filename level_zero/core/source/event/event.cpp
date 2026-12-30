@@ -108,17 +108,22 @@ KernelEventCompletionData::TimestampPacketsT &KernelEventCompletionData::getTime
 }
 
 void KernelEventCompletionData::assignDataToAllTimestamps(uint32_t packetIndex, const void *source, size_t timestampTagSize) {
-    withTimestampTagType(timestampTagSize, [&](auto tag) {
-        using SourceTimestampPacketsT = TimestampPacketsForTag<decltype(tag)>;
-        auto readTag = [source](size_t offset) -> uint64_t { return *static_cast<const decltype(tag) *>(ptrOffset(source, offset)); };
+    if (timestampTagSize == sizeof(TimestampPacketsT::ValueT)) {
+        getTimestampPackets().assignDataToAllTimestamps(packetIndex, source);
+        return;
+    }
 
-        std::array<uint64_t, TimestampPacketsT::getSinglePacketSize() / sizeof(uint64_t)> packet{};
-        packet[TimestampPacketsT::getContextStartOffset() / sizeof(uint64_t)] = readTag(SourceTimestampPacketsT::getContextStartOffset());
-        packet[TimestampPacketsT::getGlobalStartOffset() / sizeof(uint64_t)] = readTag(SourceTimestampPacketsT::getGlobalStartOffset());
-        packet[TimestampPacketsT::getContextEndOffset() / sizeof(uint64_t)] = readTag(SourceTimestampPacketsT::getContextEndOffset());
-        packet[TimestampPacketsT::getGlobalEndOffset() / sizeof(uint64_t)] = readTag(SourceTimestampPacketsT::getGlobalEndOffset());
-        getTimestampPackets().assignDataToAllTimestamps(packetIndex, packet.data());
-    });
+    using SourceTimestampPacketsT = TimestampPacketsForTag<uint32_t>;
+    std::array<uint32_t, SourceTimestampPacketsT::getSinglePacketSize() / sizeof(uint32_t)> sourcePacket;
+    memcpy_s(sourcePacket.data(), sizeof(sourcePacket), source, sizeof(sourcePacket));
+    auto readTag = [&sourcePacket](size_t offset) -> uint64_t { return sourcePacket[offset / sizeof(uint32_t)]; };
+
+    std::array<uint64_t, TimestampPacketsT::getSinglePacketSize() / sizeof(uint64_t)> packet{};
+    packet[TimestampPacketsT::getContextStartOffset() / sizeof(uint64_t)] = readTag(SourceTimestampPacketsT::getContextStartOffset());
+    packet[TimestampPacketsT::getGlobalStartOffset() / sizeof(uint64_t)] = readTag(SourceTimestampPacketsT::getGlobalStartOffset());
+    packet[TimestampPacketsT::getContextEndOffset() / sizeof(uint64_t)] = readTag(SourceTimestampPacketsT::getContextEndOffset());
+    packet[TimestampPacketsT::getGlobalEndOffset() / sizeof(uint64_t)] = readTag(SourceTimestampPacketsT::getGlobalEndOffset());
+    getTimestampPackets().assignDataToAllTimestamps(packetIndex, packet.data());
 }
 
 uint64_t KernelEventCompletionData::getContextStartValue(uint32_t packetIndex) { return getTimestampPackets().getContextStartValue(packetIndex); }
