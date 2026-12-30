@@ -710,14 +710,22 @@ GraphicsAllocation *DrmMemoryManager::allocateUSMHostGraphicsMemory(const Alloca
     const bool gpuAddressEqualsHostPtr = allocationData.type != AllocationType::svmCpu;
     const bool hostPtrRangePageAligned = isAligned<MemoryConstants::pageSize>(allocationData.hostPtr) && isAligned<MemoryConstants::pageSize>(allocationData.size);
     if (usmHostPtrFragmentsEnabled && gpuAddressEqualsHostPtr && !hostPtrRangePageAligned) {
-        auto hostPtrManagerLock = hostPtrManager->obtainOwnership();
         const auto importStart = reinterpret_cast<uintptr_t>(allocationData.hostPtr);
+        const auto importKey = std::make_pair(allocationData.rootDeviceIndex, importStart);
+        auto hostPtrManagerLock = hostPtrManager->obtainOwnership();
         if (overlapsFragmentBackedImport(allocationData.rootDeviceIndex, importStart, allocationData.size)) {
             return nullptr;
         }
+        if (!fragmentBackedImportRanges.emplace(importKey, std::make_pair(importStart + allocationData.size, nullptr)).second) {
+            return nullptr;
+        }
+        hostPtrManagerLock.unlock();
         auto allocation = allocateUSMHostGraphicsMemoryFromFragments(allocationData);
+        hostPtrManagerLock.lock();
         if (allocation) {
-            fragmentBackedImportRanges.emplace(std::make_pair(allocationData.rootDeviceIndex, importStart), std::make_pair(importStart + allocationData.size, allocation));
+            fragmentBackedImportRanges[importKey].second = allocation;
+        } else {
+            fragmentBackedImportRanges.erase(importKey);
         }
         return allocation;
     }

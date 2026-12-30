@@ -242,22 +242,6 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTest, givenUserptrCoherencyRequiredAndUncache
     memoryManager->unreference(bo, false);
 }
 
-struct DrmMemoryManagerUsmHostPtrFragmentsFixture : public DrmMemoryManagerFixture {
-    template <typename GfxFamily>
-    void setUpT() {
-        debugManager.flags.EnableUsmHostPtrFragments.set(1);
-        DrmMemoryManagerFixture::setUpT<GfxFamily>();
-    }
-
-    template <typename GfxFamily>
-    void tearDownT() {
-        DrmMemoryManagerFixture::tearDownT<GfxFamily>();
-    }
-
-    DebugManagerStateRestore restorer;
-    void *const hostPtrBase = reinterpret_cast<void *>(0x100000);
-};
-
 using DrmMemoryManagerUsmHostPtrFragmentsTests = Test<DrmMemoryManagerUsmHostPtrFragmentsFixture>;
 
 HWTEST_TEMPLATED_F(DrmMemoryManagerUSMHostAllocationTests, givenDefaultSettingsWhenAllocatingUnalignedExternalHostPtrThenSingleBufferObjectStartsAtHostPtrWithoutOffset) {
@@ -400,10 +384,10 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerUsmHostPtrFragmentsTests, givenUsmHostAllocat
     memoryManager->freeGraphicsMemoryImpl(secondAlloc);
 }
 
-HWTEST_TEMPLATED_F(DrmMemoryManagerUsmHostPtrFragmentsTests, givenUsmHostAllocationWhoseFragmentIsBiggerThanStoredFragmentWhenAllocatingThenAllocationFails) {
-    mock->ioctlExpected.gemUserptr = 1;
-    mock->ioctlExpected.gemWait = 1;
-    mock->ioctlExpected.gemClose = 1;
+HWTEST_TEMPLATED_F(DrmMemoryManagerUsmHostPtrFragmentsTests, givenUsmHostAllocationWhoseFragmentIsBiggerThanStoredFragmentWhenAllocatingThenAllocationFailsUntilStoredFragmentIsReleased) {
+    mock->ioctlExpected.gemUserptr = 4;
+    mock->ioctlExpected.gemWait = 4;
+    mock->ioctlExpected.gemClose = 4;
 
     AllocationData allocationData;
     allocationData.size = MemoryConstants::pageSize;
@@ -420,6 +404,30 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerUsmHostPtrFragmentsTests, givenUsmHostAllocat
     EXPECT_EQ(1u, static_cast<MockHostPtrManager *>(memoryManager->getHostPtrManager())->getFragmentCount());
 
     memoryManager->freeGraphicsMemoryImpl(storedAlloc);
+    auto usmHostAlloc = memoryManager->allocateGraphicsMemory(allocationData);
+    ASSERT_NE(nullptr, usmHostAlloc);
+    EXPECT_EQ(3u, usmHostAlloc->getFragmentCount());
+
+    memoryManager->freeGraphicsMemoryImpl(usmHostAlloc);
+}
+
+HWTEST_TEMPLATED_F(DrmMemoryManagerUsmHostPtrFragmentsTests, givenUsmHostAllocationBackedByFragmentsWhenAllocatingZeroSizedUsmHostAllocationAtSameAddressThenAllocationFails) {
+    mock->ioctlExpected.gemUserptr = 1;
+    mock->ioctlExpected.gemWait = 1;
+    mock->ioctlExpected.gemClose = 1;
+
+    AllocationData allocationData;
+    allocationData.size = 0x100;
+    allocationData.rootDeviceIndex = rootDeviceIndex;
+    allocationData.flags.isUSMHostAllocation = true;
+    allocationData.hostPtr = ptrOffset(hostPtrBase, 0x40);
+    auto usmHostAlloc = memoryManager->allocateGraphicsMemory(allocationData);
+    ASSERT_NE(nullptr, usmHostAlloc);
+
+    allocationData.size = 0;
+    EXPECT_EQ(nullptr, memoryManager->allocateGraphicsMemory(allocationData));
+
+    memoryManager->freeGraphicsMemoryImpl(usmHostAlloc);
 }
 
 HWTEST_TEMPLATED_F(DrmMemoryManagerUsmHostPtrFragmentsTests, givenSvmCpuUsmHostAllocationWithUnalignedExternalHostPtrWhenAllocatingThenSingleBufferObjectCoversWholePagesAndAllocationOffsetPointsToHostPtr) {

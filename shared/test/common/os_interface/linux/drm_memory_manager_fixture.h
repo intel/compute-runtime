@@ -11,6 +11,7 @@
 #include "shared/source/os_interface/linux/drm_allocation.h"
 #include "shared/source/os_interface/linux/drm_memory_operations_handler.h"
 #include "shared/test/common/fixtures/memory_management_fixture.h"
+#include "shared/test/common/helpers/debug_manager_state_restore.h"
 #include "shared/test/common/mocks/linux/mock_drm_command_stream_receiver.h"
 #include "shared/test/common/mocks/linux/mock_drm_memory_manager.h"
 #include "shared/test/common/mocks/mock_builtins.h"
@@ -191,6 +192,22 @@ class DrmMemoryManagerWithLocalMemoryFixture : public DrmMemoryManagerFixture {
         DrmMemoryManagerFixture::tearDownT<GfxFamily>();
     }
     std::unique_ptr<VariableBackup<UltHwConfig>> backup;
+};
+
+struct DrmMemoryManagerUsmHostPtrFragmentsFixture : public DrmMemoryManagerFixture {
+    template <typename GfxFamily>
+    void setUpT() {
+        debugManager.flags.EnableUsmHostPtrFragments.set(1);
+        DrmMemoryManagerFixture::setUpT<GfxFamily>();
+    }
+
+    template <typename GfxFamily>
+    void tearDownT() {
+        DrmMemoryManagerFixture::tearDownT<GfxFamily>();
+    }
+
+    DebugManagerStateRestore restorer;
+    void *const hostPtrBase = reinterpret_cast<void *>(0x100000);
 };
 
 struct MockedMemoryInfo : public NEO::MemoryInfo {

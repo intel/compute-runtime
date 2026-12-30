@@ -30,11 +30,6 @@ enum class FragmentPosition {
     trailing
 };
 
-enum class RequirementsStatus {
-    success = 0,
-    fatal
-};
-
 struct PartialAllocation {
     FragmentPosition fragmentPosition = FragmentPosition::none;
     const void *allocationPtr = nullptr;

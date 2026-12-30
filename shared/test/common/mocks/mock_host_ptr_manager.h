@@ -15,6 +15,7 @@ class MockHostPtrManager : public HostPtrManager {
     using HostPtrManager::checkAllocationsForOverlapping;
     using HostPtrManager::getAllocationRequirements;
     using HostPtrManager::getFragmentAndCheckForOverlaps;
+    using HostPtrManager::hasFragmentOverlappingAndBiggerThanStored;
     using HostPtrManager::populateAlreadyAllocatedFragments;
     size_t getFragmentCount() { return partialAllocations.size(); }
 };

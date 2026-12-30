@@ -265,13 +265,18 @@ bool HostPtrManager::hasStoredFragmentWithOtherReadOnlySetting(const AllocationR
 }
 
 OsHandleStorage HostPtrManager::prepareOsStorageForAllocation(MemoryManager &memoryManager, const AllocationData &allocationData) {
-    std::lock_guard<decltype(allocationsMutex)> lock(allocationsMutex);
     const auto rootDeviceIndex = allocationData.rootDeviceIndex;
     const bool readOnly = allocationData.flags.readOnly;
     auto requirements = HostPtrManager::getAllocationRequirements(rootDeviceIndex, allocationData.hostPtr, allocationData.size);
-    if (checkAllocationsForOverlapping(memoryManager, &requirements) == RequirementsStatus::fatal) {
-        UNRECOVERABLE_IF(!allocationData.flags.isUSMHostAllocation);
-        return {};
+    std::unique_lock<decltype(allocationsMutex)> lock(allocationsMutex);
+    if (hasFragmentOverlappingAndBiggerThanStored(requirements)) {
+        lock.unlock();
+        checkAllocationsForOverlapping(memoryManager, &requirements);
+        lock.lock();
+        if (hasFragmentOverlappingAndBiggerThanStored(requirements)) {
+            UNRECOVERABLE_IF(!allocationData.flags.isUSMHostAllocation);
+            return {};
+        }
     }
     if (debugManager.flags.EnableUsmHostPtrFragments.get() == 1 && this->hasStoredFragmentWithOtherReadOnlySetting(requirements, readOnly)) {
         return {};
@@ -303,10 +308,20 @@ OsHandleStorage HostPtrManager::prepareOsStorageForAllocation(MemoryManager &mem
     return osStorage;
 }
 
-RequirementsStatus HostPtrManager::checkAllocationsForOverlapping(MemoryManager &memoryManager, AllocationRequirements *requirements) {
-    UNRECOVERABLE_IF(requirements == nullptr);
+bool HostPtrManager::hasFragmentOverlappingAndBiggerThanStored(const AllocationRequirements &requirements) {
+    for (auto fragmentId = 0u; fragmentId < requirements.requiredFragmentsCount; fragmentId++) {
+        const auto &requiredFragment = requirements.allocationFragments[fragmentId];
+        auto overlapStatus = OverlapStatus::FRAGMENT_NOT_CHECKED;
+        this->getFragmentAndCheckForOverlaps(requirements.rootDeviceIndex, requiredFragment.allocationPtr, requiredFragment.allocationSize, overlapStatus);
+        if (overlapStatus == OverlapStatus::FRAGMENT_OVERLAPING_AND_BIGGER_THAN_STORED_FRAGMENT) {
+            return true;
+        }
+    }
+    return false;
+}
 
-    RequirementsStatus status = RequirementsStatus::success;
+void HostPtrManager::checkAllocationsForOverlapping(MemoryManager &memoryManager, AllocationRequirements *requirements) {
+    UNRECOVERABLE_IF(requirements == nullptr);
 
     for (unsigned int i = 0; i < requirements->requiredFragmentsCount; i++) {
         OverlapStatus overlapStatus = OverlapStatus::FRAGMENT_NOT_CHECKED;
@@ -324,16 +339,7 @@ RequirementsStatus HostPtrManager::checkAllocationsForOverlapping(MemoryManager 
 
                 // Wait for completion
                 memoryManager.cleanTemporaryAllocationListOnAllEngines(true);
-
-                // check overlapping last time
-                getFragmentAndCheckForOverlaps(requirements->rootDeviceIndex, requirements->allocationFragments[i].allocationPtr,
-                                               requirements->allocationFragments[i].allocationSize, overlapStatus);
-                if (overlapStatus == OverlapStatus::FRAGMENT_OVERLAPING_AND_BIGGER_THAN_STORED_FRAGMENT) {
-                    status = RequirementsStatus::fatal;
-                    break;
-                }
             }
         }
     }
-    return status;
 }

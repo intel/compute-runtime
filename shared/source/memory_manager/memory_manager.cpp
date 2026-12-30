@@ -1417,7 +1417,7 @@ void MemoryManager::cleanTemporaryAllocationListOnAllEngines(bool waitForComplet
             }
             csr->getInternalAllocationStorage()->cleanAllocationList(*csr->getTagAddress(), AllocationUsage::TEMPORARY_ALLOCATION);
 
-            if (temporaryAllocations->peekIsEmpty() || !waitForCompletion) {
+            if (temporaryAllocations->peekHasNothingToClean() || !waitForCompletion) {
                 return;
             }
         }

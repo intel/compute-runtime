@@ -13,14 +13,17 @@
 #include "shared/source/os_interface/os_context.h"
 #include "shared/test/common/fixtures/memory_manager_fixture.h"
 #include "shared/test/common/helpers/debug_manager_state_restore.h"
+#include "shared/test/common/helpers/default_hw_info.h"
 #include "shared/test/common/helpers/engine_descriptor_helper.h"
+#include "shared/test/common/libult/ult_command_stream_receiver.h"
 #include "shared/test/common/mocks/mock_allocation_properties.h"
 #include "shared/test/common/mocks/mock_allocations_list.h"
 #include "shared/test/common/mocks/mock_csr.h"
+#include "shared/test/common/mocks/mock_execution_environment.h"
 #include "shared/test/common/mocks/mock_host_ptr_manager.h"
 #include "shared/test/common/mocks/mock_internal_allocation_storage.h"
 #include "shared/test/common/mocks/mock_memory_manager.h"
-#include "shared/test/common/test_macros/hw_test_family_macros.h"
+#include "shared/test/common/test_macros/hw_test.h"
 
 #include <vector>
 
@@ -941,7 +944,7 @@ TEST_F(HostPtrAllocationTest, givenHostRangeWhenPreparingOsStorageThenOnlyFragme
     EXPECT_EQ(0u, hostPtrManager->getFragmentCount());
 }
 
-TEST_F(HostPtrAllocationTest, whenOverlappedFragmentIsBiggerThenStoredAndStoredFragmentIsDestroyedDuringSecondCleaningThenCheckForOverlappingReturnsSuccess) {
+TEST_F(HostPtrAllocationTest, whenOverlappedFragmentIsBiggerThenStoredAndStoredFragmentIsDestroyedDuringSecondCleaningThenNoBiggerOverlapIsLeft) {
 
     void *cpuPtr1 = (void *)0x100004;
 
@@ -975,9 +978,9 @@ TEST_F(HostPtrAllocationTest, whenOverlappedFragmentIsBiggerThenStoredAndStoredF
     requirements.allocationFragments[0].allocationSize = MemoryConstants::pageSize * 10;
     requirements.allocationFragments[0].fragmentPosition = FragmentPosition::none;
 
-    RequirementsStatus status = hostPtrManager->checkAllocationsForOverlapping(*memoryManager, &requirements);
+    hostPtrManager->checkAllocationsForOverlapping(*memoryManager, &requirements);
 
-    EXPECT_EQ(RequirementsStatus::success, status);
+    EXPECT_FALSE(hostPtrManager->hasFragmentOverlappingAndBiggerThanStored(requirements));
 }
 
 HWTEST_F(HostPtrAllocationTest, givenOverlappingFragmentsWhenCheckIsCalledThenWaitAndCleanOnAllEngines) {
@@ -1034,6 +1037,20 @@ HWTEST_F(HostPtrAllocationTest, givenOverlappingFragmentsWhenCheckIsCalledThenWa
 
     EXPECT_EQ(1u, storage1->cleanAllocationsCalled);
     EXPECT_EQ(1u, storage1->lastCleanAllocationsTaskCount);
+}
+
+TEST_F(HostPtrAllocationTest, givenTemporaryAllocationsCleanupInProgressWhenCleaningTemporaryAllocationsWithWaitThenAllEnginesAreWaitedFor) {
+    auto csr1 = std::make_unique<MockCommandStreamReceiver>(executionEnvironment, 0, 1);
+    auto osContext = memoryManager->createAndRegisterOsContext(csr1.get(), EngineDescriptorHelper::getDefaultDescriptor({aub_stream::EngineType::ENGINE_RCS, EngineUsage::lowPriority}));
+    csr1->setupContext(*osContext);
+
+    auto &temporaryAllocations = MockAllocationsList::whiteboxCast(*memoryManager->temporaryAllocations);
+    temporaryAllocations.cleanupsInProgress = 1;
+    memoryManager->cleanTemporaryAllocationListOnAllEngines(true);
+    temporaryAllocations.cleanupsInProgress = 0;
+
+    EXPECT_EQ(1u, csr->waitForCompletionWithTimeoutCalled);
+    EXPECT_EQ(1u, csr1->waitForCompletionWithTimeoutCalled);
 }
 
 HWTEST_F(HostPtrAllocationTest, givenOverlappingFragmentsAndSingleTempAllocationsListWhenCheckIsCalledThenWaitAndCleanOnAllEngines) {
@@ -1198,7 +1215,7 @@ TEST_F(HostPtrAllocationTest, givenMemoryManagerWhenCreatedThenInitializeTempora
     EXPECT_NE(nullptr, memoryManager->temporaryAllocations.get());
 }
 
-TEST_F(HostPtrAllocationTest, whenOverlappedFragmentIsBiggerThenStoredAndStoredFragmentCannotBeDestroyedThenCheckForOverlappingReturnsError) {
+TEST_F(HostPtrAllocationTest, whenOverlappedFragmentIsBiggerThenStoredAndStoredFragmentCannotBeDestroyedThenBiggerOverlapIsLeft) {
 
     void *cpuPtr1 = (void *)0x100004;
 
@@ -1231,12 +1248,52 @@ TEST_F(HostPtrAllocationTest, whenOverlappedFragmentIsBiggerThenStoredAndStoredF
     requirements.allocationFragments[0].fragmentPosition = FragmentPosition::none;
     requirements.rootDeviceIndex = csr->getRootDeviceIndex();
 
-    RequirementsStatus status = hostPtrManager->checkAllocationsForOverlapping(*memoryManager, &requirements);
+    hostPtrManager->checkAllocationsForOverlapping(*memoryManager, &requirements);
 
-    EXPECT_EQ(RequirementsStatus::fatal, status);
+    EXPECT_TRUE(hostPtrManager->hasFragmentOverlappingAndBiggerThanStored(requirements));
 }
 
-TEST_F(HostPtrAllocationTest, GivenAllocationsWithoutBiggerOverlapWhenChckingForOverlappingThenSuccessIsReturned) {
+HWTEST_F(HostPtrManagerTest, givenOverlapAppearingOnAlreadyCheckedFragmentDuringWaitWhenPreparingOsStorageThenNoFragmentsAreReturned) {
+    MockExecutionEnvironment executionEnvironment(defaultHwInfo.get());
+    auto memoryManager = new MockMemoryManager(executionEnvironment);
+    executionEnvironment.memoryManager.reset(memoryManager);
+    UltCommandStreamReceiver<FamilyType> csr(executionEnvironment, 0u, DeviceBitfield(1));
+    TagAddressType gpuTag = initialHardwareTag;
+    csr.tagAddress = &gpuTag;
+    csr.callBaseWaitForCompletionWithTimeout = false;
+    auto osContext = memoryManager->createAndRegisterOsContext(&csr, EngineDescriptorHelper::getDefaultDescriptor());
+    csr.setupContext(*osContext);
+
+    const auto csrRootDeviceIndex = csr.getRootDeviceIndex();
+    auto hostPtrManager = static_cast<MockHostPtrManager *>(memoryManager->getHostPtrManager());
+
+    AllocationData allocationData;
+    allocationData.rootDeviceIndex = csrRootDeviceIndex;
+    allocationData.hostPtr = reinterpret_cast<void *>(0x100100);
+    allocationData.size = 3 * MemoryConstants::pageSize - 0x100;
+    allocationData.flags.isUSMHostAllocation = true;
+
+    FragmentStorage initialOverlap;
+    initialOverlap.fragmentCpuPointer = reinterpret_cast<void *>(0x101000);
+    initialOverlap.fragmentSize = MemoryConstants::pageSize;
+    hostPtrManager->storeFragment(csrRootDeviceIndex, initialOverlap);
+
+    FragmentStorage overlapAddedDuringWait;
+    overlapAddedDuringWait.fragmentCpuPointer = reinterpret_cast<void *>(0x100000);
+    overlapAddedDuringWait.fragmentSize = 0x100;
+    csr.onWaitForCompletionWithTimeout = [&] {
+        hostPtrManager->releaseHostPtr(csrRootDeviceIndex, initialOverlap.fragmentCpuPointer);
+        hostPtrManager->storeFragment(csrRootDeviceIndex, overlapAddedDuringWait);
+    };
+
+    auto osStorage = hostPtrManager->prepareOsStorageForAllocation(*memoryManager, allocationData);
+    EXPECT_EQ(0u, osStorage.fragmentCount);
+    EXPECT_EQ(nullptr, hostPtrManager->getFragment({initialOverlap.fragmentCpuPointer, csrRootDeviceIndex}));
+
+    hostPtrManager->releaseHostPtr(csrRootDeviceIndex, overlapAddedDuringWait.fragmentCpuPointer);
+}
+
+TEST_F(HostPtrAllocationTest, GivenAllocationsWithoutBiggerOverlapWhenCheckingForOverlappingThenNoBiggerOverlapIsLeft) {
 
     void *cpuPtr1 = (void *)0x100004;
     void *cpuPtr2 = (void *)0x101008;
@@ -1273,15 +1330,15 @@ TEST_F(HostPtrAllocationTest, GivenAllocationsWithoutBiggerOverlapWhenChckingFor
     requirements.allocationFragments[1].allocationSize = MemoryConstants::pageSize;
     requirements.allocationFragments[1].fragmentPosition = FragmentPosition::trailing;
 
-    RequirementsStatus status = hostPtrManager->checkAllocationsForOverlapping(*memoryManager, &requirements);
+    hostPtrManager->checkAllocationsForOverlapping(*memoryManager, &requirements);
 
-    EXPECT_EQ(RequirementsStatus::success, status);
+    EXPECT_FALSE(hostPtrManager->hasFragmentOverlappingAndBiggerThanStored(requirements));
 
     memoryManager->freeGraphicsMemory(graphicsAllocation1);
     memoryManager->freeGraphicsMemory(graphicsAllocation2);
 }
 
-TEST_F(HostPtrAllocationTest, GivenAllocationsWithBiggerOverlapWhenChckingForOverlappingThenSuccessIsReturned) {
+TEST_F(HostPtrAllocationTest, GivenAllocationsWithBiggerOverlapWhenCheckingForOverlappingThenNoBiggerOverlapIsLeft) {
 
     void *cpuPtr1 = (void *)0x100004;
 
@@ -1313,9 +1370,9 @@ TEST_F(HostPtrAllocationTest, GivenAllocationsWithBiggerOverlapWhenChckingForOve
     requirements.allocationFragments[0].allocationSize = MemoryConstants::pageSize * 10;
     requirements.allocationFragments[0].fragmentPosition = FragmentPosition::none;
 
-    RequirementsStatus status = hostPtrManager->checkAllocationsForOverlapping(*memoryManager, &requirements);
+    hostPtrManager->checkAllocationsForOverlapping(*memoryManager, &requirements);
 
-    EXPECT_EQ(RequirementsStatus::success, status);
+    EXPECT_FALSE(hostPtrManager->hasFragmentOverlappingAndBiggerThanStored(requirements));
 }
 
 TEST(HostPtrEntryKeyTest, givenTwoHostPtrEntryKeysWhenComparingThemThenKeyWithLowerRootDeviceIndexIsLower) {

@@ -6,21 +6,29 @@
  */
 
 #include "shared/source/helpers/hw_info.h"
+#include "shared/source/helpers/ptr_math.h"
 #include "shared/source/os_interface/linux/drm_memory_operations_handler.h"
 #include "shared/source/os_interface/linux/drm_neo.h"
 #include "shared/source/os_interface/os_interface.h"
 #include "shared/test/common/helpers/default_hw_info.h"
 #include "shared/test/common/helpers/variable_backup.h"
 #include "shared/test/common/libult/linux/drm_mock.h"
+#include "shared/test/common/mocks/linux/mock_drm_command_stream_receiver.h"
 #include "shared/test/common/mocks/linux/mock_drm_memory_manager.h"
+#include "shared/test/common/mocks/mock_device.h"
 #include "shared/test/common/mocks/mock_execution_environment.h"
+#include "shared/test/common/mocks/mock_host_ptr_manager.h"
+#include "shared/test/common/mocks/mock_internal_allocation_storage.h"
+#include "shared/test/common/os_interface/linux/drm_memory_manager_fixture.h"
 #include "shared/test/common/os_interface/linux/sys_calls_linux_ult.h"
+#include "shared/test/common/test_macros/hw_test.h"
 
 #include "gtest/gtest.h"
 
 #include <atomic>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <thread>
 #include <vector>
 
@@ -307,4 +315,72 @@ TEST_F(DrmMemoryManagerMtTest, givenLocalMemoryReservationsFromMultipleThreadsWh
         memoryManager->releaseLocalMemoryReservation(*allocation);
     }
     EXPECT_EQ(0u, memoryManager->getUsedLocalMemorySize(0));
+}
+
+using DrmMemoryManagerUsmHostPtrFragmentsMtTest = Test<DrmMemoryManagerUsmHostPtrFragmentsFixture>;
+
+HWTEST_TEMPLATED_F(DrmMemoryManagerUsmHostPtrFragmentsMtTest, givenStoredFragmentOfTemporaryAllocationWhenAllocatingBiggerOverlappingUsmHostAllocationThenHostPtrManagerIsUnlockedAfterWaitingAndImportRangeIsReserved) {
+    mock->ioctlExpected.gemUserptr = 4;
+    mock->ioctlExpected.gemWait = 5;
+    mock->ioctlExpected.gemClose = 4;
+
+    AllocationData allocationData;
+    allocationData.size = MemoryConstants::pageSize;
+    allocationData.rootDeviceIndex = rootDeviceIndex;
+    allocationData.hostPtr = ptrOffset(hostPtrBase, MemoryConstants::pageSize);
+    auto storedAlloc = memoryManager->allocateGraphicsMemoryWithHostPtr(allocationData);
+    ASSERT_NE(nullptr, storedAlloc);
+    ASSERT_EQ(1u, storedAlloc->getFragmentCount());
+
+    auto &csr = *static_cast<TestedDrmCommandStreamReceiver<FamilyType> *>(device->getDefaultEngine().commandStreamReceiver);
+    auto storage = new MockInternalAllocationStorage(csr);
+    csr.internalAllocationStorage.reset(storage);
+    const TaskCountType taskCountReady = 2;
+    *csr.getTagAddress() = taskCountReady - 1;
+    storage->storeAllocationWithTaskCount(std::unique_ptr<GraphicsAllocation>(storedAlloc), AllocationUsage::TEMPORARY_ALLOCATION, taskCountReady);
+    csr.waitForCompletionWithTimeoutCallBase = false;
+    const auto waitCallsBefore = csr.waitForCompletionWithTimeoutCalled;
+
+    allocationData.size = 4 * MemoryConstants::pageSize - 0x80;
+    allocationData.flags.isUSMHostAllocation = true;
+    allocationData.hostPtr = ptrOffset(hostPtrBase, 0x40);
+    const auto importKey = std::make_pair(rootDeviceIndex, reinterpret_cast<uintptr_t>(allocationData.hostPtr));
+    auto &allocationsMutex = static_cast<MockHostPtrManager *>(memoryManager->getHostPtrManager())->allocationsMutex;
+
+    bool cleaningAfterWaitHandled = false;
+    bool hostPtrManagerLockedAfterWait = true;
+    bool importRangeReservedAfterWait = false;
+    GraphicsAllocation *overlappingAllocAfterWait = nullptr;
+    storage->onCleanAllocationList = [&](TaskCountType waitTaskCount) {
+        if (cleaningAfterWaitHandled || csr.waitForCompletionWithTimeoutCalled == waitCallsBefore) {
+            return waitTaskCount;
+        }
+        cleaningAfterWaitHandled = true;
+        std::thread probeThread([&] {
+            std::unique_lock<std::recursive_mutex> probeLock(allocationsMutex, std::try_to_lock);
+            hostPtrManagerLockedAfterWait = !probeLock.owns_lock();
+        });
+        probeThread.join();
+        auto importRange = memoryManager->fragmentBackedImportRanges.find(importKey);
+        importRangeReservedAfterWait = importRange != memoryManager->fragmentBackedImportRanges.end() && importRange->second.second == nullptr;
+        overlappingAllocAfterWait = memoryManager->allocateGraphicsMemory(allocationData);
+        *csr.getTagAddress() = taskCountReady;
+        return taskCountReady;
+    };
+
+    auto usmHostAlloc = memoryManager->allocateGraphicsMemory(allocationData);
+    storage->onCleanAllocationList = nullptr;
+    ASSERT_NE(nullptr, usmHostAlloc);
+    EXPECT_TRUE(cleaningAfterWaitHandled);
+    EXPECT_FALSE(hostPtrManagerLockedAfterWait);
+    EXPECT_TRUE(importRangeReservedAfterWait);
+    EXPECT_EQ(nullptr, overlappingAllocAfterWait);
+    EXPECT_EQ(waitCallsBefore + 1, csr.waitForCompletionWithTimeoutCalled);
+    EXPECT_EQ(3u, usmHostAlloc->getFragmentCount());
+    auto importRange = memoryManager->fragmentBackedImportRanges.find(importKey);
+    ASSERT_NE(memoryManager->fragmentBackedImportRanges.end(), importRange);
+    EXPECT_EQ(usmHostAlloc, importRange->second.second);
+
+    memoryManager->freeGraphicsMemoryImpl(usmHostAlloc);
+    EXPECT_TRUE(memoryManager->fragmentBackedImportRanges.empty());
 }

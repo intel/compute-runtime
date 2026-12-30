@@ -9,6 +9,8 @@
 #include "shared/source/command_stream/command_stream_receiver.h"
 #include "shared/source/memory_manager/internal_allocation_storage.h"
 
+#include <functional>
+
 namespace NEO {
 class MockInternalAllocationStorage : public InternalAllocationStorage {
   public:
@@ -18,6 +20,9 @@ class MockInternalAllocationStorage : public InternalAllocationStorage {
         cleanAllocationsCalled++;
         lastCleanAllocationsTaskCount = waitTaskCount;
         lastCleanAllocationUsage = allocationUsage;
+        if (onCleanAllocationList) {
+            waitTaskCount = onCleanAllocationList(waitTaskCount);
+        }
         InternalAllocationStorage::cleanAllocationList(waitTaskCount, allocationUsage);
         if (doUpdateCompletion) {
             *commandStreamReceiver.getTagAddress() = valueToUpdateCompletion;
@@ -33,5 +38,6 @@ class MockInternalAllocationStorage : public InternalAllocationStorage {
     uint32_t lastCleanAllocationUsage = 0;
     TaskCountType lastCleanAllocationsTaskCount = 0;
     uint32_t cleanAllocationsCalled = 0;
+    std::function<TaskCountType(TaskCountType)> onCleanAllocationList;
 };
 } // namespace NEO

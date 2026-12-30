@@ -15,7 +15,6 @@ struct AllocationRequirements;
 struct AllocationStorageData;
 struct OsHandleStorage;
 struct FragmentStorage;
-enum class RequirementsStatus;
 
 enum OverlapStatus {
     FRAGMENT_NOT_OVERLAPING_WITH_ANY_OTHER = 0,
@@ -51,7 +50,8 @@ class HostPtrManager {
     static AllocationRequirements getAllocationRequirements(uint32_t rootDeviceIndex, const void *inputPtr, size_t size);
     OsHandleStorage populateAlreadyAllocatedFragments(AllocationRequirements &requirements);
     FragmentStorage *getFragmentAndCheckForOverlaps(uint32_t rootDeviceIndex, const void *inputPtr, size_t size, OverlapStatus &overlappingStatus);
-    RequirementsStatus checkAllocationsForOverlapping(MemoryManager &memoryManager, AllocationRequirements *requirements);
+    void checkAllocationsForOverlapping(MemoryManager &memoryManager, AllocationRequirements *requirements);
+    bool hasFragmentOverlappingAndBiggerThanStored(const AllocationRequirements &requirements);
     bool hasStoredFragmentWithOtherReadOnlySetting(const AllocationRequirements &requirements, bool readOnly);
 
     HostPtrFragmentsContainer::iterator findElement(HostPtrEntryKey key);
