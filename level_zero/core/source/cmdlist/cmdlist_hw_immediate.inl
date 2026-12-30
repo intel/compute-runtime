@@ -1140,11 +1140,16 @@ ze_result_t CommandListCoreFamilyImmediate<gfxCoreFamily>::appendMemoryCopy(
         auto splitCall = [&](CommandListCoreFamily<gfxCoreFamily> *subCmdList, const BcsSplitParams::CopyParams &copyParams, size_t sizeParam, ze_event_handle_t hSignalEventParam, uint64_t aggregatedEventIncValue) {
             memoryCopyParams.forceAggregatedEventIncValue = aggregatedEventIncValue;
             auto &params = std::get<BcsSplitParams::MemCopy>(copyParams);
-            return subCmdList->CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopy(params.dst, params.src, sizeParam, hSignalEventParam, 0u, nullptr, memoryCopyParams, &cpuMemCopyInfo.dstAllocInfo, &cpuMemCopyInfo.srcAllocInfo);
+            auto appendResult = subCmdList->CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopy(params.dst, params.src, sizeParam, hSignalEventParam, 0u, nullptr, memoryCopyParams, &cpuMemCopyInfo.dstAllocInfo, &cpuMemCopyInfo.srcAllocInfo);
+            if (appendResult == ZE_RESULT_SUCCESS) {
+                cpuMemCopyInfo.forEachCachedHostAlloc(&NEO::GraphicsAllocation::incrementHostPtrTaskCountAssignment);
+            }
+            return appendResult;
         };
 
         BcsSplitParams::CopyParams copyParams = BcsSplitParams::MemCopy{dstptr, srcptr};
         ret = this->device->bcsSplit->template appendImmediateSplitCall<gfxCoreFamily>(this, copyParams, size, hSignalEvent, numWaitEvents, phWaitEvents, true, memoryCopyParams.relaxedOrderingDispatch, direction, estimatedSize, splitCall);
+        cpuMemCopyInfo.forEachCachedHostAlloc(&NEO::GraphicsAllocation::decrementHostPtrTaskCountAssignment);
 
     } else {
         ret = CommandListCoreFamily<gfxCoreFamily>::appendMemoryCopy(dstptr, srcptr, size, hSignalEvent,
@@ -3069,6 +3074,11 @@ void CommandListCoreFamilyImmediate<gfxCoreFamily>::obtainAllocData(CpuMemCopyIn
             cpuMemCopyInfo.dstIsImportedHostPtr = cachedAlloc != nullptr;
             cpuMemCopyInfo.dstAllocInfo.cachedHostAlloc = cachedAlloc;
         }
+    }
+
+    auto dstCachedHostAlloc = cpuMemCopyInfo.dstAllocInfo.cachedHostAlloc;
+    if (dstCachedHostAlloc && dstCachedHostAlloc == cpuMemCopyInfo.srcAllocInfo.cachedHostAlloc) {
+        dstCachedHostAlloc->decrementHostPtrTaskCountAssignment();
     }
 }
 

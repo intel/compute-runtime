@@ -58,6 +58,17 @@ struct CpuMemCopyInfo {
     bool srcIsPartialOverlapNonUsmHostPtr = false;
 
     CpuMemCopyInfo(void *dstPtr, void *srcPtr, size_t size) : dstPtr(dstPtr), srcPtr(srcPtr), size(size) {}
+
+    void forEachCachedHostAlloc(void (NEO::GraphicsAllocation::*action)()) const {
+        auto dstCachedHostAlloc = this->dstAllocInfo.cachedHostAlloc;
+        auto srcCachedHostAlloc = this->srcAllocInfo.cachedHostAlloc;
+        if (dstCachedHostAlloc) {
+            (dstCachedHostAlloc->*action)();
+        }
+        if (srcCachedHostAlloc && srcCachedHostAlloc != dstCachedHostAlloc) {
+            (srcCachedHostAlloc->*action)();
+        }
+    }
 };
 
 template <GFXCORE_FAMILY gfxCoreFamily>

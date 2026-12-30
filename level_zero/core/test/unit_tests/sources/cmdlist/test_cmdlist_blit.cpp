@@ -24,6 +24,7 @@
 #include "shared/test/common/mocks/mock_gmm.h"
 #include "shared/test/common/mocks/mock_gmm_resource_info.h"
 #include "shared/test/common/mocks/mock_graphics_allocation.h"
+#include "shared/test/common/mocks/mock_memory_manager.h"
 #include "shared/test/common/test_macros/hw_test.h"
 
 #include "level_zero/api/internal/l0_event.h"
@@ -1768,6 +1769,52 @@ HWTEST2_F(AggregatedBcsSplitTests, givenCmdListWithQueueThrottleWhenSplitCopyIsA
     }
 
     context->freeMem(ptr);
+}
+
+HWTEST2_F(AggregatedBcsSplitTests, givenTemporaryHostPtrAllocationsReservedByOtherUserWhenSplitCopyIsAppendedThenReservationIsNotConsumed, IsAtLeastXeHpcCore) {
+    auto srcHostPtr = reinterpret_cast<void *>(0x12340000);
+    auto dstHostPtr = reinterpret_cast<void *>(0x23450000);
+    auto mainCmdList = static_cast<WhiteBox<L0::CommandListCoreFamilyImmediate<FamilyType::gfxCoreFamily>> *>(cmdList.get());
+    auto srcAllocation = mainCmdList->getHostPtrAlloc(srcHostPtr, copySize, false, false);
+    auto dstAllocation = mainCmdList->getHostPtrAlloc(dstHostPtr, copySize, false, false);
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, cmdList->appendMemoryCopy(dstHostPtr, srcHostPtr, copySize, nullptr, 0, nullptr, copyParams));
+
+    EXPECT_EQ(1u, srcAllocation->getHostPtrTaskCountAssignment());
+    EXPECT_EQ(1u, dstAllocation->getHostPtrTaskCountAssignment());
+
+    srcAllocation->decrementHostPtrTaskCountAssignment();
+    dstAllocation->decrementHostPtrTaskCountAssignment();
+}
+
+HWTEST2_F(AggregatedBcsSplitTests, givenSameHostPtrAsSourceAndDestinationWhenSplitCopyIsAppendedThenReservationIsNotLeaked, IsAtLeastXeHpcCore) {
+    auto hostPtr = reinterpret_cast<void *>(0x12340000);
+    auto mainCmdList = static_cast<WhiteBox<L0::CommandListCoreFamilyImmediate<FamilyType::gfxCoreFamily>> *>(cmdList.get());
+    auto allocation = mainCmdList->getHostPtrAlloc(hostPtr, copySize, false, false);
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, cmdList->appendMemoryCopy(hostPtr, hostPtr, copySize, nullptr, 0, nullptr, copyParams));
+
+    EXPECT_EQ(1u, allocation->getHostPtrTaskCountAssignment());
+
+    allocation->decrementHostPtrTaskCountAssignment();
+}
+
+HWTEST2_F(AggregatedBcsSplitTests, givenTemporaryHostPtrAllocationWhenSubCopyAppendFailsThenReservationIsNotLeaked, IsAtLeastXeHpcCore) {
+    auto srcHostPtr = reinterpret_cast<void *>(0x12340000);
+    auto dstHostPtr = reinterpret_cast<void *>(0x23450000);
+    auto mainCmdList = static_cast<WhiteBox<L0::CommandListCoreFamilyImmediate<FamilyType::gfxCoreFamily>> *>(cmdList.get());
+    auto srcAllocation = mainCmdList->getHostPtrAlloc(srcHostPtr, copySize, false, false);
+    EXPECT_EQ(ZE_RESULT_SUCCESS, cmdList->appendMemoryCopy(reinterpret_cast<void *>(0x34560000), reinterpret_cast<void *>(0x45670000), copySize, nullptr, 0, nullptr, copyParams));
+
+    auto memoryManager = static_cast<NEO::MockMemoryManager *>(device->getNEODevice()->getMemoryManager());
+    VariableBackup<bool> mockHostMemoryManagerBackup{&memoryManager->isMockHostMemoryManager, true};
+    VariableBackup<bool> failureBackup{&memoryManager->forceFailureInAllocationWithHostPointer, true};
+
+    EXPECT_EQ(ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY, cmdList->appendMemoryCopy(dstHostPtr, srcHostPtr, copySize, nullptr, 0, nullptr, copyParams));
+
+    EXPECT_EQ(1u, srcAllocation->getHostPtrTaskCountAssignment());
+
+    srcAllocation->decrementHostPtrTaskCountAssignment();
 }
 
 HWTEST2_F(AggregatedBcsSplitTests, givenAggregatedEventWithMatchingCounterValueWhenAppendCopyCalledThenDontUseSubCopyEvents, IsAtLeastXeHpcCore) {
