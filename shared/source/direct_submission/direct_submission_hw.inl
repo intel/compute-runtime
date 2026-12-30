@@ -127,6 +127,7 @@ bool DirectSubmissionHw<GfxFamily, Dispatcher>::allocateResources() {
         this->semaphores = this->memoryManager->allocateGraphicsMemoryWithProperties(semaphoreAllocationProperties);
     }
     UNRECOVERABLE_IF(semaphores == nullptr);
+    semaphores->setWriteMemoryOnly(true);
     allocations.push_back(semaphores);
 
     if (this->workPartitionAllocation != nullptr) {
@@ -836,7 +837,11 @@ GraphicsAllocation *DirectSubmissionHw<GfxFamily, Dispatcher>::allocateRingBuffe
         !this->memoryManager->isSystemMemoryPreferred(commandStreamAllocationProperties)) {
         commandStreamAllocationProperties.size = alignUp(allocationSize, MemoryConstants::pageSize2M);
     }
-    return memoryManager->allocateGraphicsMemoryWithProperties(commandStreamAllocationProperties);
+    auto ringBuffer = memoryManager->allocateGraphicsMemoryWithProperties(commandStreamAllocationProperties);
+    if (ringBuffer) {
+        ringBuffer->setWriteMemoryOnly(true);
+    }
+    return ringBuffer;
 }
 
 template <typename GfxFamily, typename Dispatcher>

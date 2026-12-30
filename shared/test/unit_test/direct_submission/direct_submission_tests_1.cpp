@@ -546,6 +546,28 @@ HWTEST_F(DirectSubmissionTest, givenDirectSubmissionInitializedWhenRingIsStarted
     EXPECT_NE(0u, directSubmission.ringCommandStream.getUsed());
 }
 
+HWTEST_F(DirectSubmissionTest, givenDirectSubmissionInitializedThenRingBuffersAndSemaphoresAreWriteMemoryOnly) {
+    MockDirectSubmissionHw<FamilyType, RenderDispatcher<FamilyType>> directSubmission(*pDevice->getDefaultEngine().commandStreamReceiver);
+
+    EXPECT_TRUE(directSubmission.initialize(false));
+
+    EXPECT_TRUE(directSubmission.ringBuffers[0].ringBuffer->getAubInfo().writeMemoryOnly);
+    EXPECT_TRUE(directSubmission.ringBuffers[1].ringBuffer->getAubInfo().writeMemoryOnly);
+    EXPECT_TRUE(directSubmission.semaphores->getAubInfo().writeMemoryOnly);
+}
+
+HWTEST_F(DirectSubmissionTest, givenDirectSubmissionRingBuffersInUseWhenSwitchRingBufferThenNewRingBufferIsWriteMemoryOnly) {
+    pDevice->getRootDeviceEnvironmentRef().memoryOperationsInterface = std::make_unique<MockMemoryOperations>();
+    MockDirectSubmissionHw<FamilyType, RenderDispatcher<FamilyType>> directSubmission(*pDevice->getDefaultEngine().commandStreamReceiver);
+    directSubmission.isCompletedReturn = false;
+    EXPECT_TRUE(directSubmission.initialize(false));
+
+    auto nextRing = directSubmission.switchRingBuffersAllocations(nullptr);
+    EXPECT_EQ(3u, directSubmission.ringBuffers.size());
+    EXPECT_EQ(directSubmission.ringBuffers[2].ringBuffer, nextRing);
+    EXPECT_TRUE(directSubmission.ringBuffers[2].ringBuffer->getAubInfo().writeMemoryOnly);
+}
+
 HWTEST_F(DirectSubmissionTest, givenDirectSubmissionInitializedWhenRingIsNotStartedThenExpectAllocationsCreatedAndCommandsNotDispatched) {
     MockDirectSubmissionHw<FamilyType, RenderDispatcher<FamilyType>> directSubmission(*pDevice->getDefaultEngine().commandStreamReceiver);
     EXPECT_TRUE(directSubmission.detectGpuHang);
