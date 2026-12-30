@@ -298,6 +298,7 @@ class CommandStreamReceiver : NEO::NonCopyableAndNonMovableClass {
     void downloadAllocations(bool blockingWait) { downloadAllocations(blockingWait, this->latestFlushedTaskCount); };
     virtual void downloadAllocations(bool blockingWait, TaskCountType taskCount) {};
     virtual void removeDownloadAllocation(GraphicsAllocation *alloc) {};
+    virtual bool isTaskCountCompletedByDevice(TaskCountType taskCount);
 
     void setSamplerCacheFlushRequired(SamplerCacheFlushState value) { this->samplerCacheFlushRequired = value; }
 

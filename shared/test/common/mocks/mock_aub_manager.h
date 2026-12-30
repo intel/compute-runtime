@@ -128,6 +128,9 @@ class MockAubManager : public aub_stream::AubManager {
     }
 
     bool releaseHardwareContext(HardwareContext *context) override {
+        if (releaseHardwareContextCallback) {
+            releaseHardwareContextCallback();
+        }
         delete context;
         return true;
     }
@@ -254,6 +257,7 @@ class MockAubManager : public aub_stream::AubManager {
     uint64_t freedGfxAddress = 0;
     std::function<void()> writeMemory2Callback;
     std::function<void()> freeMemoryCallback;
+    std::function<void()> releaseHardwareContextCallback;
     bool storeAllocationParams = false;
     uint32_t contextFlags = 0;
     int hintToWriteMemory = 0;

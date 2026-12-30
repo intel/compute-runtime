@@ -166,7 +166,7 @@ DirectSubmissionController *ExecutionEnvironment::initializeDirectSubmissionCont
     std::lock_guard<std::mutex> lockForInit(initializeDirectSubmissionControllerMutex);
     auto initializeDirectSubmissionController = DirectSubmissionController::isSupported();
 
-    if (debugManager.flags.SetCommandStreamReceiver.get() > 0) {
+    if (debugManager.flags.SetCommandStreamReceiver.get() > 0 && !debugManager.isDirectSubmissionInSimulationModeEnabled()) {
         initializeDirectSubmissionController = false;
     }
 

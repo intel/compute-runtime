@@ -451,6 +451,26 @@ HWTEST_TEMPLATED_F(TbxCommandStreamDirectSubmissionTests, givenRingBufferSubmiss
     EXPECT_EQ(submittedSectionEnd, directSubmission.uploadedRingBufferOffset);
 }
 
+HWTEST_TEMPLATED_F(TbxCommandStreamDirectSubmissionTests, givenSubmitSizeSmallerThanWrittenSectionWhenSubmitIsCalledThenWholeWrittenSectionIsUploadedAndTracked) {
+    MockOsAgnosticDirectSubmission<FamilyType, RenderDispatcher<FamilyType>> directSubmission(*commandStreamReceiver);
+    ASSERT_TRUE(directSubmission.initialize(false));
+    auto ringBufferAllocation = directSubmission.ringCommandStream.getGraphicsAllocation();
+    directSubmission.ringCommandStream.getSpace(64);
+    auto sectionStart = directSubmission.ringCommandStream.getUsed();
+    directSubmission.uploadedRingBufferAllocation = ringBufferAllocation;
+    directSubmission.uploadedRingBufferOffset = sectionStart;
+    mockAubManager->storedAllocationParams.clear();
+    mockAubManager->storeAllocationParams = true;
+
+    directSubmission.ringCommandStream.getSpace(128);
+    auto sectionEnd = directSubmission.ringCommandStream.getUsed();
+    directSubmission.submit(ringBufferAllocation->getGpuAddress() + sectionStart, 32u, nullptr);
+
+    UploadedSections expectedSections = {{sectionStart, sectionEnd - sectionStart}};
+    EXPECT_EQ(expectedSections, getUploadedSectionsOfAllocation(*mockAubManager, *ringBufferAllocation));
+    EXPECT_EQ(sectionEnd, directSubmission.uploadedRingBufferOffset);
+}
+
 HWTEST_TEMPLATED_F(TbxCommandStreamDirectSubmissionTests, givenNotUploadedRingBufferSectionWhenUnblockingGpuThenSectionIsUploaded) {
     MockOsAgnosticDirectSubmission<FamilyType, RenderDispatcher<FamilyType>> directSubmission(*commandStreamReceiver);
     ASSERT_TRUE(directSubmission.initialize(false));

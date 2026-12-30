@@ -22,6 +22,7 @@
 #include "shared/source/memory_manager/memory_banks.h"
 #include "shared/source/memory_manager/os_agnostic_memory_manager.h"
 #include "shared/source/memory_manager/unified_memory_properties.h"
+#include "shared/source/os_interface/os_thread.h"
 #include "shared/source/os_interface/product_helper.h"
 #include "shared/source/page_fault_manager/cpu_page_fault_manager.h"
 #include "shared/source/utilities/shared_pool_allocation.h"
@@ -46,6 +47,7 @@
 #include "shared/test/common/mocks/mock_os_context.h"
 #include "shared/test/common/mocks/mock_tbx_csr.h"
 #include "shared/test/common/test_macros/hw_test.h"
+#include "shared/test/unit_test/direct_submission/direct_submission_controller_mock.h"
 
 #include <cstdint>
 #include <span>
@@ -558,6 +560,37 @@ HWTEST_F(TbxCommandSteamSimpleTest, givenResidentAllocationNotSuitableForDownloa
 
         EXPECT_EQ(std::set<GraphicsAllocation *>({&allocation}), tbxCsr.allocationsForDownload) << "Expected download for type " << static_cast<uint32_t>(allocType);
     }
+}
+
+HWTEST_F(TbxCommandSteamSimpleTest, givenTbxCsrRegisteredInDirectSubmissionControllerWhenCsrIsDestroyedThenItIsUnregistered) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.EnableDirectSubmissionController.set(1);
+    VariableBackup<decltype(NEO::Thread::createFunc)> funcBackup{&NEO::Thread::createFunc, [](void *(*func)(void *), void *arg) -> std::unique_ptr<Thread> { return nullptr; }};
+
+    auto executionEnvironment = pDevice->getExecutionEnvironment();
+    auto controller = static_cast<DirectSubmissionControllerMock *>(executionEnvironment->initializeDirectSubmissionController());
+    ASSERT_NE(nullptr, controller);
+    controller->stopThread();
+    const auto registeredBefore = controller->directSubmissions.size();
+
+    auto mockAubManager = static_cast<MockAubManager *>(executionEnvironment->rootDeviceEnvironments[0]->aubCenter->getAubManager());
+    MockOsContext osContext(0, EngineDescriptorHelper::getDefaultDescriptor(pDevice->getDeviceBitfield()));
+    auto tbxCsr = std::make_unique<MockTbxCsr<FamilyType>>(*executionEnvironment, pDevice->getDeviceBitfield());
+    tbxCsr->setupContext(osContext);
+    executionEnvironment->registerDirectSubmission(*tbxCsr);
+    EXPECT_EQ(registeredBefore + 1, controller->directSubmissions.size());
+
+    auto destroyedCsr = tbxCsr.get();
+    bool hardwareContextReleased = false;
+    bool registeredWhenHardwareContextReleased = false;
+    VariableBackup<std::function<void()>> releaseCallbackBackup{&mockAubManager->releaseHardwareContextCallback, [&]() {
+                                                                    hardwareContextReleased = true;
+                                                                    registeredWhenHardwareContextReleased |= controller->directSubmissions.contains(destroyedCsr);
+                                                                }};
+    tbxCsr.reset();
+    EXPECT_TRUE(hardwareContextReleased);
+    EXPECT_FALSE(registeredWhenHardwareContextReleased);
+    EXPECT_EQ(registeredBefore, controller->directSubmissions.size());
 }
 
 HWTEST_F(TbxCommandSteamSimpleTest, givenTbxCsrAndResidentAllocationWhenProcessResidencyIsCalledThenWriteMemoryIsCalledOnResidentAllocations) {
@@ -2755,6 +2788,17 @@ HWTEST_F(TbxStarvedHardwareContextsTest, givenTwoTbxCsrsWithPendingWorkWhenResub
     waitingCsr.resubmitStarvedHardwareContexts();
     EXPECT_FALSE(pendingHardwareContext0->resubmitCalled);
     EXPECT_TRUE(pendingHardwareContext1->resubmitCalled);
+}
+
+HWTEST_F(TbxStarvedHardwareContextsTest, givenTbxCsrWhenCheckingIfTaskCountIsCompletedByDeviceThenTagIsReadFromSimulatorWithoutUpdatingHostTag) {
+    MockTbxCsrRegisterDownloadedAllocations<FamilyType> csr{*pDevice->executionEnvironment, pDevice->getRootDeviceIndex(), pDevice->getDeviceBitfield()};
+    auto hardwareContext = registerCsrWithTaskCount(csr, 5u);
+
+    EXPECT_TRUE(csr.isTaskCountCompletedByDevice(5u));
+    EXPECT_FALSE(csr.isTaskCountCompletedByDevice(6u));
+    EXPECT_EQ(csr.getTagAllocation()->getGpuAddress(), hardwareContext->latestGpuVaForMemoryRead);
+    EXPECT_EQ(0u, *csr.getTagAddress());
+    EXPECT_FALSE(csr.downloadedAllocations.contains(csr.getTagAllocation()));
 }
 
 HWTEST_F(TbxStarvedHardwareContextsTest, givenOtherTbxCsrWithPendingWorkWhenTbxCsrPollsTagWhileFlushingSubmissionsThenStarvedHardwareContextIsResubmitted) {

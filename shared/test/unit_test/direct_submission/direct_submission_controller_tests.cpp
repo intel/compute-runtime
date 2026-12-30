@@ -374,6 +374,60 @@ TEST_F(DirectSubmissionIdleDetectionTests, givenStoppedDirectSubmissionRestarted
     EXPECT_EQ(2u, csr->stopDirectSubmissionCalledTimes);
 }
 
+TEST_F(DirectSubmissionIdleDetectionTests, givenTbxCsrWithTaskCountNotCompletedByDeviceWhenCheckingNewSubmissionsThenDirectSubmissionIsNotTerminatedAndTagIsNotFlushed) {
+    csr->commandStreamReceiverType = CommandStreamReceiverType::tbx;
+    csr->setLatestFlushedTaskCount(10u);
+    csr->isBusyReturnValue = false;
+    csr->mockTagAddress[0] = 9u;
+
+    controller->checkNewSubmissions();
+    EXPECT_FALSE(controller->directSubmissions[csr.get()].isStopped);
+    EXPECT_EQ(0u, csr->stopDirectSubmissionCalledTimes);
+    EXPECT_EQ(0u, csr->flushTagUpdateCalledTimes);
+}
+
+TEST_F(DirectSubmissionIdleDetectionTests, givenTbxCsrWithTaskCountCompletedByDeviceWhenCheckingNewSubmissionsThenDirectSubmissionIsTerminatedWithoutTagFlush) {
+    csr->commandStreamReceiverType = CommandStreamReceiverType::tbx;
+    csr->setLatestFlushedTaskCount(10u);
+    csr->isBusyReturnValue = true;
+    csr->mockTagAddress[0] = 10u;
+
+    controller->checkNewSubmissions();
+    EXPECT_TRUE(controller->directSubmissions[csr.get()].isStopped);
+    EXPECT_EQ(1u, csr->stopDirectSubmissionCalledTimes);
+    EXPECT_EQ(0u, csr->flushTagUpdateCalledTimes);
+}
+
+TEST_F(DirectSubmissionIdleDetectionTests, givenTbxCsrWithNotFlushedTaskCountWhenCheckingNewSubmissionsThenTagUpdateIsFlushedAndDirectSubmissionIsNotTerminated) {
+    csr->commandStreamReceiverType = CommandStreamReceiverType::tbx;
+    csr->isBusyReturnValue = false;
+    csr->mockTagAddress[0] = 10u;
+
+    controller->checkNewSubmissions();
+    EXPECT_FALSE(controller->directSubmissions[csr.get()].isStopped);
+    EXPECT_EQ(0u, csr->stopDirectSubmissionCalledTimes);
+    EXPECT_EQ(1u, csr->flushTagUpdateCalledTimes);
+}
+
+TEST_F(DirectSubmissionIdleDetectionTests, givenTbxCsrWithTwoPartitionsAndSecondPartitionNotCompletedWhenCheckingNewSubmissionsThenDirectSubmissionIsNotTerminated) {
+    csr->commandStreamReceiverType = CommandStreamReceiverType::tbx;
+    csr->setLatestFlushedTaskCount(10u);
+    csr->activePartitions = 2u;
+    csr->immWritePostSyncWriteOffset = sizeof(TagAddressType);
+    csr->mockTagAddress[0] = 10u;
+    csr->mockTagAddress[1] = 9u;
+
+    controller->checkNewSubmissions();
+    EXPECT_FALSE(controller->directSubmissions[csr.get()].isStopped);
+    EXPECT_EQ(0u, csr->stopDirectSubmissionCalledTimes);
+
+    csr->mockTagAddress[1] = 10u;
+    controller->checkNewSubmissions();
+    EXPECT_TRUE(controller->directSubmissions[csr.get()].isStopped);
+    EXPECT_EQ(1u, csr->stopDirectSubmissionCalledTimes);
+    EXPECT_EQ(0u, csr->flushTagUpdateCalledTimes);
+}
+
 TEST_F(DirectSubmissionIdleDetectionTests, givenLatestFlushedTaskLowerThanTaskCountAndGpuBusyThenFlushTagAndDontTerminateDirectSubmission) {
     csr->isBusyReturnValue = true;
 
@@ -1529,5 +1583,22 @@ TEST(DirectSubmissionControllerTests, givenUnregisteredCsrWhenNotifyingNewSubmis
 
     EXPECT_TRUE(controller.directSubmissions.empty());
     EXPECT_EQ(0u, controller.activeSubmissionsCount.load());
+}
+
+TEST_F(DirectSubmissionIdleDetectionWithContextGroupTests, givenBusyTbxCsrsInContextGroupWithTaskCountCompletedByDeviceWhenCheckingDirectSubmissionIdleThenTrueIsReturned) {
+    auto csr1 = createAndRegisterCsr(42, true);
+    auto csr2 = createAndRegisterCsr(42, true);
+    for (auto csr : {csr1.get(), csr2.get()}) {
+        csr->commandStreamReceiverType = CommandStreamReceiverType::tbx;
+        csr->latestFlushedTaskCount = 1;
+        csr->taskCount = 1;
+    }
+    MockContextGroupIdleDetectionCsr::mockTagAddress[0] = 1u;
+
+    controller->notifyNewSubmission(csr1.get());
+    controller->notifyNewSubmission(csr2.get());
+
+    std::unique_lock<std::recursive_mutex> lock(csr1->getMutex());
+    EXPECT_TRUE(controller->isDirectSubmissionIdle(csr1.get(), lock));
 }
 } // namespace NEO

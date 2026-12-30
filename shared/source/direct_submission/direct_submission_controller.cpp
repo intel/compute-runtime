@@ -202,11 +202,25 @@ bool DirectSubmissionController::hasContextGroupProgressed(CommandStreamReceiver
 }
 
 bool DirectSubmissionController::isCsrIdleWithoutTagFlush(CommandStreamReceiver *csr) {
+    if (csr->isTbxMode()) {
+        return isTbxCsrCompleted(csr);
+    }
     return csr->peekLatestFlushedTaskCount() == csr->peekTaskCount() && !csr->isBusyWithoutHang(this->lastHangCheckTime);
+}
+
+bool DirectSubmissionController::isTbxCsrCompleted(CommandStreamReceiver *csr) {
+    const auto taskCount = csr->peekTaskCount();
+    return csr->peekLatestFlushedTaskCount() == taskCount && csr->isTaskCountCompletedByDevice(taskCount);
 }
 
 // Helper to check if a single CSR is idle (with flush+poll)
 bool DirectSubmissionController::isCsrIdleAfterTagFlush(CommandStreamReceiver *csr, std::unique_lock<std::recursive_mutex> &csrLock) {
+    if (csr->isTbxMode()) {
+        if (csr->peekLatestFlushedTaskCount() != csr->peekTaskCount()) {
+            csr->flushTagUpdate();
+        }
+        return isTbxCsrCompleted(csr);
+    }
     if (csr->peekLatestFlushedTaskCount() == csr->peekTaskCount()) {
         return !csr->isBusyWithoutHang(this->lastHangCheckTime);
     }

@@ -104,6 +104,7 @@ class DirectSubmissionController {
     bool isDirectSubmissionIdle(CommandStreamReceiver *csr, std::unique_lock<std::recursive_mutex> &csrLock);
     bool isCsrIdleAfterTagFlush(CommandStreamReceiver *csr, std::unique_lock<std::recursive_mutex> &csrLock);
     bool isCsrIdleWithoutTagFlush(CommandStreamReceiver *csr);
+    bool isTbxCsrCompleted(CommandStreamReceiver *csr);
     bool areOtherContextGroupMembersIdle(CommandStreamReceiver *csr);
     bool isCopyEngineOnDeviceIdle(uint32_t rootDeviceIndex, std::optional<TaskCountType> &bcsTaskCount);
     MOCKABLE_VIRTUAL bool sleep(std::unique_lock<std::mutex> &lock);

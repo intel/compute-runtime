@@ -70,6 +70,7 @@ class TbxCommandStreamReceiverHw : public CommandStreamReceiverSimulatedHw<GfxFa
     MOCKABLE_VIRTUAL uint64_t getStarvedHardwareContextsResubmitIntervalNs() const { return starvedHardwareContextsResubmitIntervalNs; }
     void downloadAllocationChunkTbx(GraphicsAllocation &gfxAllocation, uint64_t chunkOffset, size_t chunkSize);
     void removeDownloadAllocation(GraphicsAllocation *alloc) override;
+    bool isTaskCountCompletedByDevice(TaskCountType taskCount) override;
     void makeNonResident(GraphicsAllocation &gfxAllocation) override;
 
     void processEviction() override;

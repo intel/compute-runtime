@@ -13,6 +13,8 @@
 #include "shared/source/memory_manager/graphics_allocation.h"
 #include "shared/source/memory_manager/memory_operations_handler.h"
 #include "shared/source/os_interface/os_context.h"
+
+#include <algorithm>
 namespace NEO {
 
 template <typename GfxFamily, typename Dispatcher>
@@ -52,11 +54,12 @@ bool OsAgnosticDirectSubmission<GfxFamily, Dispatcher>::submit(uint64_t gpuAddre
     }
     auto &csrSimulatedHw = getSimulatedCsr();
     auto ringBufferAllocation = this->ringCommandStream.getGraphicsAllocation();
-    auto offset = ptrDiff(gpuAddress, ringBufferAllocation->getGpuAddress());
-    auto batchBuffer = ptrOffset(ringBufferAllocation->getUnderlyingBuffer(), static_cast<size_t>(offset));
+    auto offset = static_cast<size_t>(ptrDiff(gpuAddress, ringBufferAllocation->getGpuAddress()));
+    auto batchBuffer = ptrOffset(ringBufferAllocation->getUnderlyingBuffer(), offset);
     auto memoryBank = csrSimulatedHw.getMemoryBank(ringBufferAllocation);
+    auto submittedSize = std::max(size, this->ringCommandStream.getUsed() - offset);
 
-    csrSimulatedHw.submit(*ringBufferAllocation, gpuAddress, batchBuffer, size, memoryBank, MemoryConstants::pageSize64k, this->isAubWritingDirectSubmission());
+    csrSimulatedHw.submit(*ringBufferAllocation, gpuAddress, batchBuffer, submittedSize, memoryBank, MemoryConstants::pageSize64k, this->isAubWritingDirectSubmission());
     this->uploadedRingBufferAllocation = ringBufferAllocation;
     this->uploadedRingBufferOffset = this->ringCommandStream.getUsed();
     return true;

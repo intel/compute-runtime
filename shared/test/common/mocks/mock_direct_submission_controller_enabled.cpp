@@ -8,7 +8,9 @@
 #include "shared/source/direct_submission/direct_submission_controller.h"
 
 namespace NEO {
+bool mockDirectSubmissionControllerSupported = false;
+
 bool DirectSubmissionController::isSupported() {
-    return false;
+    return mockDirectSubmissionControllerSupported;
 }
 } // namespace NEO

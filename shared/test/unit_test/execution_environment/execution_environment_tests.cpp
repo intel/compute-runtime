@@ -48,6 +48,7 @@
 #include "shared/test/common/test_macros/hw_test.h"
 #include "shared/test/common/test_macros/test.h"
 #include "shared/test/common/utilities/destructor_counted.h"
+#include "shared/test/unit_test/direct_submission/direct_submission_controller_mock.h"
 
 using namespace NEO;
 
@@ -259,6 +260,30 @@ TEST(ExecutionEnvironment, givenSetCsrFlagSetWhenInitializeDirectSubmissionContr
     DebugManagerStateRestore restorer;
     debugManager.flags.SetCommandStreamReceiver.set(1);
 
+    MockExecutionEnvironment executionEnvironment{};
+    auto controller = executionEnvironment.initializeDirectSubmissionController();
+
+    EXPECT_EQ(controller, nullptr);
+}
+
+TEST(ExecutionEnvironment, givenSupportedControllerAndTbxCsrWithDirectSubmissionInSimulationModeWhenInitializeDirectSubmissionControllerThenNotNull) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.SetCommandStreamReceiver.set(static_cast<int32_t>(CommandStreamReceiverType::tbx));
+
+    VariableBackup<bool> supportedBackup{&mockDirectSubmissionControllerSupported, true};
+    VariableBackup<decltype(NEO::Thread::createFunc)> funcBackup{&NEO::Thread::createFunc, [](void *(*func)(void *), void *arg) -> std::unique_ptr<Thread> { return nullptr; }};
+    MockExecutionEnvironment executionEnvironment{};
+    auto controller = executionEnvironment.initializeDirectSubmissionController();
+
+    EXPECT_NE(controller, nullptr);
+}
+
+TEST(ExecutionEnvironment, givenSupportedControllerAndTbxCsrWithDirectSubmissionInSimulationModeDisabledWhenInitializeDirectSubmissionControllerThenNull) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.SetCommandStreamReceiver.set(static_cast<int32_t>(CommandStreamReceiverType::tbx));
+    debugManager.flags.EnableDirectSubmissionInSimulationMode.set(0);
+
+    VariableBackup<bool> supportedBackup{&mockDirectSubmissionControllerSupported, true};
     MockExecutionEnvironment executionEnvironment{};
     auto controller = executionEnvironment.initializeDirectSubmissionController();
 

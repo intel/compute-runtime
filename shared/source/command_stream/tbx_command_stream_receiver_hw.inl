@@ -76,6 +76,7 @@ TbxCommandStreamReceiverHw<GfxFamily>::TbxCommandStreamReceiverHw(ExecutionEnvir
 
 template <typename GfxFamily>
 TbxCommandStreamReceiverHw<GfxFamily>::~TbxCommandStreamReceiverHw() {
+    this->unregisterDirectSubmissionFromController();
     this->downloadAllocationImpl = nullptr;
 }
 
@@ -472,6 +473,11 @@ TaskCountType TbxCommandStreamReceiverHw<GfxFamily>::readCompletedTaskCountFromS
     std::vector<uint8_t> tags(tagsSize);
     hardwareContextController->readMemory(tagsGpuAddress, tags.data(), tagsSize, this->getMemoryBank(&tagAllocation), tagAllocation.getUsedPageSize());
     return getCompletedTaskCountFromTags(reinterpret_cast<const TagAddressType *>(tags.data()));
+}
+
+template <typename GfxFamily>
+bool TbxCommandStreamReceiverHw<GfxFamily>::isTaskCountCompletedByDevice(TaskCountType taskCount) {
+    return readCompletedTaskCountFromSimulator() >= taskCount;
 }
 
 template <typename GfxFamily>

@@ -1669,6 +1669,10 @@ void CommandStreamReceiver::printTagAddressContent(TaskCountType taskCountToWait
     PRINT_STRING(true, stdout, "%s", "\n");
 }
 
+bool CommandStreamReceiver::isTaskCountCompletedByDevice(TaskCountType taskCount) {
+    return TaskCountHelper::isReady(getTagAddress(), taskCount, getActivePartitions(), getImmWritePostSyncWriteOffset());
+}
+
 bool CommandStreamReceiver::isTbxMode() const {
     return (getType() == NEO::CommandStreamReceiverType::tbx || getType() == NEO::CommandStreamReceiverType::tbxWithAub);
 }

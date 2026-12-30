@@ -10,6 +10,8 @@
 #include "shared/source/direct_submission/direct_submission_controller.h"
 
 namespace NEO {
+extern bool mockDirectSubmissionControllerSupported;
+
 struct DirectSubmissionControllerMock : public DirectSubmissionController {
     using DirectSubmissionController::activeSubmissionsCount;
     using DirectSubmissionController::bcsTimeoutDivisor;
