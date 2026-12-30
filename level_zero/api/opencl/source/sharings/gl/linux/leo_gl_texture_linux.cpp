@@ -13,6 +13,8 @@
 
 #include "level_zero/api/opencl/source/context/leo_context.h"
 #include "level_zero/api/opencl/source/helpers/l0_to_cl_return_types_mapper.h"
+#include "level_zero/api/opencl/source/helpers/leo_gmm_types_converter.h"
+#include "level_zero/api/opencl/source/helpers/leo_surface_formats.h"
 #include "level_zero/api/opencl/source/mem_obj/leo_image.h"
 #include "level_zero/api/opencl/source/sharings/gl/leo_gl_texture.h"
 #include "level_zero/api/opencl/source/sharings/gl/linux/leo_gl_sharing_linux.h"
@@ -129,8 +131,13 @@ Image *GlTexture::createSharedGlTexture(Context *context, cl_mem_flags flags, cl
     l0imageHandleDesc.flags = ZE_EXTERNAL_MEMORY_TYPE_FLAG_DMA_BUF;
     l0imageHandleDesc.pNext = &l0TilingDesc;
 
+    L0::ze_external_gl_texture_ext_desc_t l0glTextureExtDesc{};
+    l0glTextureExtDesc.pNext = &l0imageHandleDesc;
+    l0glTextureExtDesc.textureBufferOffset = static_cast<uint64_t>(texOut.buf_offset);
+    l0glTextureExtDesc.cubeFaceIndex = static_cast<uint32_t>(GmmTypesConverter::getCubeFaceIndex(target));
+
     ze_image_desc_t l0imageDesc{ZE_STRUCTURE_TYPE_IMAGE_DESC};
-    l0imageDesc.pNext = &l0imageHandleDesc;
+    l0imageDesc.pNext = &l0glTextureExtDesc;
     l0imageDesc.type = Image::clToL0ImageType(clMemObjectType);
     l0imageDesc.miplevels = std::max(miplevel, 0);
 
@@ -140,17 +147,30 @@ Image *GlTexture::createSharedGlTexture(Context *context, cl_mem_flags flags, cl
 
     switch (clMemObjectType) {
     case CL_MEM_OBJECT_IMAGE1D:
-    case CL_MEM_OBJECT_IMAGE1D_BUFFER:
         l0imageDesc.width = exportWidth;
         l0imageDesc.height = 1;
         l0imageDesc.depth = 1;
         l0imageDesc.arraylevels = 0;
         break;
+    case CL_MEM_OBJECT_IMAGE1D_BUFFER: {
+        const auto surfaceFormat = Image::getSurfaceFormatFromTable(flags, &imgFormat);
+        if (surfaceFormat == nullptr) {
+            errorCode.set(CL_INVALID_GL_OBJECT);
+            return nullptr;
+        }
+        const uint64_t elementSize = surfaceFormat->surfaceFormat.imageElementSizeInBytes;
+        l0imageDesc.width = (static_cast<uint64_t>(texOut.buf_size) / elementSize) * elementSize;
+        l0imageDesc.height = 1;
+        l0imageDesc.depth = 1;
+        l0imageDesc.arraylevels = 0;
+        break;
+    }
     case CL_MEM_OBJECT_IMAGE1D_ARRAY:
         l0imageDesc.width = exportWidth;
         l0imageDesc.height = 1;
         l0imageDesc.depth = 1;
         l0imageDesc.arraylevels = exportHeight;
+        l0TilingDesc.slicePitch = l0TilingDesc.rowPitch;
         break;
     case CL_MEM_OBJECT_IMAGE2D:
         l0imageDesc.width = exportWidth;

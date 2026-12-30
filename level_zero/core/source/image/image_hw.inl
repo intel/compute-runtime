@@ -196,12 +196,26 @@ ze_result_t ImageCoreFamily<gfxCoreFamily>::initialize(Device *device, const ze_
                         imgInfo.forceTiling = lookupTable.imageTilingOverride.forceTiling;
                     }
                 }
+                const bool isGlCubeFace = lookupTable.glTextureExt.present && lookupTable.glTextureExt.cubeFaceIndex < static_cast<uint32_t>(NEO::gmmMaxCubeFace);
+                if (isGlCubeFace) {
+                    imgInfo.imgDesc.imageType = NEO::ImageType::image2DArray;
+                    imgInfo.imgDesc.imageArraySize = NEO::gmmMaxCubeFace;
+                }
+                const bool isBufferImage = desc->type == ZE_IMAGE_TYPE_BUFFER;
                 NEO::MemoryManager::OsHandleData osHandleData{static_cast<NEO::osHandle>(lookupTable.sharedHandleType.fd)};
-                NEO::AllocationProperties properties(device->getRootDeviceIndex(), true, &imgInfo, NEO::AllocationType::sharedImage, device->getNEODevice()->getDeviceBitfield());
+                NEO::AllocationProperties properties(device->getRootDeviceIndex(), true, isBufferImage ? nullptr : &imgInfo,
+                                                     isBufferImage ? NEO::AllocationType::sharedBuffer : NEO::AllocationType::sharedImage,
+                                                     device->getNEODevice()->getDeviceBitfield());
                 allocation = device->getNEODevice()->getMemoryManager()->createGraphicsAllocationFromSharedHandle(osHandleData, properties, false, false, true, nullptr);
+                if (isGlCubeFace) {
+                    imgInfo.imgDesc.imageType = NEO::ImageType::image2D;
+                }
                 if (allocation != nullptr) {
                     importedSharedHandle = allocation->peekSharedHandle();
                     allocation->setSharedHandle(NEO::Sharing::nonSharedResource);
+                    if (lookupTable.glTextureExt.present && lookupTable.glTextureExt.textureBufferOffset != 0) {
+                        allocation->setAllocationOffset(lookupTable.glTextureExt.textureBufferOffset);
+                    }
                 }
             } else {
                 const uint32_t importArrayIndex = lookupTable.d3dTextureExt.present
@@ -400,6 +414,17 @@ ze_result_t ImageCoreFamily<gfxCoreFamily>::initialize(Device *device, const ze_
     if (lookupTable.imageTilingOverride.present && lookupTable.imageTilingOverride.rowPitch > 0) {
         imgInfo.rowPitch = lookupTable.imageTilingOverride.rowPitch;
         imgInfo.imgDesc.imageRowPitch = lookupTable.imageTilingOverride.rowPitch;
+    }
+
+    if (lookupTable.imageTilingOverride.present && lookupTable.imageTilingOverride.slicePitch > 0) {
+        const size_t slicePitch = static_cast<size_t>(lookupTable.imageTilingOverride.slicePitch);
+        const size_t qPitchUnit = (surfaceType == RENDER_SURFACE_STATE::SURFACE_TYPE_SURFTYPE_1D) ? imgInfo.surfaceFormat->imageElementSizeInBytes : imgInfo.rowPitch;
+        if (qPitchUnit == 0 || slicePitch % qPitchUnit != 0) {
+            return ZE_RESULT_ERROR_INVALID_ARGUMENT;
+        }
+        imgInfo.slicePitch = slicePitch;
+        imgInfo.imgDesc.imageSlicePitch = slicePitch;
+        imgInfo.qPitch = static_cast<uint32_t>(slicePitch / qPitchUnit);
     }
 
     // Compute qPitch for 3D images placed on top of a buffer as a function of rows.

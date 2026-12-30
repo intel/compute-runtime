@@ -36,6 +36,7 @@ struct StubGlSharingFunctionsLinux : public GLSharingFunctionsLinux {
         out->dmabuf_fd = exportedFd;
         out->internal_format = internalFormat;
         out->buf_size = bufferSize;
+        out->buf_offset = bufferOffset;
         out->width = textureSize;
         out->height = textureSize;
         out->depth = 1;
@@ -49,7 +50,8 @@ struct StubGlSharingFunctionsLinux : public GLSharingFunctionsLinux {
     static constexpr uint32_t fenceAndExportedFdCloseCount = 2;
     static constexpr uint32_t textureSize = 4;
     static constexpr uint32_t rgba8TexelSize = 4;
-    static constexpr ptrdiff_t bufferSize = 4096;
+    inline static ptrdiff_t bufferSize = 4096;
+    inline static ptrdiff_t bufferOffset = 0;
     inline static int exportedFd = 21;
     inline static unsigned internalFormat = GL_RGBA8;
     inline static uint64_t modifier = DRM_FORMAT_MOD_LINEAR;

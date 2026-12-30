@@ -101,11 +101,15 @@ struct ImageDescCapturingContext : public CapturingContext {
         if (auto glTextureExtDesc = L0::PNextRange{desc->pNext}.get<L0::ze_external_gl_texture_ext_desc_t>(L0::ZE_STRUCTURE_TYPE_EXTERNAL_GL_TEXTURE_EXT_DESC)) {
             capturedGlTextureExtDescs.push_back(*glTextureExtDesc);
         }
+        if (auto tilingDesc = L0::PNextRange{desc->pNext}.get<L0::ze_image_tiling_ext_desc_t>(L0::ZE_STRUCTURE_TYPE_IMAGE_TILING_EXT_DESC)) {
+            capturedTilingDescs.push_back(*tilingDesc);
+        }
         return ZE_RESULT_ERROR_INVALID_ARGUMENT;
     }
 
     std::vector<ze_image_desc_t> capturedImageDescs;
     std::vector<L0::ze_external_gl_texture_ext_desc_t> capturedGlTextureExtDescs;
+    std::vector<L0::ze_image_tiling_ext_desc_t> capturedTilingDescs;
 };
 
 } // namespace ult

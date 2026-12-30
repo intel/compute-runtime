@@ -132,6 +132,7 @@ struct StructuresLookupTable {
         bool linearStorage;
         NEO::ImageTilingMode forceTiling;
         uint64_t rowPitch;
+        uint64_t slicePitch;
     } imageTilingOverride;
 
     struct D3DTextureExt {
@@ -292,6 +293,7 @@ inline ze_result_t prepareL0StructuresLookupTable(StructuresLookupTable &lookupT
             lookupTable.imageTilingOverride.linearStorage = tilingDesc->linearStorage;
             lookupTable.imageTilingOverride.forceTiling = tilingDesc->forceTiling;
             lookupTable.imageTilingOverride.rowPitch = tilingDesc->rowPitch;
+            lookupTable.imageTilingOverride.slicePitch = tilingDesc->slicePitch;
         } else {
             return ZE_RESULT_ERROR_UNSUPPORTED_ENUMERATION;
         }

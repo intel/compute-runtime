@@ -107,6 +107,7 @@ struct ze_image_tiling_ext_desc_t {
     bool linearStorage = false;                                        // image memory is linear (e.g. DRM_FORMAT_MOD_LINEAR)
     NEO::ImageTilingMode forceTiling = NEO::ImageTilingMode::notTiled; // explicit tiling, used when linearStorage is false
     uint64_t rowPitch = 0;                                             // row pitch in bytes as reported by the exporter (0 = derive from GMM)
+    uint64_t slicePitch = 0;
 };
 
 // NOLINTEND(readability-identifier-naming)

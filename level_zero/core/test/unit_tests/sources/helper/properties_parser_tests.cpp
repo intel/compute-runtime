@@ -422,6 +422,7 @@ TEST(L0StructuresLookupTableTests, givenImageTilingExtDescWithLinearStorageWhenP
     tilingDesc.stype = ZE_STRUCTURE_TYPE_IMAGE_TILING_EXT_DESC;
     tilingDesc.linearStorage = true;
     tilingDesc.rowPitch = 64u;
+    tilingDesc.slicePitch = 128u;
 
     imageDesc.pNext = &tilingDesc;
 
@@ -432,6 +433,7 @@ TEST(L0StructuresLookupTableTests, givenImageTilingExtDescWithLinearStorageWhenP
     EXPECT_TRUE(l0LookupTable.imageTilingOverride.present);
     EXPECT_TRUE(l0LookupTable.imageTilingOverride.linearStorage);
     EXPECT_EQ(64u, l0LookupTable.imageTilingOverride.rowPitch);
+    EXPECT_EQ(128u, l0LookupTable.imageTilingOverride.slicePitch);
 }
 
 TEST(L0StructuresLookupTableTests, givenNoImageTilingExtDescWhenPrepareLookupTableThenTilingOverrideNotPresent) {

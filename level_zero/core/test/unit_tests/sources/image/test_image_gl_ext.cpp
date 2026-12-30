@@ -32,6 +32,11 @@ class MemoryManagerGlExtNTHandleMock : public NEO::OsAgnosticMemoryManager {
     MemoryManagerGlExtNTHandleMock(NEO::ExecutionEnvironment &executionEnvironment) : NEO::OsAgnosticMemoryManager(executionEnvironment) {}
 
     NEO::GraphicsAllocation *createGraphicsAllocationFromSharedHandle(const OsHandleData &osHandleData, const AllocationProperties &properties, bool requireSpecificBitness, bool isHostIpcAllocation, bool reuseSharedAllocation, void *mapPointer) override {
+        this->importedAllocationType = properties.allocationType;
+        this->importedImgInfoPresent = properties.imgInfo != nullptr;
+        if (properties.imgInfo != nullptr) {
+            this->importedImgDesc = properties.imgInfo->imgDesc;
+        }
         auto graphicsAllocation = createMemoryAllocation(AllocationType::internalHostMemory, nullptr, reinterpret_cast<void *>(1), 1,
                                                          4096u, osHandleData.handle, MemoryPool::systemCpuInaccessible,
                                                          properties.rootDeviceIndex, false);
@@ -55,6 +60,9 @@ class MemoryManagerGlExtNTHandleMock : public NEO::OsAgnosticMemoryManager {
 
     std::vector<Gmm *> importedGmms;
     uint32_t importedGmmBaseWidth = 0u;
+    AllocationType importedAllocationType = AllocationType::unknown;
+    bool importedImgInfoPresent = false;
+    ImageDescriptor importedImgDesc = {};
 };
 
 class ImageCreateGlTextureExtFixture : public DeviceFixtureWithCustomMemoryManager<MemoryManagerGlExtNTHandleMock> {
@@ -499,6 +507,164 @@ HWTEST_F(ImageCreateGlTextureExtTest, givenNtHandleImportWithoutGlTextureExtDesc
     desc.height = 1u;
     desc.depth = 1u;
     desc.pNext = &importNTHandle;
+
+    auto imageHW = std::make_unique<WhiteBox<::L0::ImageCoreFamily<FamilyType::gfxCoreFamily>>>();
+    EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, imageHW->initialize(device, &desc));
+}
+
+HWTEST2_F(ImageCreateGlTextureExtTest, givenDmaBufFdAndGlTextureExtDescWithCubeFaceIndexWhenCreatingImageThenCubeIsImportedAsSixLayerArrayAndFaceIsSelected, SupportsLegacyRenderSurfaceState) {
+    ze_external_memory_import_fd_t importFd = {};
+    importFd.stype = ZE_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMPORT_FD;
+    importFd.fd = 1;
+    importFd.flags = ZE_EXTERNAL_MEMORY_TYPE_FLAG_DMA_BUF;
+
+    ze_external_gl_texture_ext_desc_t glTextureExtDesc = {};
+    glTextureExtDesc.pNext = &importFd;
+    glTextureExtDesc.cubeFaceIndex = NEO::gmmCubeFaceNegZ;
+
+    desc.type = ZE_IMAGE_TYPE_2D;
+    desc.depth = 1;
+    desc.pNext = &glTextureExtDesc;
+
+    auto imageHW = std::make_unique<WhiteBox<::L0::ImageCoreFamily<FamilyType::gfxCoreFamily>>>();
+    ASSERT_EQ(ZE_RESULT_SUCCESS, imageHW->initialize(device, &desc));
+
+    auto memoryManager = static_cast<MemoryManagerGlExtNTHandleMock *>(execEnv->memoryManager.get());
+    EXPECT_EQ(AllocationType::sharedImage, memoryManager->importedAllocationType);
+    ASSERT_TRUE(memoryManager->importedImgInfoPresent);
+    EXPECT_EQ(NEO::ImageType::image2DArray, memoryManager->importedImgDesc.imageType);
+    EXPECT_EQ(static_cast<size_t>(NEO::gmmMaxCubeFace), memoryManager->importedImgDesc.imageArraySize);
+
+    EXPECT_EQ(NEO::ImageType::image2D, imageHW->imgInfo.imgDesc.imageType);
+    EXPECT_EQ(static_cast<uint32_t>(NEO::gmmCubeFaceNegZ), imageHW->getSurfaceState().getMinimumArrayElement());
+    EXPECT_TRUE(imageHW->getSurfaceState().getSurfaceArray());
+}
+
+HWTEST_F(ImageCreateGlTextureExtTest, givenDmaBufFdAndGlTextureExtDescWithNoCubeMapWhenCreatingImageThenImageIsImportedWithItsOwnType) {
+    ze_external_memory_import_fd_t importFd = {};
+    importFd.stype = ZE_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMPORT_FD;
+    importFd.fd = 1;
+    importFd.flags = ZE_EXTERNAL_MEMORY_TYPE_FLAG_DMA_BUF;
+
+    ze_external_gl_texture_ext_desc_t glTextureExtDesc = {};
+    glTextureExtDesc.pNext = &importFd;
+    glTextureExtDesc.cubeFaceIndex = NEO::gmmNoCubeMap;
+
+    desc.type = ZE_IMAGE_TYPE_2D;
+    desc.depth = 1;
+    desc.pNext = &glTextureExtDesc;
+
+    auto imageHW = std::make_unique<WhiteBox<::L0::ImageCoreFamily<FamilyType::gfxCoreFamily>>>();
+    ASSERT_EQ(ZE_RESULT_SUCCESS, imageHW->initialize(device, &desc));
+
+    auto memoryManager = static_cast<MemoryManagerGlExtNTHandleMock *>(execEnv->memoryManager.get());
+    ASSERT_TRUE(memoryManager->importedImgInfoPresent);
+    EXPECT_EQ(NEO::ImageType::image2D, memoryManager->importedImgDesc.imageType);
+    EXPECT_EQ(0u, memoryManager->importedImgDesc.imageArraySize);
+    EXPECT_EQ(0u, imageHW->getSurfaceState().getMinimumArrayElement());
+}
+
+HWTEST_F(ImageCreateGlTextureExtTest, givenDmaBufFdAndGlTextureExtDescWhenCreatingBufferImageThenFdIsImportedAsBufferAtTextureBufferOffset) {
+    ze_external_memory_import_fd_t importFd = {};
+    importFd.stype = ZE_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMPORT_FD;
+    importFd.fd = 1;
+    importFd.flags = ZE_EXTERNAL_MEMORY_TYPE_FLAG_DMA_BUF;
+
+    constexpr uint64_t textureBufferOffset = 128u;
+    ze_external_gl_texture_ext_desc_t glTextureExtDesc = {};
+    glTextureExtDesc.pNext = &importFd;
+    glTextureExtDesc.textureBufferOffset = textureBufferOffset;
+    glTextureExtDesc.cubeFaceIndex = NEO::gmmNoCubeMap;
+
+    constexpr uint32_t texelCount = 10u;
+    constexpr uint32_t texelSize = 4u;
+    desc.type = ZE_IMAGE_TYPE_BUFFER;
+    desc.width = texelCount * texelSize;
+    desc.height = 1u;
+    desc.depth = 1u;
+    desc.pNext = &glTextureExtDesc;
+
+    auto imageHW = std::make_unique<WhiteBox<::L0::ImageCoreFamily<FamilyType::gfxCoreFamily>>>();
+    ASSERT_EQ(ZE_RESULT_SUCCESS, imageHW->initialize(device, &desc));
+
+    auto memoryManager = static_cast<MemoryManagerGlExtNTHandleMock *>(execEnv->memoryManager.get());
+    EXPECT_EQ(AllocationType::sharedBuffer, memoryManager->importedAllocationType);
+    EXPECT_FALSE(memoryManager->importedImgInfoPresent);
+    EXPECT_EQ(texelCount, imageHW->imgInfo.imgDesc.imageWidth);
+    EXPECT_EQ(textureBufferOffset, imageHW->getAllocation()->getAllocationOffset());
+}
+
+HWTEST_F(ImageCreateGlTextureExtTest, givenDmaBufFdAndImageTilingExtDescWithSlicePitchWhenCreating1DArrayImageThenQPitchIsInTexels) {
+    ze_external_memory_import_fd_t importFd = {};
+    importFd.stype = ZE_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMPORT_FD;
+    importFd.fd = 1;
+    importFd.flags = ZE_EXTERNAL_MEMORY_TYPE_FLAG_DMA_BUF;
+
+    constexpr uint32_t texelSize = 4u;
+    constexpr uint64_t pitch = 256u;
+    ze_image_tiling_ext_desc_t tilingDesc = {};
+    tilingDesc.linearStorage = true;
+    tilingDesc.rowPitch = pitch;
+    tilingDesc.slicePitch = pitch;
+    importFd.pNext = &tilingDesc;
+
+    desc.type = ZE_IMAGE_TYPE_1DARRAY;
+    desc.width = 10u;
+    desc.height = 1u;
+    desc.depth = 1u;
+    desc.arraylevels = 10u;
+    desc.pNext = &importFd;
+
+    auto imageHW = std::make_unique<WhiteBox<::L0::ImageCoreFamily<FamilyType::gfxCoreFamily>>>();
+    ASSERT_EQ(ZE_RESULT_SUCCESS, imageHW->initialize(device, &desc));
+
+    EXPECT_EQ(pitch, imageHW->imgInfo.slicePitch);
+    EXPECT_EQ(pitch, imageHW->imgInfo.imgDesc.imageSlicePitch);
+    EXPECT_EQ(pitch / texelSize, imageHW->imgInfo.qPitch);
+}
+
+HWTEST_F(ImageCreateGlTextureExtTest, givenDmaBufFdAndImageTilingExtDescWithSlicePitchWhenCreating2DArrayImageThenQPitchIsInRows) {
+    ze_external_memory_import_fd_t importFd = {};
+    importFd.stype = ZE_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMPORT_FD;
+    importFd.fd = 1;
+    importFd.flags = ZE_EXTERNAL_MEMORY_TYPE_FLAG_DMA_BUF;
+
+    constexpr uint64_t rowPitch = 256u;
+    constexpr uint32_t rowsPerSlice = 16u;
+    ze_image_tiling_ext_desc_t tilingDesc = {};
+    tilingDesc.linearStorage = true;
+    tilingDesc.rowPitch = rowPitch;
+    tilingDesc.slicePitch = rowPitch * rowsPerSlice;
+    importFd.pNext = &tilingDesc;
+
+    desc.type = ZE_IMAGE_TYPE_2DARRAY;
+    desc.depth = 1u;
+    desc.arraylevels = 4u;
+    desc.pNext = &importFd;
+
+    auto imageHW = std::make_unique<WhiteBox<::L0::ImageCoreFamily<FamilyType::gfxCoreFamily>>>();
+    ASSERT_EQ(ZE_RESULT_SUCCESS, imageHW->initialize(device, &desc));
+
+    EXPECT_EQ(rowPitch * rowsPerSlice, imageHW->imgInfo.slicePitch);
+    EXPECT_EQ(rowsPerSlice, imageHW->imgInfo.qPitch);
+}
+
+HWTEST_F(ImageCreateGlTextureExtTest, givenDmaBufFdAndImageTilingExtDescWithSlicePitchNotMultipleOfRowPitchWhenCreatingImageThenInvalidArgumentIsReturned) {
+    ze_external_memory_import_fd_t importFd = {};
+    importFd.stype = ZE_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMPORT_FD;
+    importFd.fd = 1;
+    importFd.flags = ZE_EXTERNAL_MEMORY_TYPE_FLAG_DMA_BUF;
+
+    ze_image_tiling_ext_desc_t tilingDesc = {};
+    tilingDesc.linearStorage = true;
+    tilingDesc.rowPitch = 256u;
+    tilingDesc.slicePitch = 300u;
+    importFd.pNext = &tilingDesc;
+
+    desc.type = ZE_IMAGE_TYPE_2DARRAY;
+    desc.depth = 1u;
+    desc.arraylevels = 4u;
+    desc.pNext = &importFd;
 
     auto imageHW = std::make_unique<WhiteBox<::L0::ImageCoreFamily<FamilyType::gfxCoreFamily>>>();
     EXPECT_EQ(ZE_RESULT_ERROR_INVALID_ARGUMENT, imageHW->initialize(device, &desc));
