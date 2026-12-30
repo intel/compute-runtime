@@ -43,9 +43,6 @@ void validateTimestampRegisters(GenCmdList &cmdList,
     using MI_STORE_REGISTER_MEM = typename FamilyType::MI_STORE_REGISTER_MEM;
 
     constexpr uint32_t mask = 0xfffffffe;
-    const uint32_t engineMmioBase = firstLoadRegisterRegSrcAddress >= RegisterOffsets::bcs0Base ? RegisterOffsets::bcs0Base : 0u;
-    const uint32_t gprResultRegister = engineMmioBase + RegisterOffsets::csGprR13;
-    const uint32_t gprMaskRegister = engineMmioBase + RegisterOffsets::csGprR14;
 
     auto itor = useMask ? find<MI_LOAD_REGISTER_REG *>(startIt, cmdList.end()) : find<MI_STORE_REGISTER_MEM *>(startIt, cmdList.end());
     if (useMask) {
@@ -53,14 +50,14 @@ void validateTimestampRegisters(GenCmdList &cmdList,
             ASSERT_NE(cmdList.end(), itor);
             auto cmdLoadReg = genCmdCast<MI_LOAD_REGISTER_REG *>(*itor);
             EXPECT_EQ(firstLoadRegisterRegSrcAddress, cmdLoadReg->getSourceRegisterAddress());
-            EXPECT_EQ(gprResultRegister, cmdLoadReg->getDestinationRegisterAddress());
+            EXPECT_EQ(RegisterOffsets::csGprR13, cmdLoadReg->getDestinationRegisterAddress());
         }
 
         itor++;
         {
             ASSERT_NE(cmdList.end(), itor);
             auto cmdLoadImm = genCmdCast<MI_LOAD_REGISTER_IMM *>(*itor);
-            EXPECT_EQ(gprMaskRegister, cmdLoadImm->getRegisterOffset());
+            EXPECT_EQ(RegisterOffsets::csGprR14, cmdLoadImm->getRegisterOffset());
             EXPECT_EQ(mask, cmdLoadImm->getDataDword());
         }
 
@@ -75,7 +72,7 @@ void validateTimestampRegisters(GenCmdList &cmdList,
         {
             ASSERT_NE(cmdList.end(), itor);
             auto cmdMem = genCmdCast<MI_STORE_REGISTER_MEM *>(*itor);
-            EXPECT_EQ(gprResultRegister, cmdMem->getRegisterAddress());
+            EXPECT_EQ(RegisterOffsets::csGprR13, cmdMem->getRegisterAddress());
             EXPECT_EQ(firstStoreRegMemAddress, cmdMem->getMemoryAddress());
             if (workloadPartition) {
                 EXPECT_TRUE(UnitTestHelper<FamilyType>::getWorkloadPartitionForStoreRegisterMemCmd(*cmdMem));
@@ -101,14 +98,14 @@ void validateTimestampRegisters(GenCmdList &cmdList,
             ASSERT_NE(cmdList.end(), itor);
             auto cmdLoadReg = genCmdCast<MI_LOAD_REGISTER_REG *>(*itor);
             EXPECT_EQ(secondLoadRegisterRegSrcAddress, cmdLoadReg->getSourceRegisterAddress());
-            EXPECT_EQ(gprResultRegister, cmdLoadReg->getDestinationRegisterAddress());
+            EXPECT_EQ(RegisterOffsets::csGprR13, cmdLoadReg->getDestinationRegisterAddress());
         }
 
         itor++;
         {
             ASSERT_NE(cmdList.end(), itor);
             auto cmdLoadImm = genCmdCast<MI_LOAD_REGISTER_IMM *>(*itor);
-            EXPECT_EQ(gprMaskRegister, cmdLoadImm->getRegisterOffset());
+            EXPECT_EQ(RegisterOffsets::csGprR14, cmdLoadImm->getRegisterOffset());
             EXPECT_EQ(mask, cmdLoadImm->getDataDword());
         }
 
@@ -123,7 +120,7 @@ void validateTimestampRegisters(GenCmdList &cmdList,
         {
             ASSERT_NE(cmdList.end(), itor);
             auto cmdMem = genCmdCast<MI_STORE_REGISTER_MEM *>(*itor);
-            EXPECT_EQ(gprResultRegister, cmdMem->getRegisterAddress());
+            EXPECT_EQ(RegisterOffsets::csGprR13, cmdMem->getRegisterAddress());
             EXPECT_EQ(secondStoreRegMemAddress, cmdMem->getMemoryAddress());
             if (workloadPartition) {
                 EXPECT_TRUE(UnitTestHelper<FamilyType>::getWorkloadPartitionForStoreRegisterMemCmd(*cmdMem));
@@ -148,6 +145,65 @@ void validateTimestampRegisters(GenCmdList &cmdList,
 }
 
 template <typename FamilyType>
+void validateCopyTimestampRegisters(GenCmdList &cmdList,
+                                    GenCmdList::iterator &startIt,
+                                    uint64_t globalStoreRegMemAddress,
+                                    uint64_t contextStoreRegMemAddress,
+                                    bool maskContextTimestamp) {
+    using MI_LOAD_REGISTER_REG = typename FamilyType::MI_LOAD_REGISTER_REG;
+    using MI_LOAD_REGISTER_IMM = typename FamilyType::MI_LOAD_REGISTER_IMM;
+    using MI_MATH = typename FamilyType::MI_MATH;
+    using MI_STORE_REGISTER_MEM = typename FamilyType::MI_STORE_REGISTER_MEM;
+
+    const uint32_t contextRegister = RegisterOffsets::bcs0Base + NEO::ContextTimestampRegister<FamilyType>::getRegisterOffsetLow();
+
+    auto itor = find<MI_STORE_REGISTER_MEM *>(startIt, cmdList.end());
+    auto validateStoreRegisterMem = [&](uint32_t registerAddress, uint64_t memoryAddress) {
+        ASSERT_NE(cmdList.end(), itor);
+        auto cmdMem = genCmdCast<MI_STORE_REGISTER_MEM *>(*itor);
+        ASSERT_NE(nullptr, cmdMem);
+        EXPECT_EQ(registerAddress, cmdMem->getRegisterAddress());
+        EXPECT_EQ(memoryAddress, cmdMem->getMemoryAddress());
+        EXPECT_FALSE(UnitTestHelper<FamilyType>::getWorkloadPartitionForStoreRegisterMemCmd(*cmdMem));
+        itor++;
+    };
+
+    validateStoreRegisterMem(RegisterOffsets::bcs0Base + RegisterOffsets::globalTimestampLdw, globalStoreRegMemAddress);
+    if (UnitTestHelper<FamilyType>::timestampRegisterHighAddress()) {
+        validateStoreRegisterMem(RegisterOffsets::bcs0Base + RegisterOffsets::globalTimestampUn, globalStoreRegMemAddress + sizeof(uint32_t));
+    }
+
+    if (maskContextTimestamp) {
+        const uint32_t gprResultRegister = RegisterOffsets::bcs0Base + RegisterOffsets::csGprR13;
+        ASSERT_NE(cmdList.end(), itor);
+        auto cmdLoadReg = genCmdCast<MI_LOAD_REGISTER_REG *>(*itor);
+        ASSERT_NE(nullptr, cmdLoadReg);
+        EXPECT_EQ(contextRegister, cmdLoadReg->getSourceRegisterAddress());
+        EXPECT_EQ(gprResultRegister, cmdLoadReg->getDestinationRegisterAddress());
+
+        ASSERT_NE(cmdList.end(), ++itor);
+        auto cmdLoadImm = genCmdCast<MI_LOAD_REGISTER_IMM *>(*itor);
+        ASSERT_NE(nullptr, cmdLoadImm);
+        EXPECT_EQ(RegisterOffsets::bcs0Base + RegisterOffsets::csGprR14, cmdLoadImm->getRegisterOffset());
+        EXPECT_EQ(0xfffffffe, cmdLoadImm->getDataDword());
+
+        ASSERT_NE(cmdList.end(), ++itor);
+        auto cmdMath = genCmdCast<MI_MATH *>(*itor);
+        ASSERT_NE(nullptr, cmdMath);
+        EXPECT_EQ(3u, cmdMath->getDwordLength());
+        itor++;
+        validateStoreRegisterMem(gprResultRegister, contextStoreRegMemAddress);
+    } else {
+        validateStoreRegisterMem(contextRegister, contextStoreRegMemAddress);
+    }
+    if (UnitTestHelper<FamilyType>::timestampRegisterHighAddress()) {
+        validateStoreRegisterMem(RegisterOffsets::bcs0Base + NEO::ContextTimestampRegister<FamilyType>::getRegisterOffsetHigh(), contextStoreRegMemAddress + sizeof(uint32_t));
+    }
+
+    startIt = itor;
+}
+
+template <typename FamilyType>
 void validateTimestampLongRegisters(GenCmdList &cmdList,
                                     GenCmdList::iterator &startIt,
                                     uint32_t firstLoadRegisterRegSrcAddress,
@@ -166,9 +222,6 @@ void validateTimestampLongRegisters(GenCmdList &cmdList,
     using MI_STORE_REGISTER_MEM = typename FamilyType::MI_STORE_REGISTER_MEM;
 
     constexpr uint32_t mask = 0xfffffffe;
-    const uint32_t engineMmioBase = firstLoadRegisterRegSrcAddress >= RegisterOffsets::bcs0Base ? RegisterOffsets::bcs0Base : 0u;
-    const uint32_t gprResultRegister = engineMmioBase + RegisterOffsets::csGprR13;
-    const uint32_t gprMaskRegister = engineMmioBase + RegisterOffsets::csGprR14;
 
     auto itor = useMask ? find<MI_LOAD_REGISTER_REG *>(startIt, cmdList.end()) : find<MI_STORE_REGISTER_MEM *>(startIt, cmdList.end());
     if (useMask) {
@@ -176,14 +229,14 @@ void validateTimestampLongRegisters(GenCmdList &cmdList,
             ASSERT_NE(cmdList.end(), itor);
             auto cmdLoadReg = genCmdCast<MI_LOAD_REGISTER_REG *>(*itor);
             EXPECT_EQ(firstLoadRegisterRegSrcAddress, cmdLoadReg->getSourceRegisterAddress());
-            EXPECT_EQ(gprResultRegister, cmdLoadReg->getDestinationRegisterAddress());
+            EXPECT_EQ(RegisterOffsets::csGprR13, cmdLoadReg->getDestinationRegisterAddress());
         }
 
         itor++;
         {
             ASSERT_NE(cmdList.end(), itor);
             auto cmdLoadImm = genCmdCast<MI_LOAD_REGISTER_IMM *>(*itor);
-            EXPECT_EQ(gprMaskRegister, cmdLoadImm->getRegisterOffset());
+            EXPECT_EQ(RegisterOffsets::csGprR14, cmdLoadImm->getRegisterOffset());
             EXPECT_EQ(mask, cmdLoadImm->getDataDword());
         }
 
@@ -198,7 +251,7 @@ void validateTimestampLongRegisters(GenCmdList &cmdList,
         {
             ASSERT_NE(cmdList.end(), itor);
             auto cmdMem = genCmdCast<MI_STORE_REGISTER_MEM *>(*itor);
-            EXPECT_EQ(gprResultRegister, cmdMem->getRegisterAddress());
+            EXPECT_EQ(RegisterOffsets::csGprR13, cmdMem->getRegisterAddress());
             EXPECT_EQ(firstStoreRegMemAddress, cmdMem->getMemoryAddress());
             if (workloadPartition) {
                 EXPECT_TRUE(UnitTestHelper<FamilyType>::getWorkloadPartitionForStoreRegisterMemCmd(*cmdMem));
@@ -234,14 +287,14 @@ void validateTimestampLongRegisters(GenCmdList &cmdList,
             ASSERT_NE(cmdList.end(), itor);
             auto cmdLoadReg = genCmdCast<MI_LOAD_REGISTER_REG *>(*itor);
             EXPECT_EQ(thirdLoadRegisterRegSrcAddress, cmdLoadReg->getSourceRegisterAddress());
-            EXPECT_EQ(gprResultRegister, cmdLoadReg->getDestinationRegisterAddress());
+            EXPECT_EQ(RegisterOffsets::csGprR13, cmdLoadReg->getDestinationRegisterAddress());
         }
 
         itor++;
         {
             ASSERT_NE(cmdList.end(), itor);
             auto cmdLoadImm = genCmdCast<MI_LOAD_REGISTER_IMM *>(*itor);
-            EXPECT_EQ(gprMaskRegister, cmdLoadImm->getRegisterOffset());
+            EXPECT_EQ(RegisterOffsets::csGprR14, cmdLoadImm->getRegisterOffset());
             EXPECT_EQ(mask, cmdLoadImm->getDataDword());
         }
 
@@ -256,7 +309,7 @@ void validateTimestampLongRegisters(GenCmdList &cmdList,
         {
             ASSERT_NE(cmdList.end(), itor);
             cmdMem = genCmdCast<MI_STORE_REGISTER_MEM *>(*itor);
-            EXPECT_EQ(gprResultRegister, cmdMem->getRegisterAddress());
+            EXPECT_EQ(RegisterOffsets::csGprR13, cmdMem->getRegisterAddress());
             EXPECT_EQ(thirdStoreRegMemAddress, cmdMem->getMemoryAddress());
             if (workloadPartition) {
                 EXPECT_TRUE(UnitTestHelper<FamilyType>::getWorkloadPartitionForStoreRegisterMemCmd(*cmdMem));

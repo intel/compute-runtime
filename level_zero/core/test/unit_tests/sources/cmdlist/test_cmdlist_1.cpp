@@ -3829,12 +3829,11 @@ HWTEST2_F(CommandListCreateTests, givenCopyCommandListWhenProfilingBeforeCommand
     ASSERT_TRUE(FamilyType::Parse::parseCommandBuffer(
         cmdList, ptrOffset(commandList->getCmdContainer().getCommandStream()->getCpuBase(), 0), commandList->getCmdContainer().getCommandStream()->getUsed()));
     auto begin = cmdList.begin();
-    validateTimestampRegisters<FamilyType>(cmdList,
-                                           begin,
-                                           RegisterOffsets::bcs0Base + RegisterOffsets::globalTimestampLdw, ptrOffset(baseAddr, globalOffset),
-                                           RegisterOffsets::bcs0Base + RegisterOffsets::gpThreadTimeRegAddressOffsetLow, ptrOffset(baseAddr, contextOffset),
-                                           false,
-                                           true);
+    validateCopyTimestampRegisters<FamilyType>(cmdList,
+                                               begin,
+                                               ptrOffset(baseAddr, globalOffset),
+                                               ptrOffset(baseAddr, contextOffset),
+                                               false);
 }
 
 HWTEST_F(CommandListCreateTests, whenAskingForDefaultSplitSizeThenReturnCorrectValue) {
@@ -3870,14 +3869,11 @@ HWTEST2_F(CommandListCreateTests, givenCopyCommandListWhenProfilingBeforeCommand
     ASSERT_TRUE(FamilyType::Parse::parseCommandBuffer(
         cmdList, ptrOffset(commandList->getCmdContainer().getCommandStream()->getCpuBase(), 0), commandList->getCmdContainer().getCommandStream()->getUsed()));
     auto begin = cmdList.begin();
-    validateTimestampLongRegisters<FamilyType>(cmdList,
+    validateCopyTimestampRegisters<FamilyType>(cmdList,
                                                begin,
-                                               RegisterOffsets::bcs0Base + RegisterOffsets::globalTimestampLdw, ptrOffset(baseAddr, globalOffset),
-                                               RegisterOffsets::bcs0Base + RegisterOffsets::globalTimestampUn, ptrOffset(baseAddr + sizeof(uint32_t), globalOffset),
-                                               RegisterOffsets::bcs0Base + ContextTimestampRegister<FamilyType>::getRegisterOffsetLow(), ptrOffset(baseAddr, contextOffset),
-                                               RegisterOffsets::bcs0Base + ContextTimestampRegister<FamilyType>::getRegisterOffsetHigh(), ptrOffset(baseAddr + sizeof(uint32_t), contextOffset),
-                                               false,
-                                               true);
+                                               ptrOffset(baseAddr, globalOffset),
+                                               ptrOffset(baseAddr, contextOffset),
+                                               false);
 }
 
 HWTEST2_F(CommandListCreateTests, givenCopyCommandListWhenProfilingAfterCommandForCopyOnlyThenCommandsHaveCorrectEventOffsets, IsAtMostPVC) {
@@ -3903,12 +3899,11 @@ HWTEST2_F(CommandListCreateTests, givenCopyCommandListWhenProfilingAfterCommandF
     ASSERT_TRUE(FamilyType::Parse::parseCommandBuffer(
         cmdList, ptrOffset(commandList->getCmdContainer().getCommandStream()->getCpuBase(), 0), commandList->getCmdContainer().getCommandStream()->getUsed()));
     auto begin = cmdList.begin();
-    validateTimestampRegisters<FamilyType>(cmdList,
-                                           begin,
-                                           RegisterOffsets::bcs0Base + RegisterOffsets::globalTimestampLdw, ptrOffset(baseAddr, globalOffset),
-                                           RegisterOffsets::bcs0Base + RegisterOffsets::gpThreadTimeRegAddressOffsetLow, ptrOffset(baseAddr, contextOffset),
-                                           false,
-                                           true);
+    validateCopyTimestampRegisters<FamilyType>(cmdList,
+                                               begin,
+                                               ptrOffset(baseAddr, globalOffset),
+                                               ptrOffset(baseAddr, contextOffset),
+                                               true);
 }
 
 HWTEST2_F(CommandListCreateTests, givenCopyCommandListWhenProfilingAfterCommandForCopyOnlyThenCommandsHaveCorrectEventOffsets, IsAtMostXeCore) {
@@ -3934,12 +3929,11 @@ HWTEST2_F(CommandListCreateTests, givenCopyCommandListWhenProfilingAfterCommandF
     ASSERT_TRUE(FamilyType::Parse::parseCommandBuffer(
         cmdList, ptrOffset(commandList->getCmdContainer().getCommandStream()->getCpuBase(), 0), commandList->getCmdContainer().getCommandStream()->getUsed()));
     auto begin = cmdList.begin();
-    validateTimestampRegisters<FamilyType>(cmdList,
-                                           begin,
-                                           RegisterOffsets::bcs0Base + RegisterOffsets::globalTimestampLdw, ptrOffset(baseAddr, globalOffset),
-                                           RegisterOffsets::bcs0Base + RegisterOffsets::gpThreadTimeRegAddressOffsetLow, ptrOffset(baseAddr, contextOffset),
-                                           false,
-                                           true);
+    validateCopyTimestampRegisters<FamilyType>(cmdList,
+                                               begin,
+                                               ptrOffset(baseAddr, globalOffset),
+                                               ptrOffset(baseAddr, contextOffset),
+                                               true);
 }
 
 HWTEST2_F(CommandListCreateTests, givenCopyCommandListWhenProfilingAfterCommandForCopyOnlyThenCommandsHaveCorrectEventOffsets, IsAtLeastXe2HpgCore) {
@@ -3965,13 +3959,10 @@ HWTEST2_F(CommandListCreateTests, givenCopyCommandListWhenProfilingAfterCommandF
     ASSERT_TRUE(FamilyType::Parse::parseCommandBuffer(
         cmdList, ptrOffset(commandList->getCmdContainer().getCommandStream()->getCpuBase(), 0), commandList->getCmdContainer().getCommandStream()->getUsed()));
     auto begin = cmdList.begin();
-    validateTimestampLongRegisters<FamilyType>(cmdList,
+    validateCopyTimestampRegisters<FamilyType>(cmdList,
                                                begin,
-                                               RegisterOffsets::bcs0Base + RegisterOffsets::globalTimestampLdw, ptrOffset(baseAddr, globalOffset),
-                                               RegisterOffsets::bcs0Base + RegisterOffsets::globalTimestampUn, ptrOffset(baseAddr + sizeof(uint32_t), globalOffset),
-                                               RegisterOffsets::bcs0Base + ContextTimestampRegister<FamilyType>::getRegisterOffsetLow(), ptrOffset(baseAddr, contextOffset),
-                                               RegisterOffsets::bcs0Base + ContextTimestampRegister<FamilyType>::getRegisterOffsetHigh(), ptrOffset(baseAddr + sizeof(uint32_t), contextOffset),
-                                               false,
+                                               ptrOffset(baseAddr, globalOffset),
+                                               ptrOffset(baseAddr, contextOffset),
                                                true);
 }
 

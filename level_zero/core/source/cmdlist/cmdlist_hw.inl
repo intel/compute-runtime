@@ -3840,7 +3840,7 @@ void CommandListCoreFamily<gfxCoreFamily>::appendEventForProfilingCopyCommand(Ev
         encodeMiFlush(0, 0, args);
         dispatchEventPostSyncOperation(event, nullptr, Event::STATE_SIGNALED, true, false, false, true);
     }
-    appendWriteKernelTimestamp(event, nullptr, beforeWalker, true, false, true);
+    appendWriteKernelTimestamp(event, nullptr, beforeWalker, !beforeWalker, false, true);
 }
 
 template <GFXCORE_FAMILY gfxCoreFamily>
@@ -4621,8 +4621,9 @@ ze_result_t CommandListCoreFamily<gfxCoreFamily>::programSyncBuffer(Kernel &kern
 
 template <GFXCORE_FAMILY gfxCoreFamily>
 void CommandListCoreFamily<gfxCoreFamily>::appendWriteKernelTimestamp(Event *event, CommandToPatchContainer *outTimeStampSyncCmds, bool beforeWalker, bool maskLsb, bool workloadPartition, bool copyOperation) {
+    const bool maskGlobalTimestamp = maskLsb && !copyOperation;
     auto baseAddr = event->getPacketAddress(this->device);
-    writeKernelTimestamp(baseAddr, event, outTimeStampSyncCmds, beforeWalker ? event->getGlobalStartOffset() : event->getGlobalEndOffset(), maskLsb, workloadPartition, copyOperation, true);
+    writeKernelTimestamp(baseAddr, event, outTimeStampSyncCmds, beforeWalker ? event->getGlobalStartOffset() : event->getGlobalEndOffset(), maskGlobalTimestamp, workloadPartition, copyOperation, true);
     writeKernelTimestamp(baseAddr, event, outTimeStampSyncCmds, beforeWalker ? event->getContextStartOffset() : event->getContextEndOffset(), maskLsb, workloadPartition, copyOperation, false);
 }
 

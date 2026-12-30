@@ -11,7 +11,6 @@
 #include "shared/source/helpers/blit_properties.h"
 #include "shared/source/helpers/hw_info.h"
 #include "shared/source/helpers/pause_on_gpu_properties.h"
-#include "shared/source/helpers/register_offsets.h"
 #include "shared/source/memory_manager/unified_memory_manager.h"
 #include "shared/source/os_interface/os_context.h"
 #include "shared/test/common/cmd_parse/gen_cmd_parse.h"
@@ -1254,18 +1253,16 @@ HWTEST_F(AppendMemoryCopyTests, givenCopyCommandListWhenTimestampPassedToMemoryC
     ASSERT_TRUE(FamilyType::Parse::parseCommandBuffer(
         cmdList, ptrOffset(commandList->getCmdContainer().getCommandStream()->getCpuBase(), 0), commandList->getCmdContainer().getCommandStream()->getUsed()));
     auto itor = cmdList.begin();
-    validateTimestampRegisters<FamilyType>(cmdList,
-                                           itor,
-                                           RegisterOffsets::bcs0Base + RegisterOffsets::globalTimestampLdw, ptrOffset(baseAddr, globalStartOffset),
-                                           RegisterOffsets::bcs0Base + ContextTimestampRegister<FamilyType>::getRegisterOffsetLow(), ptrOffset(baseAddr, contextStartOffset),
-                                           false,
-                                           true);
-    validateTimestampRegisters<FamilyType>(cmdList,
-                                           itor,
-                                           RegisterOffsets::bcs0Base + RegisterOffsets::globalTimestampLdw, ptrOffset(baseAddr, globalEndOffset),
-                                           RegisterOffsets::bcs0Base + ContextTimestampRegister<FamilyType>::getRegisterOffsetLow(), ptrOffset(baseAddr, contextEndOffset),
-                                           false,
-                                           true);
+    validateCopyTimestampRegisters<FamilyType>(cmdList,
+                                               itor,
+                                               ptrOffset(baseAddr, globalStartOffset),
+                                               ptrOffset(baseAddr, contextStartOffset),
+                                               false);
+    validateCopyTimestampRegisters<FamilyType>(cmdList,
+                                               itor,
+                                               ptrOffset(baseAddr, globalEndOffset),
+                                               ptrOffset(baseAddr, contextEndOffset),
+                                               true);
     EXPECT_EQ(cmdList.end(), itor);
 }
 
@@ -1298,12 +1295,11 @@ HWTEST_F(AppendMemoryCopyTests, givenCopyCommandListWhenTimestampPassedToImageCo
         cmdList, ptrOffset(commandList->getCmdContainer().getCommandStream()->getCpuBase(), 0), commandList->getCmdContainer().getCommandStream()->getUsed()));
     auto baseAddr = event->getGpuAddress(device);
     auto itor = cmdList.begin();
-    validateTimestampRegisters<FamilyType>(cmdList,
-                                           itor,
-                                           RegisterOffsets::bcs0Base + RegisterOffsets::globalTimestampLdw, ptrOffset(baseAddr, event->getGlobalStartOffset()),
-                                           RegisterOffsets::bcs0Base + ContextTimestampRegister<FamilyType>::getRegisterOffsetLow(), ptrOffset(baseAddr, event->getContextStartOffset()),
-                                           false,
-                                           true);
+    validateCopyTimestampRegisters<FamilyType>(cmdList,
+                                               itor,
+                                               ptrOffset(baseAddr, event->getGlobalStartOffset()),
+                                               ptrOffset(baseAddr, event->getContextStartOffset()),
+                                               false);
 }
 
 HWTEST_F(AppendMemoryCopyTests, givenWaitWhenWhenAppendBlitCalledThenProgramSemaphore) {

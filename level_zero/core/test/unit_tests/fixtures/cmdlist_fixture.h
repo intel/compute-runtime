@@ -86,6 +86,13 @@ void validateTimestampLongRegisters(GenCmdList &cmdList,
                                     bool workloadPartition,
                                     bool useMask);
 
+template <typename FamilyType>
+void validateCopyTimestampRegisters(GenCmdList &cmdList,
+                                    GenCmdList::iterator &startIt,
+                                    uint64_t globalStoreRegMemAddress,
+                                    uint64_t contextStoreRegMemAddress,
+                                    bool maskContextTimestamp);
+
 struct ModuleMutableCommandListFixture : public ModuleImmutableDataFixture {
     void setUp() {
         setUp(0u);

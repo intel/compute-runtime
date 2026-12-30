@@ -1147,20 +1147,18 @@ HWTEST_F(AppendMemoryCopyTests, givenCopyCommandListWhenTimestampPassedToMemoryC
         cmdList, ptrOffset(commandList.commandContainer.getCommandStream()->getCpuBase(), 0), commandList.commandContainer.getCommandStream()->getUsed()));
     auto baseAddr = event->getGpuAddress(device);
     auto itor = cmdList.begin();
-    validateTimestampRegisters<FamilyType>(cmdList,
-                                           itor,
-                                           RegisterOffsets::bcs0Base + RegisterOffsets::globalTimestampLdw, ptrOffset(baseAddr, event->getGlobalStartOffset()),
-                                           RegisterOffsets::bcs0Base + ContextTimestampRegister<FamilyType>::getRegisterOffsetLow(), ptrOffset(baseAddr, event->getContextStartOffset()),
-                                           false,
-                                           true);
+    validateCopyTimestampRegisters<FamilyType>(cmdList,
+                                               itor,
+                                               ptrOffset(baseAddr, event->getGlobalStartOffset()),
+                                               ptrOffset(baseAddr, event->getContextStartOffset()),
+                                               false);
     itor = find<MI_FLUSH_DW *>(itor, cmdList.end());
     ASSERT_NE(cmdList.end(), itor);
-    validateTimestampRegisters<FamilyType>(cmdList,
-                                           itor,
-                                           RegisterOffsets::bcs0Base + RegisterOffsets::globalTimestampLdw, ptrOffset(baseAddr, event->getGlobalEndOffset()),
-                                           RegisterOffsets::bcs0Base + ContextTimestampRegister<FamilyType>::getRegisterOffsetLow(), ptrOffset(baseAddr, event->getContextEndOffset()),
-                                           false,
-                                           true);
+    validateCopyTimestampRegisters<FamilyType>(cmdList,
+                                               itor,
+                                               ptrOffset(baseAddr, event->getGlobalEndOffset()),
+                                               ptrOffset(baseAddr, event->getContextEndOffset()),
+                                               true);
     EXPECT_EQ(cmdList.end(), itor);
 }
 
