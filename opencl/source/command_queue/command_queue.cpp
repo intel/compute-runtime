@@ -793,9 +793,11 @@ cl_int CommandQueue::enqueueWriteMemObjForUnmap(MemObj *memObj, void *mappedPtr,
         } else {
             auto image = castToObjectOrAbort<Image>(memObj);
             size_t writeOrigin[4] = {unmapInfo.offset[0], unmapInfo.offset[1], unmapInfo.offset[2], 0};
-            auto mipIdx = getMipLevelOriginIdx(image->peekClMemObjType());
-            UNRECOVERABLE_IF(mipIdx >= 4);
-            writeOrigin[mipIdx] = unmapInfo.mipLevel;
+            if (isMipMapped(image)) {
+                auto mipIdx = getMipLevelOriginIdx(image->peekClMemObjType());
+                UNRECOVERABLE_IF(mipIdx >= 4);
+                writeOrigin[mipIdx] = unmapInfo.mipLevel;
+            }
             const auto mipLevelHostLayout = image->getMipLevelHostLayout(unmapInfo.mipLevel);
             retVal = enqueueWriteImage(image, CL_FALSE, writeOrigin, &unmapInfo.size[0],
                                        mipLevelHostLayout.rowPitch, mipLevelHostLayout.slicePitch, mappedPtr, memObj->getMapAllocation(getDevice().getRootDeviceIndex()),
@@ -841,9 +843,11 @@ void *CommandQueue::enqueueReadMemObjForMap(TransferProperties &transferProperti
         } else {
             auto image = castToObjectOrAbort<Image>(transferProperties.memObj);
             size_t readOrigin[4] = {transferProperties.offset[0], transferProperties.offset[1], transferProperties.offset[2], 0};
-            auto mipIdx = getMipLevelOriginIdx(image->peekClMemObjType());
-            UNRECOVERABLE_IF(mipIdx >= 4);
-            readOrigin[mipIdx] = transferProperties.mipLevel;
+            if (isMipMapped(image)) {
+                auto mipIdx = getMipLevelOriginIdx(image->peekClMemObjType());
+                UNRECOVERABLE_IF(mipIdx >= 4);
+                readOrigin[mipIdx] = transferProperties.mipLevel;
+            }
             const auto mipLevelHostLayout = image->getMipLevelHostLayout(transferProperties.mipLevel);
             errcodeRet = enqueueReadImage(image, transferProperties.blocking, readOrigin, &transferProperties.size[0],
                                           mipLevelHostLayout.rowPitch, mipLevelHostLayout.slicePitch,

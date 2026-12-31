@@ -1090,6 +1090,54 @@ HWTEST_F(EnqueueMapImageTest, givenMipMapImageWhenMipLevelIsMappedAndUnmappedThe
     EXPECT_EQ(mipLevelSlicePitch, cmdQ.writeSlicePitch);
 }
 
+template <typename GfxFamily>
+struct OriginRecordingCmdQ : public CommandQueueHw<GfxFamily> {
+    OriginRecordingCmdQ(Context *context, ClDevice *device) : CommandQueueHw<GfxFamily>(context, device, nullptr, false) {}
+
+    cl_int enqueueReadImage(Image *srcImage, cl_bool blockingRead, const size_t *origin, const size_t *region, size_t rowPitch, size_t slicePitch, void *ptr,
+                            GraphicsAllocation *mapAllocation, cl_uint numEventsInWaitList, const cl_event *eventWaitList, cl_event *event) override {
+        std::copy(origin, origin + 3, readOrigin);
+        readImageCalled++;
+        return CL_SUCCESS;
+    }
+
+    cl_int enqueueWriteImage(Image *dstImage, cl_bool blockingWrite, const size_t *origin, const size_t *region, size_t inputRowPitch,
+                             size_t inputSlicePitch, const void *ptr, GraphicsAllocation *mapAllocation, cl_uint numEventsInWaitList, const cl_event *eventWaitList,
+                             cl_event *event) override {
+        std::copy(origin, origin + 3, writeOrigin);
+        writeImageCalled++;
+        return CL_SUCCESS;
+    }
+
+    size_t readOrigin[3] = {};
+    size_t writeOrigin[3] = {};
+    uint32_t readImageCalled = 0;
+    uint32_t writeImageCalled = 0;
+};
+
+HWTEST_F(EnqueueMapImageTest, givenImage1dBufferWhenMappedAndUnmappedOnGpuAtNonZeroOriginThenReadAndWriteUseThatOrigin) {
+    std::unique_ptr<Image> image(Image1dBufferHelperUlt<>::create(context));
+    ASSERT_NE(nullptr, image);
+    image->setSharingHandler(new SharingHandler());
+    EXPECT_FALSE(image->mappingOnCpuAllowed());
+    OriginRecordingCmdQ<FamilyType> cmdQ(context, pClDevice);
+
+    const size_t origin[3] = {3, 0, 0};
+    const size_t region[3] = {2, 1, 1};
+    auto mappedPtr = cmdQ.enqueueMapImage(image.get(), true, CL_MAP_READ | CL_MAP_WRITE, origin, region,
+                                          nullptr, nullptr, 0, nullptr, nullptr, retVal);
+    EXPECT_EQ(CL_SUCCESS, retVal);
+    ASSERT_NE(nullptr, mappedPtr);
+    EXPECT_EQ(CL_SUCCESS, cmdQ.enqueueUnmapMemObject(image.get(), mappedPtr, 0, nullptr, nullptr));
+
+    EXPECT_EQ(1u, cmdQ.readImageCalled);
+    EXPECT_EQ(1u, cmdQ.writeImageCalled);
+    for (int i = 0; i < 3; i++) {
+        EXPECT_EQ(origin[i], cmdQ.readOrigin[i]);
+        EXPECT_EQ(origin[i], cmdQ.writeOrigin[i]);
+    }
+}
+
 TEST_F(EnqueueMapImageTest, givenImage1DArrayWhenEnqueueMapImageIsCalledThenReturnRowAndSlicePitchAreEqual) {
     class MockImage : public Image {
       public:
