@@ -35,6 +35,7 @@ class DrmMemoryOperationsHandlerDefault : public DrmMemoryOperationsHandler {
     MOCKABLE_VIRTUAL MemoryOperationsStatus flushDummyExec(Device *device, std::span<GraphicsAllocation *> gfxAllocations);
 
     bool obtainAndResetNewResourcesSinceLastRingSubmit() override;
+    void appendMissingResidency(ResidencyContainer &residencyContainer) const override;
 
   protected:
     int evictImpl(OsContext *osContext, GraphicsAllocation &gfxAllocation, DeviceBitfield deviceBitfield) override;
