@@ -5210,6 +5210,29 @@ l1_cache_policy : )==="} +
     }
 }
 
+TEST(DecodeZebinTest, givenL1CachePolicyFollowingKernelMiscInfoWhenDecodingZebinThenPolicyIsDecoded) {
+    std::string errors, warnings;
+    auto zeInfoStr = std::string{"---\nversion : \'" + versionToString(NEO::Zebin::ZeInfo::zeInfoDecoderVersion) + R"===('
+kernels :
+  - name :    valid_empty_kernel
+    execution_env :
+      simd_size  : 32
+      grf_count : 128
+kernels_misc_info :
+  - name : valid_empty_kernel
+l1_cache_policy : wb
+)==="};
+    ZebinTestData::ValidEmptyProgram zebin(zeInfoStr);
+
+    auto elf = NEO::Elf::decodeElf(zebin.storage, errors, warnings);
+
+    NEO::ProgramInfo programInfo;
+    auto err = decodeZebin(programInfo, elf, errors, warnings);
+    EXPECT_EQ(NEO::DecodeError::success, err);
+    EXPECT_TRUE(errors.empty()) << errors;
+    EXPECT_EQ(NEO::Zebin::ZeInfo::Types::L1CachePolicy::L1CachePolicyWriteBack, programInfo.l1CachePolicy);
+}
+
 TEST(DecodeZebinTest, givenNoL1CachePolicyInZeInfoWhenDecodingZebinThenPolicyIsUnknown) {
     std::string errors, warnings;
     auto zeInfoStr = std::string{"---\nversion : \'" + versionToString(NEO::Zebin::ZeInfo::zeInfoDecoderVersion) + R"===('
