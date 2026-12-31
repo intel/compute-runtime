@@ -150,6 +150,10 @@ size_t EnqueueOperation<GfxFamily>::getSizeRequiredCSKernel(bool reserveProfilin
                   HardwareCommandsHelper<GfxFamily>::getSizeRequiredCS() +
                   EncodeMemoryPrefetch<GfxFamily>::getSizeForMemoryPrefetch(kernelInfo.heapInfo.kernelHeapSize, rootDeviceEnvironment);
 
+    if (auto kernelAllocation = kernelInfo.getIsaGraphicsAllocation()) {
+        size += EncodeMemoryPrefetch<GfxFamily>::getSizeForAdditionalMemoryPrefetch(*kernelAllocation, kernelInfo.heapInfo.kernelHeapSize, kernelInfo.getIsaOffsetInParentAllocation(), rootDeviceEnvironment);
+    }
+
     if (pKernel->requiresStateCacheInvalidationWa()) {
         size += MemorySynchronizationCommands<GfxFamily>::getSizeForSingleBarrier();
     }
