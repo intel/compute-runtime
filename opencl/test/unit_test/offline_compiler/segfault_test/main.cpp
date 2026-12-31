@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2018-2025 Intel Corporation
+ * Copyright (C) 2018-2026 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -16,6 +16,20 @@
 
 StreamCapture capture;
 extern int generateSegfaultWithSafetyGuard(SegfaultHelper *segfaultHelper);
+extern bool isSegfaultSignalBlocked();
+
+namespace {
+#if !defined(SKIP_SEGFAULT_TEST)
+constexpr bool skipSegfaultTest = false;
+#else
+constexpr bool skipSegfaultTest = true;
+#endif
+
+int recoveredCrashesCount = 0;
+void countRecoveredCrash() {
+    ++recoveredCrashesCount;
+}
+} // namespace
 
 int main(int argc, char **argv) {
     int retVal = 0;
@@ -48,14 +62,37 @@ void captureAndCheckStdOut() {
 }
 
 TEST(SegFault, givenCallWithSafetyGuardWhenSegfaultHappensThenCallstackIsPrintedToStdOut) {
-#if !defined(SKIP_SEGFAULT_TEST)
+    if (skipSegfaultTest) {
+        GTEST_SKIP();
+    }
     capture.captureStdout();
     SegfaultHelper segfault;
     segfault.segfaultHandlerCallback = captureAndCheckStdOut;
 
     auto retVal = generateSegfaultWithSafetyGuard(&segfault);
     EXPECT_EQ(-60, retVal);
-#else
-    GTEST_SKIP();
-#endif
+}
+
+TEST(SegFault, givenCallWithSafetyGuardWhenSegfaultHappensTwiceThenBothAreRecovered) {
+    if (skipSegfaultTest) {
+        GTEST_SKIP();
+    }
+    capture.captureStdout();
+    recoveredCrashesCount = 0;
+    SegfaultHelper segfault;
+    segfault.segfaultHandlerCallback = countRecoveredCrash;
+
+    auto retVal = generateSegfaultWithSafetyGuard(&segfault);
+    EXPECT_EQ(-60, retVal);
+    EXPECT_EQ(1, recoveredCrashesCount);
+
+    if (isSegfaultSignalBlocked()) {
+        capture.getCapturedStdout();
+        FAIL() << "SIGSEGV is still blocked after recovery";
+    }
+
+    retVal = generateSegfaultWithSafetyGuard(&segfault);
+    EXPECT_EQ(-60, retVal);
+    EXPECT_EQ(2, recoveredCrashesCount);
+    capture.getCapturedStdout();
 }
