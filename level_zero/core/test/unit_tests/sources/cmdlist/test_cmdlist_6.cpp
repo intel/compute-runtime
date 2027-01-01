@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022-2026 Intel Corporation
+ * Copyright (C) 2022-2027 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -2549,10 +2549,28 @@ HWTEST_F(CommandListReservationResidencyTest, givenReservationWithManyDeviceMapp
     EXPECT_TRUE(commandList->getCmdContainer().getResidencyContainer().empty());
 }
 
-HWTEST_F(CommandListReservationResidencyTest, givenReservationWithHostMappingsWhenResolvingAlignedAllocationAcrossChunkBoundaryThenOnlyTouchedChunksAreAddedToResidency) {
+HWTEST_F(CommandListReservationResidencyTest, givenReservationWithHostMappingsWhenResolvingAlignedAllocationAcrossChunkBoundaryThenNoChunksAreAddedToResidency) {
     constexpr size_t chunkCount = 3u;
     reserveAndMapChunks(MemoryConstants::pageSize2M, chunkCount, ZE_PHYSICAL_MEM_FLAG_ALLOCATE_ON_HOST);
     ASSERT_EQ(chunkCount, chunkAllocations.size());
+
+    auto commandList = std::make_unique<WhiteBox<::L0::CommandListCoreFamily<FamilyType::gfxCoreFamily>>>();
+    commandList->initialize(device, NEO::EngineGroupType::renderCompute, 0u);
+    commandList->getCmdContainer().clearResidencyContainer();
+
+    auto outData = commandList->resolveAlignedAllocation(device, ptrOffset(reservedBuffer, MemoryConstants::pageSize2M - MemoryConstants::pageSize), 2 * MemoryConstants::pageSize, nullptr, {});
+    commandList->getCmdContainer().addToResidencyContainer(outData.alloc);
+
+    EXPECT_TRUE(commandList->getCmdContainer().getResidencyContainer().empty());
+}
+
+HWTEST_F(CommandListReservationResidencyTest, givenReservationWithHostMappingsWithoutUserManagedResidencyWhenResolvingAlignedAllocationAcrossChunkBoundaryThenOnlyTouchedChunksAreAddedToResidency) {
+    constexpr size_t chunkCount = 3u;
+    reserveAndMapChunks(MemoryConstants::pageSize2M, chunkCount, ZE_PHYSICAL_MEM_FLAG_ALLOCATE_ON_HOST);
+    ASSERT_EQ(chunkCount, chunkAllocations.size());
+    for (auto chunkAllocation : chunkAllocations) {
+        chunkAllocation->setUserManagedResidency(false);
+    }
 
     auto commandList = std::make_unique<WhiteBox<::L0::CommandListCoreFamily<FamilyType::gfxCoreFamily>>>();
     commandList->initialize(device, NEO::EngineGroupType::renderCompute, 0u);

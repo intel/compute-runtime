@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2020-2026 Intel Corporation
+ * Copyright (C) 2020-2027 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -2901,6 +2901,11 @@ ze_result_t Context::mapVirtualMem(const void *ptr,
             }
             return ZE_RESULT_ERROR_OUT_OF_HOST_MEMORY;
         }
+        const ze_result_t res = this->makePhysicalHostMemoryMappingResident(allocData.gpuAllocations, allocationNode->allocation->getRootDeviceIndex(), *virtualMemoryReservation);
+        if (res != ZE_RESULT_SUCCESS) {
+            memoryManager->unMapPhysicalHostMemoryFromVirtualMemory(allocData.gpuAllocations, allocData.gpuAllocations.getGraphicsAllocation(allocationNode->allocation->getRootDeviceIndex()), castToUint64(ptr), size, virtualMemoryReservation->isSvmReservation);
+            return res;
+        }
         allocData.cpuAllocation = nullptr;
         allocData.device = nullptr;
         allocData.size = size;
@@ -2923,6 +2928,28 @@ ze_result_t Context::mapVirtualMem(const void *ptr,
         this->driverHandle->getSvmAllocsManager()->insertSVMAlloc(allocData);
         return ZE_RESULT_SUCCESS;
     }
+}
+
+ze_result_t Context::makePhysicalHostMemoryMappingResident(const NEO::MultiGraphicsAllocation &gpuAllocations, uint32_t ownerRootDeviceIndex, const NEO::VirtualMemoryReservation &reservation) {
+    for (auto mappedAllocation : gpuAllocations.getGraphicsAllocations()) {
+        if (mappedAllocation == nullptr) {
+            continue;
+        }
+        const auto rootDeviceIndex = mappedAllocation->getRootDeviceIndex();
+        const bool isRangeReserved = rootDeviceIndex == ownerRootDeviceIndex || reservation.isSvmReservation ||
+                                     std::find(reservation.rootDeviceIndices.begin(), reservation.rootDeviceIndices.end(), rootDeviceIndex) != reservation.rootDeviceIndices.end();
+        // Without vm_bind one GEM handle cannot be resident at several VAs, so residency stays with the command lists.
+        if (!isRangeReserved || !this->driverHandle->getMemoryManager()->supportsPhysicalDeviceMemoryMultiMapping(rootDeviceIndex)) {
+            continue;
+        }
+        const auto rootDevice = Device::fromHandle(this->devices.at(rootDeviceIndex))->getNEODevice()->getRootDevice();
+        const auto status = rootDevice->getRootDeviceEnvironment().memoryOperationsInterface->makeResident(rootDevice, std::span<NEO::GraphicsAllocation *>(&mappedAllocation, 1), false, true);
+        if (status != NEO::MemoryOperationsStatus::success) {
+            return changeMemoryOperationStatusToL0ResultType(status);
+        }
+        mappedAllocation->setUserManagedResidency(true);
+    }
+    return ZE_RESULT_SUCCESS;
 }
 
 ze_result_t Context::mapPhysicalDeviceMemoryToPeers(NEO::MultiGraphicsAllocation &gpuAllocations, const NEO::PhysicalMemoryAllocation &physicalAllocation, const NEO::VirtualMemoryReservation &reservation, uint64_t gpuRange, size_t size, size_t offset, const NEO::MemoryFlags &mappingFlags) {
