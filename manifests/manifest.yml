@@ -17,7 +17,7 @@ components:
     dest_dir: igc
     type: git
     branch: master
-    revision: dc90fedc4c4380b6731eb5cf05d4e3f5f4d67ac2
+    revision: 14e3bdc86b3fb4ea9b0e8c9d82799da3a99f3842
     repository: https://github.com/intel/intelgraphicscompiler
   internal:
     branch: master
@@ -28,7 +28,7 @@ components:
     dest_dir: kernels_bin
     type: git
     branch: kernels_bin
-    revision: 4348-6970
+    revision: 4348-6971
   level_zero:
     asset_name: level_zero
     dest_dir: level_zero
