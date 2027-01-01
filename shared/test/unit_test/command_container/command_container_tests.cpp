@@ -2699,8 +2699,53 @@ TEST_F(CommandContainerTest, givenCmdContainerAndCsrWhenGetHeapWithRequiredSizeA
         EXPECT_FALSE(reusableHeapsList.peekContains(*baseAlloc));
     } else {
         EXPECT_EQ(heap->getGraphicsAllocation(), reusableAlloc);
+        EXPECT_FALSE(reusableHeapsList.peekContains(*baseAlloc));
+        cmdContainer->clearResidencyContainer();
         EXPECT_TRUE(reusableHeapsList.peekContains(*baseAlloc));
     }
+
+    cmdContainer.reset();
+    allocList.freeAllGraphicsAllocations(pDevice);
+}
+
+TEST_F(CommandContainerTest, givenImmediateCmdListCsrWhenHeapIsReplacedThenOldHeapStaysResidentUntilResidencyContainerIsCleared) {
+    DebugManagerStateRestore dbgRestore;
+    debugManager.flags.EnableCommandBufferPoolAllocator.set(0);
+    debugManager.flags.EnableInternalHeapPoolAllocator.set(0);
+    auto cmdContainer = std::make_unique<CommandContainer>();
+    auto csr = pDevice->getDefaultEngine().commandStreamReceiver;
+    AllocationsList allocList;
+    cmdContainer->initialize(pDevice, &allocList, HeapSize::getDefaultHeapSize(IndirectHeapType::surfaceState), true, false);
+    cmdContainer->setImmediateCmdListCsr(csr);
+    auto &reusableHeapsList = MockAllocationsList::whiteboxCast(reinterpret_cast<MockHeapHelper *>(cmdContainer->getHeapHelper())->storageForReuse->getAllocationsForReuse());
+    auto &residencyContainer = cmdContainer->getResidencyContainer();
+
+    // as after the previous submission
+    cmdContainer->clearResidencyContainer();
+
+    // commands appended since then use the heap until it is full
+    auto ioh = cmdContainer->getIndirectHeap(HeapType::indirectObject);
+    if (ioh == nullptr) {
+        cmdContainer.reset();
+        allocList.freeAllGraphicsAllocations(pDevice);
+        GTEST_SKIP();
+    }
+    auto oldAlloc = ioh->getGraphicsAllocation();
+    ioh->getSpace(ioh->getAvailableSpace());
+
+    auto heap = cmdContainer->getHeapWithRequiredSizeAndAlignment(HeapType::indirectObject, 1024, 0);
+    auto newAlloc = heap->getGraphicsAllocation();
+    EXPECT_NE(oldAlloc, newAlloc);
+
+    // so the pending submission has to make both heaps resident, and the old one must not be
+    // reused before it was flushed
+    EXPECT_NE(residencyContainer.end(), std::find(residencyContainer.begin(), residencyContainer.end(), oldAlloc));
+    EXPECT_NE(residencyContainer.end(), std::find(residencyContainer.begin(), residencyContainer.end(), newAlloc));
+    EXPECT_FALSE(reusableHeapsList.peekContains(*oldAlloc));
+
+    cmdContainer->clearResidencyContainer();
+    EXPECT_TRUE(residencyContainer.empty());
+    EXPECT_TRUE(reusableHeapsList.peekContains(*oldAlloc));
 
     cmdContainer.reset();
     allocList.freeAllGraphicsAllocations(pDevice);
@@ -3353,7 +3398,7 @@ HWTEST_F(CommandContainerTest, givenCommandBufferPoolAndImmediateCmdListWhenCurr
     allocList.freeAllGraphicsAllocations(pDevice);
 }
 
-HWTEST_F(CommandContainerTest, givenInternalHeapPoolAllocatorEnabledWhenGrowingIohThenOldPoolViewIsRemovedFromResidency) {
+HWTEST_F(CommandContainerTest, givenInternalHeapPoolAllocatorEnabledWhenGrowingIohThenOldPoolViewStaysResidentUntilResidencyContainerIsCleared) {
     DebugManagerStateRestore restore;
     debugManager.flags.EnableInternalHeapPoolAllocator.set(1);
     debugManager.flags.ForceDefaultHeapSize.set(64);
@@ -3380,7 +3425,10 @@ HWTEST_F(CommandContainerTest, givenInternalHeapPoolAllocatorEnabledWhenGrowingI
     ioh->getSpace(ioh->getAvailableSpace());
     cmdContainer->getHeapWithRequiredSizeAndAlignment(HeapType::indirectObject, 64, 1);
 
-    EXPECT_EQ(residencyContainer.end(), std::find(residencyContainer.begin(), residencyContainer.end(), oldIohAllocation));
+    EXPECT_NE(residencyContainer.end(), std::find(residencyContainer.begin(), residencyContainer.end(), oldIohAllocation));
+
+    cmdContainer->clearResidencyContainer();
+    EXPECT_TRUE(residencyContainer.empty());
 
     cmdContainer.reset();
     allocList.freeAllGraphicsAllocations(pDevice);
