@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2020-2026 Intel Corporation
+ * Copyright (C) 2020-2027 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -3115,6 +3115,106 @@ TEST_F(PeerMappedPhysicalDeviceMemoryTest, givenPeerAccessUpdateFailsWhenSetting
     EXPECT_EQ(ZE_MEMORY_ACCESS_ATTRIBUTE_READWRITE, getAccess());
 
     EXPECT_EQ(ZE_RESULT_SUCCESS, context->unMapVirtualMem(ptr, pageSize));
+}
+
+class PhysicalHostMappingMemoryManagerMock : public MockMemoryManager {
+  public:
+    using MockMemoryManager::MockMemoryManager;
+
+    bool supportsPhysicalDeviceMemoryMultiMapping(uint32_t rootDeviceIndex) const override { return this->vmBindAvailable; }
+
+    bool unMapPhysicalHostMemoryFromVirtualMemory(MultiGraphicsAllocation &multiGraphicsAllocation, GraphicsAllocation *physicalAllocation, uint64_t gpuRange, size_t bufferSize, bool isSvmReservation) override {
+        this->unMapCalledCount++;
+        return MockMemoryManager::unMapPhysicalHostMemoryFromVirtualMemory(multiGraphicsAllocation, physicalAllocation, gpuRange, bufferSize, isSvmReservation);
+    }
+
+    bool vmBindAvailable = true;
+    uint32_t unMapCalledCount = 0;
+};
+
+struct MultiDeviceMappedPhysicalHostMemoryTest : public Test<MultiDeviceFixture> {
+    void SetUp() override {
+        this->numSubDevices = 0u;
+        Test<MultiDeviceFixture>::SetUp();
+        this->originalMemoryManager = this->driverHandle->getMemoryManager();
+        this->memoryManager = std::make_unique<PhysicalHostMappingMemoryManagerMock>(*this->driverHandle->devices[0]->getNEODevice()->getExecutionEnvironment());
+        this->driverHandle->setMemoryManager(this->memoryManager.get());
+
+        auto device = this->driverHandle->devices[0];
+        this->context->settings.enableSvmHeapReservation = true;
+        ASSERT_EQ(ZE_RESULT_SUCCESS, this->context->queryVirtualMemPageSize(device, 4096u, &this->pageSize));
+        ASSERT_EQ(ZE_RESULT_SUCCESS, this->context->reserveVirtualMem(nullptr, this->pageSize, &this->ptr));
+        ze_physical_mem_desc_t descMem = {ZE_STRUCTURE_TYPE_PHYSICAL_MEM_DESC, nullptr, ZE_PHYSICAL_MEM_FLAG_ALLOCATE_ON_HOST, this->pageSize};
+        ASSERT_EQ(ZE_RESULT_SUCCESS, this->context->createPhysicalMem(device, &descMem, &this->physicalMemory));
+    }
+
+    void TearDown() override {
+        EXPECT_EQ(ZE_RESULT_SUCCESS, this->context->destroyPhysicalMem(this->physicalMemory));
+        EXPECT_EQ(ZE_RESULT_SUCCESS, this->context->freeVirtualMem(this->ptr, this->pageSize));
+        this->driverHandle->setMemoryManager(this->originalMemoryManager);
+        Test<MultiDeviceFixture>::TearDown();
+    }
+
+    NEO::MockMemoryOperations *getMemoryOperations(uint32_t rootDeviceIndex) {
+        return static_cast<NEO::MockMemoryOperations *>(this->driverHandle->devices[rootDeviceIndex]->getNEODevice()->getRootDeviceEnvironment().memoryOperationsInterface.get());
+    }
+
+    ze_result_t mapPhysicalMemory() {
+        return this->context->mapVirtualMem(this->ptr, this->pageSize, this->physicalMemory, 0, ZE_MEMORY_ACCESS_ATTRIBUTE_READWRITE);
+    }
+
+    void expectUserManagedResidency(const std::set<uint32_t> &residentRootDeviceIndices) {
+        auto allocData = this->driverHandle->getSvmAllocsManager()->getSVMAlloc(this->ptr);
+        ASSERT_NE(nullptr, allocData);
+        for (uint32_t rootDeviceIndex = 0; rootDeviceIndex < this->numRootDevices; rootDeviceIndex++) {
+            auto allocation = allocData->gpuAllocations.getGraphicsAllocation(rootDeviceIndex);
+            ASSERT_NE(nullptr, allocation);
+            const bool expectedResident = residentRootDeviceIndices.contains(rootDeviceIndex);
+            EXPECT_EQ(expectedResident, allocation->isUserManagedResidency());
+            EXPECT_EQ(expectedResident ? 1 : 0, this->getMemoryOperations(rootDeviceIndex)->makeResidentCalledCount.load());
+        }
+    }
+
+    NEO::MemoryManager *originalMemoryManager = nullptr;
+    std::unique_ptr<PhysicalHostMappingMemoryManagerMock> memoryManager;
+    size_t pageSize = 0u;
+    void *ptr = nullptr;
+    ze_physical_mem_handle_t physicalMemory = nullptr;
+};
+
+TEST_F(MultiDeviceMappedPhysicalHostMemoryTest, givenMultipleRootDevicesWhenMappingPhysicalHostMemoryThenMappingIsResidentOnEachOfThemAndNotTrackedByCommandLists) {
+    EXPECT_EQ(ZE_RESULT_SUCCESS, mapPhysicalMemory());
+    expectUserManagedResidency({0u, 1u, 2u, 3u});
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->unMapVirtualMem(ptr, pageSize));
+}
+
+TEST_F(MultiDeviceMappedPhysicalHostMemoryTest, givenVmBindNotAvailableWhenMappingPhysicalHostMemoryThenResidencyIsLeftToCommandLists) {
+    memoryManager->vmBindAvailable = false;
+    EXPECT_EQ(ZE_RESULT_SUCCESS, mapPhysicalMemory());
+    expectUserManagedResidency({});
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->unMapVirtualMem(ptr, pageSize));
+}
+
+TEST_F(MultiDeviceMappedPhysicalHostMemoryTest, givenReservationOutsideSvmHeapWhenMappingPhysicalHostMemoryThenMappingIsResidentOnlyOnDevicesHoldingTheGpuRange) {
+    DebugManagerStateRestore restorer;
+    debugManager.flags.EnableReservingInSvmRange.set(0);
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->freeVirtualMem(ptr, pageSize));
+    ASSERT_EQ(ZE_RESULT_SUCCESS, context->reserveVirtualMem(nullptr, pageSize, &ptr));
+    auto reservation = memoryManager->getVirtualMemoryReservationMap().at(ptr);
+    ASSERT_FALSE(reservation->isSvmReservation);
+    ASSERT_EQ(1u, reservation->rootDeviceIndices.size());
+    ASSERT_EQ(0u, reservation->rootDeviceIndices[0]);
+
+    EXPECT_EQ(ZE_RESULT_SUCCESS, mapPhysicalMemory());
+    expectUserManagedResidency({0u});
+    EXPECT_EQ(ZE_RESULT_SUCCESS, context->unMapVirtualMem(ptr, pageSize));
+}
+
+TEST_F(MultiDeviceMappedPhysicalHostMemoryTest, givenMakeResidentFailsOnOneDeviceWhenMappingPhysicalHostMemoryThenErrorIsReturnedAndMappingIsReleased) {
+    getMemoryOperations(2u)->makeResidentResult = NEO::MemoryOperationsStatus::outOfMemory;
+    EXPECT_EQ(ZE_RESULT_ERROR_OUT_OF_DEVICE_MEMORY, mapPhysicalMemory());
+    EXPECT_EQ(1u, memoryManager->unMapCalledCount);
+    EXPECT_EQ(nullptr, driverHandle->getSvmAllocsManager()->getSVMAlloc(ptr));
 }
 
 TEST_F(ContextTest, whenMappingSamePhysicalDeviceMemoryToMoreThanOneVirtualAddressThenBothMappingsSucceedAndCoexist) {

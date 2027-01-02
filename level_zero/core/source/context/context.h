@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2020-2026 Intel Corporation
+ * Copyright (C) 2020-2027 Intel Corporation
  *
  * SPDX-License-Identifier: MIT
  *
@@ -403,6 +403,7 @@ struct Context : _ze_context_handle_t, NEO::NonCopyableAndNonMovableClass {
         this->numDevices = static_cast<uint32_t>(this->deviceHandles.size());
     }
     NEO::VirtualMemoryReservation *findSupportedVirtualReservation(const void *ptr, size_t size);
+    ze_result_t makePhysicalHostMemoryMappingResident(const NEO::MultiGraphicsAllocation &gpuAllocations, uint32_t ownerRootDeviceIndex, const NEO::VirtualMemoryReservation &reservation);
     ze_result_t mapPhysicalDeviceMemoryToPeers(NEO::MultiGraphicsAllocation &gpuAllocations, const NEO::PhysicalMemoryAllocation &physicalAllocation, const NEO::VirtualMemoryReservation &reservation, uint64_t gpuRange, size_t size, size_t offset, const NEO::MemoryFlags &mappingFlags);
     bool unMapPhysicalMemoryMappingsLocked(NEO::VirtualMemoryReservation *virtualMemoryReservation, uint64_t rangeStart, uint64_t rangeEnd);
     ze_result_t checkMemSizeLimit(Device *inDevice, size_t size, bool relaxedSizeAllowed, void **ptr);
