@@ -1306,6 +1306,27 @@ HWTEST_TEMPLATED_F(DrmMemoryManagerTestImpl, givenMultipleSharedHandlesWhenCreat
     }
 }
 
+HWTEST_TEMPLATED_F(DrmMemoryManagerTestImpl, givenLocalMemoryWhenImportingMultipleSharedHandlesThenGmmIsDescribedAsSystemMemory) {
+    debugManager.flags.EnableLocalMemory.set(1);
+    executionEnvironment->rootDeviceEnvironments[rootDeviceIndex]->getMutableHardwareInfo()->featureTable.flags.ftrLocalMemory = true;
+    mock->ioctlExpected.primeFdToHandle = 2;
+    mock->ioctlExpected.gemWait = 1;
+    mock->ioctlExpected.gemClose = 2;
+
+    std::vector<NEO::osHandle> handles{6, 7};
+    AllocationProperties properties(rootDeviceIndex, true, 128 * MemoryConstants::kiloByte, AllocationType::buffer, false, device->getDeviceBitfield());
+
+    auto graphicsAllocation = memoryManager->createGraphicsAllocationFromMultipleSharedHandles(handles, properties, false, false, true, nullptr);
+    ASSERT_NE(nullptr, graphicsAllocation);
+
+    for (auto handleId = 0u; handleId < handles.size(); handleId++) {
+        auto gmmResourceDesc = &graphicsAllocation->getGmm(handleId)->resourceCreateDesc;
+        EXPECT_TRUE(gmmResourceDesc->flags.nonLocalOnly);
+    }
+
+    memoryManager->freeGraphicsMemory(graphicsAllocation);
+}
+
 HWTEST_TEMPLATED_F(DrmMemoryManagerTestImpl, givenReusedBoWhenImportingMultipleSharedHandlesThenReusedBoKeepsItsPatIndex) {
     debugManager.flags.EnableLocalMemory.set(1);
     mock->ioctlExpected.primeFdToHandle = 3;
